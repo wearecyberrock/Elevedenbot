@@ -22,6 +22,7 @@
     { id: 'bothq', label: 'Bot HQ', info: 'A team of specialist bots', url: '../bothq', engine: true },
     { id: 'botkit', label: 'Bot Kit', info: 'Bot Mode chat, Email Drafts, Remote Mac & Slack plugins', url: '../botkit', engine: true, tool: true },
     { id: 'holo-output', label: 'Holo Output', info: 'Iron Man 3D hologram stage: car parts CAD, live code, charts, video & audio', url: '../world?solo=output', engine: true, tool: true },
+    { id: 'holo-studio', label: 'Holo Studio', info: 'Interactive 3D particle morph lab: AI shape chat, Image-to-Hologram & 3D callout labels', url: '../world?solo=holo_morph', engine: true, tool: true },
     { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true },
     { id: 'opendesign', label: 'Open Design', info: 'Design agent', url: '/design/', stage: 2 },
     { id: 'higgsfield', label: 'Higgsfield', info: 'Images and video', url: '../higgsfield', engine: true },

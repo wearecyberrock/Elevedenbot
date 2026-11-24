@@ -102,6 +102,15 @@
       "url": "/world?solo=output"
     },
     {
+      "id": "holo-studio",
+      "name": "Holo Studio",
+      "icon": "HS",
+      "desc": "Interactive 3D particle morph lab · AI shape chat, Image-to-Hologram & 3D text/number/line/shape callouts",
+      "status": "live",
+      "label": "owner · Canvas & Core",
+      "url": "/world?solo=holo_morph"
+    },
+    {
       "id": "opendesign",
       "name": "Assimilis Design",
       "icon": "AD",

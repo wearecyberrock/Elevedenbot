@@ -1,0 +1,358 @@
+/* ==========================================================================
+   Assimilis Holo Studio — Ultimate 3D Particle Morph, Image-to-Hologram,
+   Annotations (Text · Numbers · Lines · Shapes) & AI Shape Chat Canvas Object
+   Respects Graphite flat theme (zero glow / zero shadows) & reduced motion.
+   ========================================================================== */
+
+.hs-root {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 360px;
+  background: #06040e;
+  color: #f6effd;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 12px;
+  overflow: hidden;
+  position: relative;
+  user-select: none;
+}
+
+.hs-root[data-hs-theme="cyan"]     { --hs-c1: #5ee7ff; --hs-c2: #1aa7c9; --hs-hot: #effcff; --hs-bg: #040a0e; }
+.hs-root[data-hs-theme="amber"]    { --hs-c1: #ffb347; --hs-c2: #e8892a; --hs-hot: #fff4e0; --hs-bg: #0c0804; }
+.hs-root[data-hs-theme="violet"]   { --hs-c1: #e61478; --hs-c2: #9051e1; --hs-hot: #fff3fb; --hs-bg: #05040a; }
+.hs-root[data-hs-theme="graphite"] { --hs-c1: #7aa7ee; --hs-c2: #8d9199; --hs-hot: #f6f6f7; --hs-bg: #141518; }
+
+.hs-root {
+  background: var(--hs-bg, #05040a);
+}
+
+/* Top & secondary toolbars */
+.hs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  background: rgba(10, 8, 20, 0.88);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.11);
+  z-index: 3;
+}
+
+.hs-bar-sub {
+  padding: 4px 8px;
+  background: rgba(14, 12, 26, 0.85);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+
+.hs-sep {
+  width: 1px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+}
+
+.hs-btn, .hs-select {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--hs-hot, #fff3fb);
+  border-radius: 6px;
+  padding: 4px 7px;
+  font-size: 11px;
+  line-height: 1.15;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.hs-select {
+  padding-right: 18px;
+  background-color: rgba(12, 10, 24, 0.92);
+}
+
+.hs-btn:hover, .hs-select:hover {
+  border-color: var(--hs-c1, #e61478);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.hs-btn.on {
+  background: color-mix(in srgb, var(--hs-c1, #e61478) 28%, rgba(16, 12, 28, 0.85));
+  border-color: var(--hs-c1, #e61478);
+  color: #fff;
+  font-weight: 600;
+}
+
+.hs-btn.danger:hover {
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.hs-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+}
+
+.hs-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  padding: 0;
+}
+.hs-dot.on { border-color: #fff; transform: scale(1.15); }
+
+/* Main horizontal split: Hologram Stage + optional Chat/Spec drawer */
+.hs-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.hs-stage {
+  flex: 1 1 auto;
+  min-width: 220px;
+  position: relative;
+  overflow: hidden;
+  background: var(--hs-bg, #05040a);
+  touch-action: none;
+}
+
+.hs-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+.hs-stage[data-tool="orbit"] .hs-canvas:active { cursor: grabbing; }
+.hs-stage[data-tool="text"] .hs-canvas,
+.hs-stage[data-tool="number"] .hs-canvas,
+.hs-stage[data-tool="line"] .hs-canvas,
+.hs-stage[data-tool="shape"] .hs-canvas { cursor: crosshair; }
+
+.hs-hud-pill {
+  position: absolute;
+  pointer-events: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 243, 251, 0.82);
+  background: rgba(6, 5, 14, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 3px 8px;
+  backdrop-filter: blur(6px);
+  z-index: 2;
+}
+
+.hs-drop-mask {
+  position: absolute;
+  inset: 8px;
+  border: 2px dashed var(--hs-c1, #e61478);
+  border-radius: 10px;
+  background: rgba(5, 4, 12, 0.78);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  color: var(--hs-hot, #fff);
+  z-index: 6;
+  pointer-events: none;
+}
+.hs-stage.dragover .hs-drop-mask { display: flex; }
+
+/* Selected annotation inline inspector */
+.hs-ann-bar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(8, 7, 18, 0.88);
+  border: 1px solid color-mix(in srgb, var(--hs-c1, #e61478) 55%, rgba(255,255,255,0.18));
+  backdrop-filter: blur(8px);
+  z-index: 4;
+}
+
+.hs-input {
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 5px;
+  color: #fff;
+  padding: 3px 7px;
+  font-size: 11px;
+  outline: none;
+  user-select: text;
+}
+.hs-input:focus { border-color: var(--hs-c1, #e61478); }
+
+/* Right-side Assimilis Shape Chat / Spec Drawer */
+.hs-drawer {
+  width: 268px;
+  max-width: 44%;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(9, 8, 18, 0.94);
+  z-index: 3;
+}
+.hs-drawer.hidden { display: none; }
+
+.hs-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--hs-c1, #e61478);
+}
+
+.hs-chat-log {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  user-select: text;
+}
+
+.hs-msg {
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.hs-msg.user {
+  align-self: flex-end;
+  max-width: 92%;
+  background: color-mix(in srgb, var(--hs-c2, #9051e1) 34%, rgba(20, 16, 36, 0.9));
+  border: 1px solid color-mix(in srgb, var(--hs-c2, #9051e1) 50%, transparent);
+}
+.hs-msg.ai {
+  align-self: flex-start;
+  max-width: 96%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(255, 246, 252, 0.92);
+}
+
+.hs-chat-form {
+  display: flex;
+  gap: 5px;
+  padding: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.hs-chat-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hs-spec-area {
+  flex: 1 1 auto;
+  width: 100%;
+  resize: none;
+  border: 0;
+  padding: 8px;
+  background: rgba(4, 4, 10, 0.92);
+  color: var(--hs-hot, #fff);
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  outline: none;
+  user-select: text;
+}
+
+/* Multi-slot Holo Vault footer */
+.hs-slots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 7, 16, 0.92);
+  overflow-x: auto;
+}
+
+.hs-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 245, 252, 0.85);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hs-slot.on {
+  border-color: var(--hs-c1, #e61478);
+  background: color-mix(in srgb, var(--hs-c1, #e61478) 24%, transparent);
+  color: #fff;
+  font-weight: 600;
+}
+.hs-slot-x {
+  opacity: 0.65;
+  margin-left: 2px;
+  font-weight: 700;
+}
+.hs-slot-x:hover { opacity: 1; color: #f87171; }
+
+.hs-range-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: rgba(255, 245, 252, 0.78);
+  white-space: nowrap;
+}
+.hs-range-lbl input[type="range"] { width: 62px; accent-color: var(--hs-c1, #e61478); }
+
+/* Flat Graphite theme override (AGENTS.md: quiet professional look, zero glow) */
+:root[data-core-theme="graphite"] .hs-root,
+.hs-root[data-hs-theme="graphite"] {
+  background: #141518;
+  color: #f6f6f7;
+}
+:root[data-core-theme="graphite"] .hs-bar,
+:root[data-core-theme="graphite"] .hs-bar-sub,
+:root[data-core-theme="graphite"] .hs-drawer,
+:root[data-core-theme="graphite"] .hs-slots,
+.hs-root[data-hs-theme="graphite"] .hs-bar,
+.hs-root[data-hs-theme="graphite"] .hs-drawer,
+.hs-root[data-hs-theme="graphite"] .hs-slots {
+  background: #1a1b1f;
+  border-color: #2e3138;
+}
+:root[data-core-theme="graphite"] .hs-hud-pill,
+:root[data-core-theme="graphite"] .hs-ann-bar,
+.hs-root[data-hs-theme="graphite"] .hs-hud-pill,
+.hs-root[data-hs-theme="graphite"] .hs-ann-bar {
+  background: #1a1b1f;
+  border-color: #343841;
+  backdrop-filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hs-btn, .hs-dot { transition: none !important; }
+}

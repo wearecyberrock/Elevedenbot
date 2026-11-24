@@ -77,9 +77,26 @@ def core_react(args: dict, **kwargs) -> str:
             pass
     if args.get("target"):
         payload["target"] = str(args["target"])[:120]
+    if isinstance(args.get("data"), list):
+        nums = []
+        for v in args["data"][:24]:
+            try:
+                nums.append(float(v))
+            except (TypeError, ValueError):
+                pass
+        if nums:
+            payload["data"] = nums
+    if isinstance(args.get("spec"), dict):
+        payload["spec"] = args["spec"]
+    if isinstance(args.get("annotations"), list):
+        payload["annotations"] = [a for a in args["annotations"][:32] if isinstance(a, dict)]
+    if args.get("src"):
+        payload["src"] = str(args["src"]).strip()[:250_000]
+    if isinstance(args.get("imageOpts"), dict):
+        payload["imageOpts"] = args["imageOpts"]
     if args.get("duration_ms") is not None:
         try:
-            payload["duration_ms"] = max(0, min(60000, int(args["duration_ms"])))
+            payload["duration_ms"] = max(0, min(120000, int(args["duration_ms"])))
         except (TypeError, ValueError):
             pass
     return _post(payload)

@@ -151,6 +151,13 @@ pushed to `v2`, ticked here.
       Iron Man / JARVIS hologram object on Canvas & Core (`../world?solo=output`), supporting live 3D Exploded-View
       Car Parts & Arc Reactor animations, sandboxed HTML/JS/SVG/3D code (`sandbox="allow-scripts"`), holographic charts,
       video, audio + circular spectrum visualizer, images, multi-slot storage, wire IN/OUT, and `hud_display` `3d`/`html`/`audio`.
+- [x] Upgraded the **Core center** & added **Holo Studio** (`type: 'holo_morph'`, `server/static/assimilis-holo-engine.js`,
+      `server/static/assimilis-holo-studio.js` + `.css`) on Canvas & Core (`../world?solo=holo_morph`, topbar quick launch):
+      shared 1,200–2,400 particle starling-murmuration engine with 17 rotating 3D models, live Line & 3D Bar charts,
+      compact AI custom 3D wireframe builder, Image-to-3D-Hologram (Sobel edge + luminance relief + auto BG cutout + True
+      Color/Holo Tint + Ghost Blueprint), 3D-pinned Text/Number/Line/Shape callout annotations, embedded Assimilis Shape
+      Chat (`POST /api/world/models/complete`), one-click `→ Core` projection, multi-slot Vault, Hermes `core_react` tool,
+      and `assimilis-holo-lab` skill. Verified in headless Chromium (violet/cyan/amber/Graphite flat) and `pytest`.
 
 ## Later (one at a time, each polished first)
 Quantgent, Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional plugin, UWI Academic, Agent Reach.

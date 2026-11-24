@@ -49,12 +49,11 @@ CORE_REACT = {
     "name": "core_react",
     "description": (
         "Morph the reactive 1,200-particle murmuration ball at the center of the Assimilis Core into expressive "
-        "holographic reactions or crisp particle text to bring the Core to life. Use when asking a question "
-        "(reaction='question' for '?'), alerting (reaction='exclaim' for '!'), confirming completion "
-        "(reaction='check' for '✓'), pointing (reaction='arrow-track' or 'arrow-right'/'arrow-left'/'arrow-up'/'arrow-down', "
-        "or with target='<node-id>'), showing thinking/voice/spark ('thinking', 'wave', 'spark'), spelling short "
-        "words in particles (reaction='text', text='READY' — up to 16 chars), or returning to the murmuration orb "
-        "(reaction='sphere')."
+        "holographic reactions, crisp particle text, 3D rotating objects (car, gear, craft, helix, globe, cube, "
+        "pyramid, rocket, drone, atom, heart, torus, robot, sword, house, tree, diamond), live data charts "
+        "(line-chart, bar-chart with data=[...]), custom AI-invented 3D wireframes (reaction='custom' with compact "
+        "spec JSON — 10x-50x cheaper in tokens than full HTML/WebGL), image-to-3D-hologram (reaction='image', src=URL), "
+        "and 3D-pinned callout annotations (text, number badges, leader lines, CAD shapes)."
     ),
     "parameters": {
         "type": "object",
@@ -65,12 +64,42 @@ CORE_REACT = {
                     "sphere", "question", "exclaim", "arrow", "arrow-track",
                     "arrow-right", "arrow-left", "arrow-up", "arrow-down",
                     "check", "thinking", "wave", "spark", "text",
+                    "car", "gear", "craft", "helix", "globe", "cube", "pyramid",
+                    "rocket", "drone", "atom", "heart", "torus", "robot", "sword",
+                    "house", "tree", "diamond",
+                    "line-chart", "bar-chart", "custom", "image",
                 ],
-                "description": "Particle formation to morph the center Core into",
+                "description": "Particle formation, 3D model, live chart, custom 3D wireframe, or image hologram",
             },
             "text": {
                 "type": "string",
                 "description": "Short word or phrase (up to 16 chars, e.g. 'HI', 'READY', 'SYNC') when reaction='text'",
+            },
+            "data": {
+                "type": "array",
+                "items": {"type": "number"},
+                "description": "Number array for live line-chart or bar-chart morphs (e.g. [22, 48, 34, 72, 88])",
+            },
+            "spec": {
+                "type": "object",
+                "description": (
+                    "Compact 3D wireframe spec when reaction='custom': "
+                    "{segments: [[x0,y0,z0,x1,y1,z1,w?,accent?]], polylines: [{pts:[[x,y,z]], closed?, w?, accent?}], "
+                    "circles: [[cx,cy,cz,r,'xy'|'xz'|'yz',steps?,w?,accent?]], boxes: [[x0,y0,z0,x1,y1,z1,w?,accent?]], "
+                    "spheres: [[cx,cy,cz,r,count?,accent?]]}"
+                ),
+            },
+            "src": {
+                "type": "string",
+                "description": "Image URL or data:image/... URI when reaction='image' to convert into a 3D particle hologram",
+            },
+            "annotations": {
+                "type": "array",
+                "items": {"type": "object"},
+                "description": (
+                    "Optional 3D-pinned holographic callouts: "
+                    "{kind:'text'|'number'|'line'|'shape', num?, text?, pos:[x,y,z], from?, to?, shape?:'reticle'|'rect'|'bracket'|'circle'|'arrow', r?, arrow?, pin3d?:true}"
+                ),
             },
             "angle": {
                 "type": "number",
@@ -82,7 +111,7 @@ CORE_REACT = {
             },
             "duration_ms": {
                 "type": "integer",
-                "description": "How long to hold before dissolving back to the orb (ms, default 7000; 0 = hold until changed)",
+                "description": "How long to hold before dissolving back to the orb (ms, default 7000/14000; 0 = hold until changed)",
             },
         },
         "required": ["reaction"],

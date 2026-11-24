@@ -90,10 +90,36 @@ def summon(body: dict) -> tuple[dict, int]:
                 pass
         if body.get("target"):
             event["target"] = str(body.get("target")).strip()[:120]
+        raw_data = body.get("data") if body.get("data") is not None else body.get("values")
+        if isinstance(raw_data, list):
+            nums = []
+            for v in raw_data[:24]:
+                try:
+                    nums.append(float(v))
+                except (TypeError, ValueError):
+                    pass
+            if nums:
+                event["data"] = nums
+        if isinstance(body.get("spec"), dict):
+            import json
+            raw_spec = json.dumps(body["spec"])
+            if len(raw_spec) <= 60_000:
+                event["spec"] = body["spec"]
+        if isinstance(body.get("annotations"), list):
+            import json
+            anns = [a for a in body["annotations"][:32] if isinstance(a, dict)]
+            if len(json.dumps(anns)) <= 24_000:
+                event["annotations"] = anns
+        if body.get("src"):
+            src = str(body.get("src") or "").strip()
+            if src.startswith(("http://", "https://", "data:image/")) or (src.startswith("/") and not src.startswith("//")):
+                event["src"] = src[:250_000]
+        if isinstance(body.get("imageOpts"), dict):
+            event["imageOpts"] = {k: body["imageOpts"][k] for k in ("depth", "edgeWeight", "bgCutout", "colorMode", "ghostOpacity") if k in body["imageOpts"]}
         raw_ms = body.get("duration_ms") if body.get("duration_ms") is not None else body.get("ms")
         if raw_ms is not None:
             try:
-                event["ms"] = max(0, min(60000, int(raw_ms)))
+                event["ms"] = max(0, min(120000, int(raw_ms)))
             except (TypeError, ValueError):
                 pass
     else:

@@ -18,6 +18,7 @@
     core:        { app: 'sysmap' },
     memory:      { type: 'memory' },
     output:      { type: 'output' },
+    holo_morph:  { type: 'holo_morph' },
     'hermes-ui': { app: 'hermes-ui' },
     botkit:      { app: 'botkit' },
     opencode:    { app: 'opencode' },
@@ -101,7 +102,8 @@
     website:     { icon: '🌐', label: 'Website',                              group: 'grp-biz',          w: 520, h: 520 },
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
     engine:      { icon: '🧬', label: 'Assimilis Engine',                     group: 'grp-tools',        w: 620, h: 560 },
-    output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 }
+    output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 },
+    holo_morph:  { icon: '✦',  label: 'Holo Studio (3D Particles · Chat · Image · Labels)', group: 'grp-media', w: 780, h: 560 }
   };
 
   // --------------------------------------------------------------------------
@@ -196,7 +198,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', memory: 'memory', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy', holo_morph: 'radar'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -2883,6 +2885,13 @@
       return Object.assign(base, defaults, extra || {});
     }
 
+    if (type === 'holo_morph') {
+      const defaults = (window.AssimilisHoloStudio && window.AssimilisHoloStudio.defaultData)
+        ? window.AssimilisHoloStudio.defaultData(extra)
+        : { mode: 'car', particles: 1200, theme: 'violet', annotations: [] };
+      return Object.assign(base, defaults, extra || {});
+    }
+
     if (type === 'ai') {
       return Object.assign(base, {
         sessionId: null,
@@ -3516,6 +3525,11 @@
         return (window.AssimilisHoloOutput && window.AssimilisHoloOutput.outputText)
           ? window.AssimilisHoloOutput.outputText(obj)
           : (obj.code || obj.videoUrl || obj.audioUrl || obj.imageUrl || '');
+      }
+      case 'holo_morph': {
+        return (window.AssimilisHoloStudio && window.AssimilisHoloStudio.outputText)
+          ? window.AssimilisHoloStudio.outputText(obj)
+          : '';
       }
       case 'doc': {
         return obj.markdownOutput || obj.outline || '';
@@ -4688,6 +4702,19 @@
             refreshObjectBody(tObj.id);
           }
           description = `Projected output into Holo Output "${tObj.title}"`;
+        } else if (tObj.type === 'holo_morph') {
+          if (rawMut.mode || rawMut.reaction) tObj.mode = String(rawMut.mode || rawMut.reaction);
+          if (rawMut.text !== undefined) tObj.text = String(rawMut.text).slice(0, 16);
+          if (Array.isArray(rawMut.data)) tObj.data = rawMut.data.map(Number).filter(Number.isFinite);
+          if (rawMut.spec && typeof rawMut.spec === 'object') { tObj.spec = rawMut.spec; if (!rawMut.mode && !rawMut.reaction) tObj.mode = 'custom'; }
+          if (rawMut.imageUrl || rawMut.src) { tObj.imageUrl = String(rawMut.imageUrl || rawMut.src); tObj.mode = 'image'; }
+          if (Array.isArray(rawMut.annotations)) tObj.annotations = rawMut.annotations;
+          if (task && window.AssimilisHoloStudio && window.AssimilisHoloStudio.receivePayload) {
+            window.AssimilisHoloStudio.receivePayload(tObj, task);
+          } else {
+            refreshObjectBody(tObj.id);
+          }
+          description = `Updated Holo Studio "${tObj.title}"`;
         } else if (tObj.type === 'fanout') {
           if (task) tObj.masterInput = task;
           generateFanoutVariations(tObj.id);
@@ -27636,6 +27663,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'audio':       return buildAudioBodyHtml(obj);
       case 'video':       return buildVideoBodyHtml(obj);
       case 'output':      return window.AssimilisHoloOutput ? window.AssimilisHoloOutput.buildBodyHtml(obj) : '<div class="o-pad">Holo Output unavailable</div>';
+      case 'holo_morph':  return window.AssimilisHoloStudio ? window.AssimilisHoloStudio.buildBodyHtml(obj) : '<div class="o-pad">Holo Studio unavailable</div>';
       case 'doc':         return buildDocBodyHtml(obj);
       case 'eden_graph':  return buildEdenGraphBodyHtml(obj);
       case 'process_bus': return buildProcessBusBodyHtml(obj);
@@ -31067,6 +31095,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (obj.type === 'audio') updateAudioDom(obj);
     if (obj.type === 'video') updateVideoDom(obj);
     if (obj.type === 'output' && window.AssimilisHoloOutput) window.AssimilisHoloOutput.mount(obj);
+    if (obj.type === 'holo_morph' && window.AssimilisHoloStudio) window.AssimilisHoloStudio.mount(obj);
     if (obj.type === 'doc') updateDocDom(obj);
     if (obj.type === 'eden_graph') updateEdenGraphDom(obj);
     if (obj.type === 'process_bus') updateProcessBusDom(obj);
@@ -32703,6 +32732,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <hr>
         <div class="aw-menu-label">Media &amp; Creative</div>
         <button onclick="AssimilisWorld.spawnObject('output')"><span class="ico">${typeIcon('output', 16)}</span><div><strong>Holo Output (Iron Man 3D · Code · Media)</strong><span class="sub">Manipulable hologram stage: 3D car parts CAD, live code, charts, video, audio &amp; multi-slot vault</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Studio (3D Particle Morph · Chat · Image · Labels)</strong><span class="sub">Ultimate hologram workbench: 1,200–2,400 particle 3D morphs, AI shape chat, Image→3D Hologram &amp; text/number/line/shape callouts</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>

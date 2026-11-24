@@ -37,12 +37,12 @@ Build self-contained interactive HTML/Canvas/WebGL prototypes, physics-driven pa
 | Goal | Tool & Arguments |
 |---|---|
 | Show interactive HTML/Canvas/3D prototype | `hud_display(media="html", title="PARTICLE TEST", body="<!doctype html>...")` |
-| Morph Core into `?` when asking | `core_react(reaction="question", duration_ms=7000)` |
-| Morph Core into `!` alert | `core_react(reaction="exclaim", duration_ms=5000)` |
-| Morph Core into cursor-tracking arrow | `core_react(reaction="arrow-track", duration_ms=8000)` |
-| Point Core arrow at a specific node | `core_react(reaction="arrow", target="<node-id>", duration_ms=6000)` |
-| Confirm completion with `✓` | `core_react(reaction="check", duration_ms=4000)` |
-| Spell short text in Core particles | `core_react(reaction="text", text="READY", duration_ms=6000)` |
+| Morph Core into built-in 3D hologram (~15 tokens!) | `core_react(reaction="car"\|"gear"\|"craft"\|"helix"\|"globe"\|"rocket"\|"drone"\|"cube"\|"pyramid"\|"atom"\|"robot")` |
+| Morph Core into live particle chart | `core_react(reaction="line-chart"\|"bar-chart", data=[22,48,34,72,88])` |
+| Invent ANY custom 3D wireframe cheaply (~150 tokens) | `core_react(reaction="custom", spec={"segments":[...],"circles":[...],"boxes":[...]}, annotations=[...])` |
+| Convert an image URL into a 3D hologram | `core_react(reaction="image", src="https://...", annotations=[...])` |
+| Add 3D-pinned text / number / line / shape callouts | Pass `annotations=[{"kind":"number","num":1,"text":"ROTOR","pos":[0,-0.4,0],"to":[0.5,-0.6,0],"pin3d":true}]` |
+| Morph Core into `?` / `!` / `✓` / pointer / word | `core_react(reaction="question"\|"exclaim"\|"check"\|"arrow-track"\|"text", text="READY")` |
 | Return Core to murmuration orb | `core_react(reaction="sphere")` |
 | Clear hologram panels | `hud_dismiss()` |
 
