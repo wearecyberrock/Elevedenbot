@@ -107,7 +107,15 @@ pushed to `v2`, ticked here.
       to V2 `server/deployment/` paths. Verified: 3/3 pytest tests pass (`server/tests/test_v2_opendesign.py`), real
       headless Chromium on `/design/` rendered full OpenDesign workspace (54 buttons, 3 inputs, 52 `200 OK` requests,
       17 `/design/api/*` calls, 0 console errors).
-- [ ] Open Higgsfield: full code, login removed.
+- [x] Open Higgsfield: full code, login removed. Done 2026-11-26: full Next.js app source imported from V1 into
+      `components/open-higgsfield/` (with `ASSIMILIS.md`, `README.md`, `SOURCE.json`), fixed VPS systemd unit
+      `server/deployment/assimilis-open-higgsfield/assimilis-open-higgsfield.service` (`server/deployment/run.sh`,
+      active on `127.0.0.1:7466`), upgraded `server/api/open_higgsfield/proxy.py` (auto-enabled on VPS & Desktop,
+      Desktop auto-spawn, `GET /api/higgsfield/status`, `GET/HEAD/POST/PUT/PATCH/DELETE` in `routes.py`, `/assimilis/higgsfield`
+      path support, platform `api_key` cookie injection with Assimilis cookies & `Set-Cookie` stripped, CSRF bridge
+      shim). Verified: 2/2 pytest tests pass (`server/tests/test_v2_higgsfield.py`), real headless Chromium on
+      `/higgsfield` rendered full studio (`22` buttons, `2` inputs, `14/14` `200 OK`, `0` failed, `0` console errors,
+      no key/login prompt).
 - [ ] Bot HQ (All Agents in One): full code, login removed.
 - [x] Antigravity available to every agent through Hermes. Done 2026-11-25: `server/api/assimilis_provider.py` routes
       `@antigravity:*` directly via Antigravity CLI (`agy`) with Hermes fallback; fixed `server/api/auth.py` allowlist

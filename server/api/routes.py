@@ -16503,11 +16503,14 @@ def _recorder_reply(handler, result) -> bool:
 def handle_get(handler, parsed) -> bool:
     if _role_scope_refused(handler, parsed):
         return True
+    if parsed.path == "/api/higgsfield/status":
+        from api.open_higgsfield import proxy as ohf_proxy
+        return j(handler, ohf_proxy.status())
     if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
-        # Open Higgsfield's own app, on a computer that runs Assimilis by itself (api/open_higgsfield/proxy.py).
+        # Assimilis V2 Stage 2.3: full Open Higgsfield Next.js app behind Assimilis's one login (VPS & Desktop).
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():
-            return ohf_proxy.handle(handler, "GET")
+            return ohf_proxy.handle(handler, handler.command, parsed=parsed)
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         # Assimilis V2 Stage 2.1: full OpenCode web app behind Assimilis's one login (VPS & Desktop).
         from api import opencode_proxy
@@ -18843,7 +18846,7 @@ def handle_post(handler, parsed) -> bool:
         # Its forms and runs (the app checks each one's origin itself; api/open_higgsfield/proxy.py).
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():
-            return ohf_proxy.handle(handler, "POST")
+            return ohf_proxy.handle(handler, "POST", parsed=parsed)
     diag = RequestDiagnostics.maybe_start("POST", parsed.path, logger=logger, print_fn=getattr(handler, '_safe_webui_print', None))
     if parsed.path == "/api/csp-report":
         if diag:
@@ -23280,6 +23283,10 @@ def handle_patch(handler, parsed) -> bool:
     if parsed.path == "/design" or parsed.path.startswith("/design/"):
         from api import opendesign_proxy
         return opendesign_proxy.proxy_http(handler, "PATCH", parsed)
+    if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
+        from api.open_higgsfield import proxy as ohf_proxy
+        if ohf_proxy.enabled():
+            return ohf_proxy.handle(handler, "PATCH", parsed=parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:
@@ -23328,6 +23335,10 @@ def handle_delete(handler, parsed) -> bool:
     if parsed.path == "/design" or parsed.path.startswith("/design/"):
         from api import opendesign_proxy
         return opendesign_proxy.proxy_http(handler, "DELETE", parsed)
+    if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
+        from api.open_higgsfield import proxy as ohf_proxy
+        if ohf_proxy.enabled():
+            return ohf_proxy.handle(handler, "DELETE", parsed=parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:
@@ -23384,6 +23395,10 @@ def handle_put(handler, parsed) -> bool:
     if parsed.path == "/design" or parsed.path.startswith("/design/"):
         from api import opendesign_proxy
         return opendesign_proxy.proxy_http(handler, "PUT", parsed)
+    if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
+        from api.open_higgsfield import proxy as ohf_proxy
+        if ohf_proxy.enabled():
+            return ohf_proxy.handle(handler, "PUT", parsed=parsed)
     try:
         body = read_body(handler)
     except ValueError as exc:

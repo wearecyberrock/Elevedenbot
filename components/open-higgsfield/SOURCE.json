@@ -1,0 +1,9 @@
+{
+  "name": "Open Higgsfield (openhiggsfield-ai)",
+  "repo": "https://github.com/wide-trace/open-higgsfield",
+  "commit": "b16a0efe4d7e2707b56f8ccb02387fd2a9d2eddf",
+  "commit_date": "2026-09-17",
+  "fetched": "2026-11-17",
+  "licence": "none: no LICENSE, LICENCE or COPYING file, and package.json names none. The authors keep all rights; Darnell's copy-first order (2026-11-17) says to import it and record it in NOTICE.md, and he handles the licence question.",
+  "how": "Every file of the repository at that commit, unchanged, except the .git folder and .env.example (this repo's .gitignore keeps every .env file out; that one held two empty settings, HF_API_BASE_URL and OPEN_HIGGSFIELD_READ_WRITE_TOKEN). Nothing here is built or run as it is (it is a Next.js app, and this Mac installs no packages). What Assimilis runs is made from these files by webui/scripts/gen_open_higgsfield.mjs; see ASSIMILIS.md."
+}

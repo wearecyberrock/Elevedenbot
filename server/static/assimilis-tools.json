@@ -68,6 +68,16 @@
       "url": "/design/"
     },
     {
+      "id": "higgsfield",
+      "name": "Open Higgsfield",
+      "category": "image",
+      "icon": "HF",
+      "desc": "AI image & video generation studio (Flux, Kling, Wan, ComfyUI) behind Assimilis's one login",
+      "status": "live",
+      "label": "owner · on demand",
+      "url": "/higgsfield"
+    },
+    {
       "id": "carmic",
       "name": "Carmic",
       "category": "image",

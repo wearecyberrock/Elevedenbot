@@ -6,7 +6,7 @@ StartLimitIntervalSec=0
 StopWhenUnneeded=yes
 
 [Service]
-ExecStart=/opt/assimilis/webui/deployment/assimilis-open-higgsfield/run.sh
+ExecStart=/opt/assimilis/server/deployment/assimilis-open-higgsfield/run.sh
 Environment=HOME=/var/lib/assimilis-open-higgsfield NODE_ENV=production PORT=7467 HOSTNAME=127.0.0.1 NEXT_TELEMETRY_DISABLED=1
 Environment=ASSIMILIS_OPEN_HIGGSFIELD_HOME=/opt/assimilis-open-higgsfield
 # "The platform" its runs go to is this server's own studio, not Higgsfield's (webui/api/open_higgsfield/platform.py).
