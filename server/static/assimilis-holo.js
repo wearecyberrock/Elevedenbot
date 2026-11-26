@@ -229,7 +229,13 @@
         : String(body || '');
       return `<iframe class="holoContent" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>`;
     }
-    if (media === 'chart') return chartSvg(body);
+    if (media === 'chart') {
+      if (window.AssimilisCAD && typeof window.AssimilisCAD.build2DChartSvg === 'function') {
+        const theme = (document.documentElement && document.documentElement.dataset && document.documentElement.dataset.coreTheme) || 'violet';
+        return `<div class="hs-chart-wrap">${window.AssimilisCAD.build2DChartSvg(body, theme)}</div>`;
+      }
+      return chartSvg(body);
+    }
     if (media === 'code') return `<pre class="holoCode">${esc(body)}</pre>`;
     return `<div class="holoText">${markdown(body)}</div>`;
   }
@@ -322,6 +328,23 @@
     const key = media + '|' + (o.src || '') + '|' + title + '|' + String(o.body || '').slice(0, 200);
     if (key === lastSummon.key && Date.now() - lastSummon.t < 8000) return null;   // repeated delivery
     lastSummon = { key, t: Date.now() };
+    // Parametric CAD summon spawns a live interactive Holo Studio CAD object onto the 3D Spatial Canvas
+    if (media === 'cad' && window.AssimilisWorld && typeof window.AssimilisWorld.spawnObject === 'function') {
+      let extra = { studioTab: 'cad', title: title || 'Parametric CAD' };
+      const rawBody = typeof o.body === 'string' ? o.body.trim() : o.body;
+      if (rawBody && typeof rawBody === 'object' && Array.isArray(rawBody.parts)) {
+        extra.cadPreset = 'custom-cad'; extra.cadRecipe = rawBody;
+      } else if (typeof rawBody === 'string' && rawBody.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(rawBody);
+          if (parsed && Array.isArray(parsed.parts)) { extra.cadPreset = 'custom-cad'; extra.cadRecipe = parsed; }
+          else if (parsed && parsed.cadPreset) Object.assign(extra, parsed);
+        } catch (_) {}
+      } else if (typeof rawBody === 'string' && rawBody) {
+        extra.cadPreset = rawBody;
+      }
+      return window.AssimilisWorld.spawnObject('holo_morph', undefined, undefined, extra);
+    }
     const inner = contentHtml(media, o.src, o.body);
     if (!inner) return null;
     const rawSrc = safeSrc(o.src);

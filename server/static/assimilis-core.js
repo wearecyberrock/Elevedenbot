@@ -624,6 +624,23 @@
         ctx.stroke();
       });
       ctx.setLineDash([]);
+      // Subtle Agentsar CMYK tilted orbital accents (unifies Core & 3D Spatial Canvas; off in Graphite)
+      if (!C.flat) {
+        const or = v.R * (SHELL_R + 0.085);
+        ctx.save();
+        ctx.lineWidth = 1.15;
+        ctx.setLineDash([7, 11]);
+        ctx.strokeStyle = 'rgba(8, 182, 232, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(v.cx + 2, v.cy, or, or * 0.94, spin * 0.35 + 0.22, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([12, 13]);
+        ctx.strokeStyle = 'rgba(232, 28, 46, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(v.cx - 2, v.cy, or * 1.03, or * 0.91, -spin * 0.28 - 0.34, 0, TAU);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (!bl) return;
       bl.lineWidth = Math.max(4, v.R * 0.035);
       S.arcs.forEach((a) => {

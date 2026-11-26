@@ -225,6 +225,28 @@ pushed to `v2`, ticked here.
       `assimilis_provider.py`), Antigravity/local model sharing (`config.py`, `antigravity_stream.py`,
       `opendesign_proxy.py`, `companion_door.py`, `agent_delegation.py`), and reconciled pre-existing unit tests +
       added `server/tests/test_v2_audit_fixes.py` (135 passed, 5 skipped across 15 V2 suites).
+- [x] **JARVIS × Agentsar / Spider-Verse 3D Spatial Canvas, Parametric CAD Kernel & Unified Holo Studio (2026-11-26)**:
+      Built zero-dependency parametric CAD & 2D/3D Graph kernel (`server/static/assimilis-cad.js`: `box`, `bevelBox`,
+      `cylinder`, `cone`, `sphere`, `torus`, `ring`, `gear`, `lathe`, `extrude`, `loft`, `tube`, `surface`, `bars3d`,
+      `datumPlane`, crease-angle edge extractor, 7 parametric presets — BLDC Motor, Axial Jet Turbine, Planetary
+      Gearbox, Exploded Sports Car, Controller PCB, 3D Surface `z=f(x,y)`, 3D Bar Matrix — declarative JSON CAD recipe
+      compiler, real `.STL`/`.OBJ` export, reusable Part Library, CSV/Markdown/JSON parser & 6 crisp 2D SVG chart
+      types). Added WebGL2 Fresnel Glass + GPU Laser Cross-Section CAD renderer (`createCadRenderer` in
+      `server/static/assimilis-holo-webgl.js`) with automatic 2D Canvas painter's-algorithm fallback. Upgraded **Holo
+      Studio** (`server/static/assimilis-holo-studio.js` + `.css`) into a unified 6-tab workbench (`CAD 3D`, `3D Graph`,
+      `2D Chart`, `Code` sandbox, `Media` Video/Audio+Spectrum/Image, `Swarm` 25K GPU + `.OBJ/.STL/.GLB` + 3D Labels)
+      with live parameter sliders, Explode 0–100%, Laser Cross-Section X/Y/Z slicer, Part Tree isolation, numbered
+      breakdown leader-line callouts, `⬇ Wire` pull, and `◈ Float` Frameless 3D mode, while preserving `Holo Output`
+      100% intact. Built **JARVIS × Agentsar / Spider-Verse 3D Spatial Canvas** (`server/static/assimilis-spatial-stage.js`,
+      `assimilis-notes.js`, `assimilis-notes.css`, `assimilis-holo.css`, `assimilis-core.js`, `notes.html`, `sw.js`,
+      `service_worker.js`, `hud_panels.py` `media="cad"`): infinite receding 3D perspective floor grid, velocity-reactive
+      Agentsar CMYK dashed 3D orbital rings (`#08B6E8` cyan + `#E81C2E` crimson), floating 3D parallax wireframe panels,
+      Kirby-crackle dots, subtle Ben-Day halftone, `3D`/`2D` Spatial Orbit toggle (`Shift+Drag` orbit), per-object
+      `Z-Depth` layering (`-240z..+240z`), `12fps` ("On Twos") / `60fps` cadence toggle, and universal JARVIS × Agentsar
+      Holo Popup Approach entrance (`.holo-spawn-in` + scanline + CMYK chromatic edge flicker) for EVERY Canvas object
+      type (Media, Video, Audio, Image, Web/Tab, Note, Table, Code, CAD, Graphs, Agents), while keeping **Graphite**
+      100% quiet flat zero-glow. Verified via `server/tests/test_jarvis_canvas_and_cad.py` + 12 V2 pytest suites and
+      live Chromium visual audit across `1280×800`, `1440×900`, and `1920×1080` (0 page errors, 0 overlaps, 0 clipping).
 
 ## Later (one at a time, each polished first)
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)

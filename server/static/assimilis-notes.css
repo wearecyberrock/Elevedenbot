@@ -2843,7 +2843,7 @@ body.core-on .aw-toast {
 .aw-command.panel-open ~ .aw-flowbar { display: none; }
 body.has-maximized-obj .aw-command { display: none; }
 /* Prevent .aw-command + #cmdMeter (center, ~94px from bottom) from colliding with .aw-hud, .aw-roamie-dock & .rec-dock. */
-@media (max-width: 1660px) {
+@media (max-width: 2100px) {
   body:not(.core-on):not(.has-maximized-obj) .aw-hud { bottom: 108px; right: 14px; }
   body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock { bottom: 160px; right: 14px; }
   body:not(.core-on):not(.has-maximized-obj) .rec-dock { bottom: 214px; right: 14px; }
@@ -4653,7 +4653,7 @@ button.core-msg.wait { font: inherit; font-size: 13px; text-align: left; cursor:
   opacity: 0; pointer-events: none; transition: opacity 0.45s ease;
 }
 :root[data-core="on"][data-core-chrome="on"] .aw-topbar, :root[data-core="on"][data-core-chrome="on"] .aw-hud { opacity: 1; pointer-events: auto; }
-:root[data-core="on"] .aw-hud > button, :root[data-core="on"] .aw-hud > .aw-zoom-label { display: none; }
+:root[data-core="on"] .aw-hud > button, :root[data-core="on"] .aw-hud > .aw-zoom-label, :root[data-core="on"] .aw-hud > .aw-hud-sep { display: none; }
 :root[data-core="on"][data-core-chrome="on"] .core-top { top: 64px; }
 body.core-on .aw-pet, body.core-on .aw-pet-fx, body.core-on:not(.core-panel) .aw-cmd-panel { display: none !important; }
 body.core-on:not(.core-panel) .aw-command { display: none !important; }
@@ -5614,3 +5614,176 @@ body.core-on .aw-roamie-dock {
 .aw-wire.unusable { stroke: var(--danger); stroke-dasharray: 3 4; opacity: 0.75; }
 /* The built-in version of a card while the real app is not installed (Actual GUI rule, 2026-11-21). */
 .plug-real-note { margin: 0 0 8px; padding: 6px 10px; border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); color: var(--muted); font-size: 0.92em; }
+
+/* ==========================================================================
+   JARVIS × Agentsar / Spider-Verse 3D Spatial Canvas Fusion
+   - Infinite 3D spatial backdrop (#worldSpatialBg) + subtle Ben-Day halftone
+   - True 3D Spatial Orbit mode (.aw-viewport.spatial-3d) with per-object Z-depth
+   - Agentsar CMYK chromatic plate highlights (#08B6E8 cyan + #E81C2E crimson)
+   - Glowing data conduits & theme-reactive topbar primary action
+   - Fully stripped in Graphite (brand/assimilis-graphite.css) & reduced motion
+   ========================================================================== */
+:root {
+  --ag-cyan: #08b6e8;
+  --ag-cyan-bright: #5ce5f5;
+  --ag-crimson: #e81c2e;
+  --ag-rose: #f26b9e;
+  --ag-ink: #0b0d11;
+}
+
+.aw-spatial-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Subtle dark-adapted Agentsar Ben-Day halftone texture over viewport */
+.aw-viewport::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.045;
+  background-image: radial-gradient(rgba(92, 229, 245, 0.85) 0.7px, transparent 0.75px);
+  background-size: 5px 5px;
+}
+
+.aw-viewport > .aw-plane { position: relative; z-index: 2; }
+
+/* True 3D Spatial Perspective Mode */
+.aw-viewport.spatial-3d {
+  perspective: 1450px;
+  perspective-origin: 50% 46%;
+}
+.aw-viewport.spatial-3d .aw-plane {
+  transform-style: preserve-3d;
+}
+.aw-viewport.spatial-3d .obj:not(.maximized) {
+  transform: translate3d(0, 0, var(--obj-z, 0px));
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+/* JARVIS × Agentsar Holographic Card Framing (non-Graphite) */
+:root:not([data-core-theme="graphite"]) .aw-viewport .obj:not(.obj-frame):not(.obj-holo-frameless) {
+  background: color-mix(in srgb, var(--panel) 84%, rgba(7, 8, 18, 0.92));
+  border: 1px solid color-mix(in srgb, var(--ag-cyan) 28%, var(--line2));
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52), 0 0 18px color-mix(in srgb, var(--core-glow, var(--ag-cyan)) 10%, transparent);
+  backdrop-filter: blur(10px);
+}
+:root:not([data-core-theme="graphite"]) .aw-viewport .obj:not(.obj-frame):not(.obj-holo-frameless)::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(90deg, var(--ag-cyan), var(--core-glow, #c77dff), var(--ag-crimson));
+  opacity: 0.55;
+  border-radius: inherit;
+}
+:root:not([data-core-theme="graphite"]) .aw-viewport .obj:not(.obj-frame):not(.obj-holo-frameless):hover {
+  border-color: color-mix(in srgb, var(--ag-cyan-bright) 58%, var(--line2));
+  box-shadow: -3px 3px 0 rgba(232, 28, 46, 0.34), 3px -3px 0 rgba(8, 182, 232, 0.36), 0 16px 40px rgba(0, 0, 0, 0.56);
+}
+:root:not([data-core-theme="graphite"]) .aw-viewport .obj.selected:not(.obj-frame):not(.obj-holo-frameless) {
+  border-color: var(--ag-cyan-bright);
+  box-shadow: -4px 4px 0 rgba(232, 28, 46, 0.48), 4px -4px 0 rgba(8, 182, 232, 0.52), 0 18px 44px rgba(0, 0, 0, 0.62);
+}
+
+/* Topbar primary button: JARVIS × Agentsar crisp chromatic identity */
+:root:not([data-core-theme="graphite"]) .aw-topbar .aw-btn.primary,
+:root:not([data-core-theme="graphite"]) .aw-empty .aw-btn.primary {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--core-glow, #a855f7) 82%, #111318), color-mix(in srgb, var(--ag-cyan) 78%, #111318));
+  border-color: color-mix(in srgb, var(--ag-cyan-bright) 55%, transparent);
+  color: #ffffff;
+  font-weight: 700;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+:root:not([data-core-theme="graphite"]) .aw-topbar .aw-btn.primary:hover,
+:root:not([data-core-theme="graphite"]) .aw-empty .aw-btn.primary:hover {
+  transform: translate(-1.5px, -1.5px);
+  box-shadow: -2.5px 2.5px 0 rgba(232, 28, 46, 0.65), 2.5px -2.5px 0 rgba(8, 182, 232, 0.68);
+}
+
+/* Glowing holographic data conduits */
+:root:not([data-core-theme="graphite"]) .aw-wire {
+  stroke: color-mix(in srgb, var(--ag-cyan) 76%, var(--core-glow, #c77dff));
+  filter: drop-shadow(0 0 4px rgba(8, 182, 232, 0.45));
+}
+:root:not([data-core-theme="graphite"]) .aw-wire:hover,
+:root:not([data-core-theme="graphite"]) .aw-wire.selected {
+  stroke: var(--ag-rose);
+  filter: drop-shadow(0 0 7px rgba(232, 28, 46, 0.72));
+}
+
+/* Empty state title Agentsar CMYK editorial crispness */
+:root:not([data-core-theme="graphite"]) .aw-empty h2 {
+  text-shadow: -2px 0 0 rgba(232, 28, 46, 0.36), 2px 0 0 rgba(8, 182, 232, 0.38);
+}
+
+/* Spatial 3D HUD pill controls inside .aw-hud */
+.aw-hud .aw-hud-sep {
+  min-width: 1px !important;
+  width: 1px !important;
+  flex: 0 0 1px;
+  height: 16px;
+  background: var(--line2);
+  margin: 0 2px;
+  padding: 0;
+}
+.aw-hud .aw-hud-spatial-btn {
+  width: auto !important;
+  min-width: 34px;
+  padding: 0 7px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-radius: 7px;
+}
+.aw-hud .aw-hud-spatial-btn.on {
+  background: color-mix(in srgb, var(--ag-cyan) 22%, var(--panel2));
+  border: 1px solid var(--ag-cyan);
+  color: #ffffff;
+  box-shadow: -1.5px 0 0 rgba(232, 28, 46, 0.55), 1.5px 0 0 rgba(8, 182, 232, 0.55);
+}
+
+/* Per-object Z-depth micro-controls in object header */
+.obj-z-ctrl {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 2px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  margin-right: 2px;
+}
+.obj-z-ctrl button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.obj-z-ctrl button:hover { color: var(--ag-cyan-bright); }
+.obj-z-ctrl .obj-z-val {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 9px;
+  color: var(--dim);
+  padding: 0 2px;
+  min-width: 24px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aw-viewport.spatial-3d .obj:not(.maximized),
+  :root:not([data-core-theme="graphite"]) .aw-topbar .aw-btn.primary { transition: none !important; }
+}

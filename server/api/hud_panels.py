@@ -24,7 +24,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-MEDIA = ("video", "iframe", "image", "chart", "text", "code", "3d", "html", "audio")
+MEDIA = ("video", "iframe", "image", "chart", "text", "code", "3d", "html", "audio", "cad")
 POSITIONS = ("center", "left", "right")
 MAX_EVENTS = 200
 MAX_BODY = 200_000

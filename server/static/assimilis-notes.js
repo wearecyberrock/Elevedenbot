@@ -113,7 +113,7 @@
     manager:     { icon: '📊', label: 'World manager',                        group: 'grp-os',           w: 620, h: 600 },
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
     output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 },
-    holo_morph:  { icon: '✦',  label: 'Holo Studio (3D Particles · Chat · Image · Labels)', group: 'grp-media', w: 780, h: 560 },
+    holo_morph:  { icon: '✦',  label: 'Holo Studio (CAD · 2D/3D Graphs · Media · Swarm)', group: 'grp-media', w: 780, h: 560 },
     delegation:  { icon: '🔀', label: 'Delegation Hub (Manager · Live Thoughts · All Agents)', group: 'grp-ai', w: 720, h: 640 },
     external:    { icon: '🌐', label: 'External App / Service',               group: 'grp-integrations', w: 480, h: 440 }
   };
@@ -9491,19 +9491,50 @@
       .replace(/\u2029/g, '\\u2029'));
   }
 
+  const spatialCam = {
+    enabled: false,
+    pitch: 12,
+    yaw: -6,
+    onTwos: false
+  };
+
+  function syncSpatialHud() {
+    const b3d = document.getElementById('spatial3dToggleBtn');
+    const bRst = document.getElementById('spatialResetBtn');
+    const bCad = document.getElementById('spatialCadenceBtn');
+    if (b3d) {
+      b3d.classList.toggle('on', !!spatialCam.enabled);
+      b3d.setAttribute('aria-pressed', spatialCam.enabled ? 'true' : 'false');
+      b3d.textContent = spatialCam.enabled ? '3D ●' : '3D';
+    }
+    if (bRst) bRst.hidden = !spatialCam.enabled;
+    if (bCad) {
+      bCad.classList.toggle('on', !!spatialCam.onTwos);
+      bCad.setAttribute('aria-pressed', spatialCam.onTwos ? 'true' : 'false');
+      bCad.textContent = spatialCam.onTwos ? '12fps' : '60fps';
+    }
+  }
+
   function applyWorldTransform() {
     const plane = document.getElementById('worldPlane');
     const zoomLbl = document.getElementById('zoomLabel');
     const vp = document.getElementById('worldViewport');
+    const isGraphite = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.coreTheme === 'graphite';
+    const use3d = !!spatialCam.enabled && !isGraphite;
     if (plane) {
       const px = Math.round(state.panX);
       const py = Math.round(state.panY);
-      plane.style.transform = `translate(${px}px, ${py}px) scale(${state.zoom})`;
+      if (use3d) {
+        plane.style.transform = `translate3d(${px}px, ${py}px, 0px) rotateX(${spatialCam.pitch.toFixed(1)}deg) rotateY(${spatialCam.yaw.toFixed(1)}deg) scale(${state.zoom})`;
+      } else {
+        plane.style.transform = `translate(${px}px, ${py}px) scale(${state.zoom})`;
+      }
     }
     if (zoomLbl) {
       zoomLbl.textContent = Math.round(state.zoom * 100) + '%';
     }
     if (vp) {
+      vp.classList.toggle('spatial-3d', use3d);
       const step = Math.max(12, Math.round(24 * state.zoom));
       vp.style.backgroundSize = `${step}px ${step}px`;
       vp.style.backgroundPosition = `${Math.round(state.panX)}px ${Math.round(state.panY)}px`;
@@ -9523,6 +9554,18 @@
         if (level !== 'object') refreshAllSummaries();
         requestWireRender();
       }
+    }
+    syncSpatialHud();
+    if (window.AssimilisSpatialStage && typeof window.AssimilisSpatialStage.syncCamera === 'function') {
+      window.AssimilisSpatialStage.syncCamera({
+        panX: state.panX,
+        panY: state.panY,
+        zoom: state.zoom,
+        spatial3d: use3d,
+        pitch: use3d ? spatialCam.pitch : 0,
+        yaw: use3d ? spatialCam.yaw : 0,
+        onTwos: spatialCam.onTwos
+      });
     }
   }
 
@@ -23013,6 +23056,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       (obj.id === selectedObjId ? ' selected' : '') +
       (obj.collapsed && !isMax ? ' collapsed' : '') +
       (isMax ? ' maximized' : '') +
+      (obj.frameless && !isMax ? ' obj-holo-frameless' : '') +
       (runStates.get(obj.id) ? ' run-' + runStates.get(obj.id).state : '') +
       (obj.keepDetail ? ' keep-detail' : '') +
       (obj.isConversation && !obj.pinned ? ' conv-unpinned' : '') +
@@ -23028,6 +23072,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       el.style.width = obj.w + 'px';
       el.style.height = obj.h + 'px';
       el.style.zIndex = obj.type === 'frame' ? '1' : String(obj.z || 20);
+      el.style.setProperty('--obj-z', String(Number(obj.zDepth) || 0) + 'px');
     }
 
     const ports = getObjectPorts(obj);
@@ -23076,9 +23121,16 @@ Combine it into one answer for the owner: what the team found, the one decision 
             ${headBtn('close', 'Remove frame (keeps the objects inside)', 'deleteObject', 'danger')}
           </span>`;
     } else {
+      const zv = Math.round(Number(obj.zDepth) || 0);
+      const zCtrl = `<span class="obj-z-ctrl" title="3D Spatial Z-Depth layer (push back / pull forward in 3D space)">
+            <button type="button" onclick="event.stopPropagation();AssimilisWorld.nudgeObjectZ('${jsStr(obj.id)}',-40)" aria-label="Push back in 3D">Z-</button>
+            <span class="obj-z-val" id="obj-z-${escHtml(obj.id)}">${zv === 0 ? '0z' : (zv > 0 ? '+' + zv + 'z' : zv + 'z')}</span>
+            <button type="button" onclick="event.stopPropagation();AssimilisWorld.nudgeObjectZ('${jsStr(obj.id)}',40)" aria-label="Bring forward in 3D">Z+</button>
+          </span>`;
       headActions = `
           ${isRunnable(obj) ? headBtn('play', 'Run, then run what it triggers', 'runFromHere', 'obj-run-btn') : ''}
           <span class="obj-head-actions">
+            ${zCtrl}
             ${headBtn('pin', obj.keepDetail ? 'Stop showing full details when zoomed out' : 'Keep showing full details when zoomed out', 'toggleKeepDetail', 'obj-pin-btn' + (obj.keepDetail ? ' on' : ''))}
             ${headBtn('edit', 'Rename', 'renameObject')}
             ${headBtn(obj.collapsed ? 'right' : 'down', obj.collapsed ? 'Expand' : 'Collapse', 'toggleCollapse', 'obj-collapse-btn')}
@@ -28727,10 +28779,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         return;
       }
 
-      // 4) Blank canvas pan
+      // 4) Blank canvas pan (or Shift/Alt + Drag to 3D Spatial Orbit)
       if (!e.target.closest('.obj')) {
         e.preventDefault();
-        startCanvasPan(e);
+        if (e.shiftKey || e.altKey) {
+          startSpatialOrbit(e);
+        } else {
+          startCanvasPan(e);
+        }
       }
     });
 
@@ -28741,6 +28797,26 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         inkPointerDown(e, inkCap);
       });
     }
+  }
+
+  function startSpatialOrbit(e) {
+    const vp = document.getElementById('worldViewport');
+    if (vp) vp.classList.add('panning');
+    spatialCam.enabled = true;
+    const sx = e.clientX, sy = e.clientY;
+    const p0 = spatialCam.pitch, y0 = spatialCam.yaw;
+    const onMove = (ev) => {
+      spatialCam.yaw = Math.max(-52, Math.min(52, y0 + (ev.clientX - sx) * 0.16));
+      spatialCam.pitch = Math.max(-36, Math.min(44, p0 - (ev.clientY - sy) * 0.14));
+      applyWorldTransform();
+    };
+    const onUp = () => {
+      if (vp) vp.classList.remove('panning');
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   }
 
   let panRafId = null;
@@ -29588,6 +29664,56 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       saveWorld();
     },
 
+    toggleSpatial3D(force) {
+      spatialCam.enabled = typeof force === 'boolean' ? force : !spatialCam.enabled;
+      if (spatialCam.enabled && spatialCam.pitch === 0 && spatialCam.yaw === 0) {
+        spatialCam.pitch = 12;
+        spatialCam.yaw = -6;
+      }
+      applyWorldTransform();
+      toast(spatialCam.enabled ? '3D Spatial Canvas ON — Shift+Drag blank space to orbit, Z-/Z+ to layer objects' : '2D Flat Edit mode');
+    },
+
+    resetSpatialAngle() {
+      spatialCam.pitch = 12;
+      spatialCam.yaw = -6;
+      applyWorldTransform();
+    },
+
+    toggleSpatialCadence(force) {
+      spatialCam.onTwos = typeof force === 'boolean' ? force : !spatialCam.onTwos;
+      applyWorldTransform();
+      toast(spatialCam.onTwos ? 'Spider-Verse "On Twos" cadence (12fps)' : 'Smooth JARVIS motion cadence (60fps)');
+    },
+
+    nudgeObjectZ(objId, delta) {
+      const obj = getObject(objId);
+      if (!obj) return;
+      obj.zDepth = Math.max(-240, Math.min(240, Math.round((Number(obj.zDepth) || 0) + (Number(delta) || 0))));
+      const el = document.getElementById('dom-' + obj.id);
+      if (el) el.style.setProperty('--obj-z', obj.zDepth + 'px');
+      const lbl = document.getElementById('obj-z-' + obj.id);
+      if (lbl) lbl.textContent = obj.zDepth === 0 ? '0z' : (obj.zDepth > 0 ? '+' + obj.zDepth + 'z' : obj.zDepth + 'z');
+      if (!spatialCam.enabled && obj.zDepth !== 0) {
+        spatialCam.enabled = true;
+        applyWorldTransform();
+      }
+      saveWorld();
+    },
+
+    getIncomingWireText(objId) {
+      try {
+        const incoming = (state.wires || []).filter((w) => w && (w.toObj === objId || w.target === objId));
+        for (const w of incoming) {
+          const srcObj = getObject(w.fromObj || w.source);
+          if (!srcObj) continue;
+          const out = typeof getObjectOutputData === 'function' ? getObjectOutputData(srcObj, w.fromPort || 'out') : '';
+          if (out && String(out).trim()) return String(out);
+        }
+      } catch (_) {}
+      return '';
+    },
+
     renameWorld(name) {
       state.worldName = String(name || '').trim() || 'Assimilis Object World';
       saveWorld();
@@ -29641,7 +29767,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         ${TOOL_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         ${toolPlugins}
         <button onclick="AssimilisWorld.spawnObject('output')"><span class="ico">${typeIcon('output', 16)}</span><div><strong>Holo Output (3D · Code · Media)</strong><span class="sub">Manipulable hologram stage: 3D CAD, live code, charts, video, audio &amp; multi-slot vault</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Studio (3D Particle Morph Lab)</strong><span class="sub">1,200–2,400 particle 3D morphs, AI shape chat, Image→3D Hologram &amp; callouts</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Studio (Parametric CAD · 2D/3D Graphs · Media · Swarm)</strong><span class="sub">Exploded 3D CAD + live sliders + laser slice + .STL/.OBJ export, 2D/3D graphs, live code, video/audio &amp; 25K GPU swarm</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>
@@ -30131,6 +30257,23 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (layer) {
         const el = buildObjectElement(obj);
         layer.appendChild(el);
+        // Apply JARVIS × Agentsar holographic popup approach to every newly added Canvas object
+        const isGraphite = document.documentElement && document.documentElement.dataset && document.documentElement.dataset.coreTheme === 'graphite';
+        const isReduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+        if (!isGraphite && !isReduced && obj.type !== 'frame') {
+          el.classList.add('holo-spawn-in');
+          const fx = document.createElement('div');
+          fx.className = 'holo-spawn-fx';
+          fx.setAttribute('aria-hidden', 'true');
+          el.appendChild(fx);
+          if (window.AssimilisHolo && typeof window.AssimilisHolo.playSound === 'function') {
+            try { window.AssimilisHolo.playSound(true, true); } catch (_) {}
+          }
+          setTimeout(() => {
+            el.classList.remove('holo-spawn-in');
+            if (fx.parentNode) fx.remove();
+          }, 640);
+        }
         afterObjectMount(obj);
         updateViewportCulling();
       }
@@ -33038,10 +33181,15 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       sysmapKick(o);
     },
     coreTheme(name) {
-      if (!coreView) return '';
-      const now = coreView.setTheme(name);
+      const valid = ['violet', 'amber', 'cyan', 'graphite'];
+      const target = valid.includes(name) ? name : 'violet';
+      const now = coreView ? coreView.setTheme(target) : target;
       try { localStorage.setItem('assimilis-core-theme', now); } catch (_) {}
+      if (document.documentElement && document.documentElement.dataset) {
+        document.documentElement.dataset.coreTheme = now;
+      }
       coreThemeMarks();
+      applyWorldTransform();
       return now;
     },
     coreCard(id) { coreCard(id ? decodeURIComponent(id) : ''); },

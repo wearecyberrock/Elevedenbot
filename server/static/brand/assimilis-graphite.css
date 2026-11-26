@@ -553,6 +553,18 @@
   .carmic-shell .cc-drop { flex-wrap: wrap; padding: var(--gr-space-4); }
 }
 
+/* Graphite strips JARVIS × Agentsar spatial glow, Ben-Day halftone, CMYK split shadows & spawn animations. */
+:root[data-core-theme="graphite"] .aw-viewport::before { display: none !important; content: none !important; }
+:root[data-core-theme="graphite"] .aw-wire { filter: none !important; }
+:root[data-core-theme="graphite"] .aw-hud .aw-hud-spatial-btn.on {
+  background: var(--gr-accent-soft) !important;
+  border-color: var(--gr-accent) !important;
+  color: var(--gr-9) !important;
+  box-shadow: none !important;
+}
+:root[data-core-theme="graphite"] .obj.holo-spawn-in { animation: none !important; }
+:root[data-core-theme="graphite"] .obj .holo-spawn-fx { display: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-core-theme="graphite"] :is(.holo, .holo.dismiss, .core-reactor *, .cmd-menu, .core-card, .aw-modal, .aw-menu, .aw-maximized-stage .obj.maximized) { animation: none !important; }
   .carmic-shell *, .carmic-shell *::before, .carmic-shell *::after { transition: none !important; animation: none !important; }

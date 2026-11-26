@@ -359,7 +359,396 @@ void main() {
     };
   }
 
-  const AssimilisHoloWebGL = { createRenderer };
+  // ==========================================================================
+  // WebGL2 Parametric CAD Hologram Renderer (Fresnel Glass + Laser Cut + Wire)
+  // ==========================================================================
+  const CAD_FACE_VS = `#version 300 es
+  precision highp float;
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec3 aNorm;
+  uniform vec2 uRes;
+  uniform float uScale;
+  uniform float uYaw;
+  uniform float uPitch;
+  uniform float uSpinY;
+  uniform vec3 uOffset;
+  out vec3 vNorm;
+  out vec3 vWorld;
+  out float vDepth;
+  void main() {
+    float cs = cos(uSpinY), ss = sin(uSpinY);
+    vec3 p0 = vec3(aPos.x * cs - aPos.z * ss, aPos.y, aPos.x * ss + aPos.z * cs) + uOffset;
+    vec3 n0 = vec3(aNorm.x * cs - aNorm.z * ss, aNorm.y, aNorm.x * ss + aNorm.z * cs);
+    vWorld = p0;
+
+    float cy = cos(uYaw), sy = sin(uYaw);
+    float cp = cos(uPitch), sp = sin(uPitch);
+    vec3 p1 = vec3(p0.x * cy - p0.z * sy, p0.y, p0.x * sy + p0.z * cy);
+    vec3 p2 = vec3(p1.x, p1.y * cp - p1.z * sp, p1.y * sp + p1.z * cp);
+
+    vec3 n1 = vec3(n0.x * cy - n0.z * sy, n0.y, n0.x * sy + n0.z * cy);
+    vNorm = normalize(vec3(n1.x, n1.y * cp - n1.z * sp, n1.y * sp + n1.z * cp));
+
+    float dist = 4.8;
+    float persp = dist / max(1.1, dist - p2.z);
+    float sx = (p2.x * uScale * persp) / max(1.0, uRes.x * 0.5);
+    float sy2 = (p2.y * uScale * persp) / max(1.0, uRes.y * 0.5);
+    float ndcZ = clamp(-p2.z * 0.22, -0.95, 0.95);
+    vDepth = clamp(0.58 + p2.z * 0.22, 0.2, 1.0);
+    gl_Position = vec4(sx, sy2, ndcZ, 1.0);
+  }`;
+
+  const CAD_FACE_FS = `#version 300 es
+  precision highp float;
+  in vec3 vNorm;
+  in vec3 vWorld;
+  in float vDepth;
+  uniform vec3 uColor;
+  uniform vec3 uHot;
+  uniform float uFlat;
+  uniform float uHighlight;
+  uniform float uDim;
+  uniform float uAlpha;
+  uniform int uClipAxis;
+  uniform float uClipVal;
+  uniform float uClipOn;
+  out vec4 outColor;
+  void main() {
+    float cCoord = (uClipAxis == 0) ? vWorld.x : ((uClipAxis == 1) ? vWorld.y : vWorld.z);
+    if (uClipOn > 0.5 && cCoord > uClipVal) discard;
+
+    vec3 N = normalize(vNorm);
+    float ndv = abs(dot(N, vec3(0.0, 0.0, 1.0)));
+    float fresnel = pow(1.0 - ndv, 2.0);
+    float keyLight = 0.55 + 0.45 * max(0.0, dot(N, normalize(vec3(0.45, 0.72, 0.52))));
+    float seam = (uClipOn > 0.5) ? smoothstep(0.055, 0.0, abs(uClipVal - cCoord)) : 0.0;
+
+    if (uFlat > 0.5) {
+      vec3 col = mix(uColor * (0.48 + 0.48 * keyLight), uHot, 0.14 * uHighlight + 0.75 * seam);
+      float a = clamp((0.36 + 0.16 * uHighlight + 0.5 * seam) * uAlpha * uDim, 0.05, 0.95);
+      outColor = vec4(col, a);
+    } else {
+      vec3 col = mix(uColor * (0.65 + 0.4 * keyLight), uHot, clamp(fresnel * 0.65 + uHighlight * 0.35 + seam * 0.9, 0.0, 1.0));
+      float a = clamp((0.10 + fresnel * 0.34 + uHighlight * 0.18 + seam * 0.85) * uAlpha * vDepth * uDim, 0.03, 0.96);
+      outColor = vec4(col, a);
+    }
+  }`;
+
+  const CAD_EDGE_VS = `#version 300 es
+  precision highp float;
+  layout(location=0) in vec3 aPos;
+  uniform vec2 uRes;
+  uniform float uScale;
+  uniform float uYaw;
+  uniform float uPitch;
+  uniform float uSpinY;
+  uniform vec3 uOffset;
+  out vec3 vWorld;
+  out float vDepth;
+  void main() {
+    float cs = cos(uSpinY), ss = sin(uSpinY);
+    vec3 p0 = vec3(aPos.x * cs - aPos.z * ss, aPos.y, aPos.x * ss + aPos.z * cs) + uOffset;
+    vWorld = p0;
+    float cy = cos(uYaw), sy = sin(uYaw);
+    float cp = cos(uPitch), sp = sin(uPitch);
+    vec3 p1 = vec3(p0.x * cy - p0.z * sy, p0.y, p0.x * sy + p0.z * cy);
+    vec3 p2 = vec3(p1.x, p1.y * cp - p1.z * sp, p1.y * sp + p1.z * cp);
+    float dist = 4.8;
+    float persp = dist / max(1.1, dist - p2.z);
+    float sx = (p2.x * uScale * persp) / max(1.0, uRes.x * 0.5);
+    float sy2 = (p2.y * uScale * persp) / max(1.0, uRes.y * 0.5);
+    float ndcZ = clamp(-p2.z * 0.22 - 0.002, -0.98, 0.98);
+    vDepth = clamp(0.45 + p2.z * 0.26, 0.24, 1.0);
+    gl_Position = vec4(sx, sy2, ndcZ, 1.0);
+  }`;
+
+  const CAD_EDGE_FS = `#version 300 es
+  precision highp float;
+  in vec3 vWorld;
+  in float vDepth;
+  uniform vec3 uColor;
+  uniform float uAlpha;
+  uniform float uDim;
+  uniform int uClipAxis;
+  uniform float uClipVal;
+  uniform float uClipOn;
+  out vec4 outColor;
+  void main() {
+    float cCoord = (uClipAxis == 0) ? vWorld.x : ((uClipAxis == 1) ? vWorld.y : vWorld.z);
+    if (uClipOn > 0.5 && cCoord > uClipVal) discard;
+    outColor = vec4(uColor, clamp(uAlpha * vDepth * uDim, 0.08, 1.0));
+  }`;
+
+  function createCadRenderer(canvas) {
+    if (!canvas || typeof canvas.getContext !== 'function') return null;
+    let gl = null;
+    try {
+      gl = canvas.getContext('webgl2', {
+        alpha: true, antialias: true, depth: true, premultipliedAlpha: false, powerPreference: 'high-performance'
+      });
+    } catch (_) { gl = null; }
+    if (!gl) return null;
+
+    const faceProg = link(gl, CAD_FACE_VS, CAD_FACE_FS);
+    const edgeProg = link(gl, CAD_EDGE_VS, CAD_EDGE_FS);
+    if (!faceProg || !edgeProg) {
+      if (faceProg) gl.deleteProgram(faceProg);
+      if (edgeProg) gl.deleteProgram(edgeProg);
+      return null;
+    }
+
+    const fLoc = {
+      uRes: gl.getUniformLocation(faceProg, 'uRes'),
+      uScale: gl.getUniformLocation(faceProg, 'uScale'),
+      uYaw: gl.getUniformLocation(faceProg, 'uYaw'),
+      uPitch: gl.getUniformLocation(faceProg, 'uPitch'),
+      uSpinY: gl.getUniformLocation(faceProg, 'uSpinY'),
+      uOffset: gl.getUniformLocation(faceProg, 'uOffset'),
+      uColor: gl.getUniformLocation(faceProg, 'uColor'),
+      uHot: gl.getUniformLocation(faceProg, 'uHot'),
+      uFlat: gl.getUniformLocation(faceProg, 'uFlat'),
+      uHighlight: gl.getUniformLocation(faceProg, 'uHighlight'),
+      uDim: gl.getUniformLocation(faceProg, 'uDim'),
+      uAlpha: gl.getUniformLocation(faceProg, 'uAlpha'),
+      uClipAxis: gl.getUniformLocation(faceProg, 'uClipAxis'),
+      uClipVal: gl.getUniformLocation(faceProg, 'uClipVal'),
+      uClipOn: gl.getUniformLocation(faceProg, 'uClipOn')
+    };
+    const eLoc = {
+      uRes: gl.getUniformLocation(edgeProg, 'uRes'),
+      uScale: gl.getUniformLocation(edgeProg, 'uScale'),
+      uYaw: gl.getUniformLocation(edgeProg, 'uYaw'),
+      uPitch: gl.getUniformLocation(edgeProg, 'uPitch'),
+      uSpinY: gl.getUniformLocation(edgeProg, 'uSpinY'),
+      uOffset: gl.getUniformLocation(edgeProg, 'uOffset'),
+      uColor: gl.getUniformLocation(edgeProg, 'uColor'),
+      uAlpha: gl.getUniformLocation(edgeProg, 'uAlpha'),
+      uDim: gl.getUniformLocation(edgeProg, 'uDim'),
+      uClipAxis: gl.getUniformLocation(edgeProg, 'uClipAxis'),
+      uClipVal: gl.getUniformLocation(edgeProg, 'uClipVal'),
+      uClipOn: gl.getUniformLocation(edgeProg, 'uClipOn')
+    };
+
+    let partBuffers = [];
+    let uploadedAssembly = null;
+    let cssW = 1, cssH = 1, curDpr = 1;
+    let lost = false;
+
+    const onLost = (e) => { e.preventDefault(); lost = true; };
+    const onRestored = () => { lost = false; uploadedAssembly = null; };
+    canvas.addEventListener('webglcontextlost', onLost, false);
+    canvas.addEventListener('webglcontextrestored', onRestored, false);
+
+    function freePartBuffers() {
+      partBuffers.forEach((pb) => {
+        try {
+          if (pb.fVao) gl.deleteVertexArray(pb.fVao);
+          if (pb.fVbo) gl.deleteBuffer(pb.fVbo);
+          if (pb.eVao) gl.deleteVertexArray(pb.eVao);
+          if (pb.eVbo) gl.deleteBuffer(pb.eVbo);
+        } catch (_) {}
+      });
+      partBuffers = [];
+    }
+
+    function uploadAssembly(assembly) {
+      if (lost || !assembly) return;
+      if (uploadedAssembly === assembly) return;
+      freePartBuffers();
+      uploadedAssembly = assembly;
+
+      (assembly.parts || []).forEach((part) => {
+        const V = part.mesh.verts || [];
+        const T = part.mesh.tris || [];
+        const E = part.mesh.edges || [];
+
+        // Build per-triangle vertices + face normals (6 floats per vertex)
+        const fArr = new Float32Array(T.length * 18);
+        let fi = 0;
+        for (let i = 0; i < T.length; i++) {
+          const a = V[T[i][0]], b = V[T[i][1]], c = V[T[i][2]];
+          if (!a || !b || !c) continue;
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+          const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          nx /= nl; ny /= nl; nz /= nl;
+          const pts = [a, b, c];
+          for (let k = 0; k < 3; k++) {
+            fArr[fi++] = pts[k][0]; fArr[fi++] = pts[k][1]; fArr[fi++] = pts[k][2];
+            fArr[fi++] = nx;        fArr[fi++] = ny;        fArr[fi++] = nz;
+          }
+        }
+        let fVao = null, fVbo = null;
+        const fCount = fi / 6;
+        if (fCount > 0) {
+          fVao = gl.createVertexArray();
+          fVbo = gl.createBuffer();
+          gl.bindVertexArray(fVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, fVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, fArr.subarray(0, fi), gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+          gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+        }
+
+        // Build crease edge line segments (3 floats per vertex)
+        const eArr = new Float32Array(E.length * 6);
+        let ei = 0;
+        for (let i = 0; i < E.length; i++) {
+          const a = V[E[i][0]], b = V[E[i][1]];
+          if (!a || !b) continue;
+          eArr[ei++] = a[0]; eArr[ei++] = a[1]; eArr[ei++] = a[2];
+          eArr[ei++] = b[0]; eArr[ei++] = b[1]; eArr[ei++] = b[2];
+        }
+        let eVao = null, eVbo = null;
+        const eCount = ei / 3;
+        if (eCount > 0) {
+          eVao = gl.createVertexArray();
+          eVbo = gl.createBuffer();
+          gl.bindVertexArray(eVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, eVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, eArr.subarray(0, ei), gl.STATIC_DRAW);
+          gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+        }
+        gl.bindVertexArray(null);
+        partBuffers.push({ part, fVao, fVbo, fCount, eVao, eVbo, eCount });
+      });
+    }
+
+    function resize(w, h, dpr) {
+      if (lost) return;
+      cssW = Math.max(1, w);
+      cssH = Math.max(1, h);
+      curDpr = Math.max(1, Math.min(2, dpr || 1));
+      const pw = Math.round(cssW * curDpr), ph = Math.round(cssH * curDpr);
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw; canvas.height = ph;
+      }
+      gl.viewport(0, 0, canvas.width, canvas.height);
+    }
+
+    function render(assembly, opts) {
+      if (lost || !assembly) return false;
+      uploadAssembly(assembly);
+      const o = opts || {};
+      const C = o.colors || { c1: [230, 20, 120], c2: [144, 81, 225], hot: [255, 243, 251], flat: false };
+      const isFlat = !!C.flat;
+      const roleMap = {
+        c1:  [C.c1[0] / 255, C.c1[1] / 255, C.c1[2] / 255],
+        c2:  [C.c2[0] / 255, C.c2[1] / 255, C.c2[2] / 255],
+        hot: [C.hot[0] / 255, C.hot[1] / 255, C.hot[2] / 255]
+      };
+      const hotRgb = roleMap.hot;
+      const scale = Math.min(cssW, cssH) * 0.29 * (o.zoom || 1);
+      const yaw = o.yaw || 0, pitch = o.pitch || 0;
+      const ex = o.explode || 0;
+      const t = o.time || 0;
+      const clipOn = o.clipEnabled ? 1.0 : 0.0;
+      const clipAxis = o.clipAxis === 'x' ? 0 : (o.clipAxis === 'z' ? 2 : 1);
+      const clipVal = o.clipVal == null ? 1.5 : Number(o.clipVal);
+      const selId = o.selectedPartId || '';
+      const hovId = o.hoverPartId || '';
+
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+
+      // Pass 1: Translucent Fresnel Glass Faces
+      if (o.showSolid !== false) {
+        gl.depthMask(isFlat);
+        gl.blendFunc(gl.SRC_ALPHA, isFlat ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+        gl.useProgram(faceProg);
+        gl.uniform2f(fLoc.uRes, cssW, cssH);
+        gl.uniform1f(fLoc.uScale, scale);
+        gl.uniform1f(fLoc.uYaw, yaw);
+        gl.uniform1f(fLoc.uPitch, pitch);
+        gl.uniform3f(fLoc.uHot, hotRgb[0], hotRgb[1], hotRgb[2]);
+        gl.uniform1f(fLoc.uFlat, isFlat ? 1.0 : 0.0);
+        gl.uniform1i(fLoc.uClipAxis, clipAxis);
+        gl.uniform1f(fLoc.uClipVal, clipVal);
+        gl.uniform1f(fLoc.uClipOn, clipOn);
+
+        for (let i = 0; i < partBuffers.length; i++) {
+          const pb = partBuffers[i];
+          if (!pb.fVao || !pb.fCount) continue;
+          const p = pb.part;
+          const col = roleMap[p.role] || roleMap.c1;
+          const eo = p.explode || [0, 0, 0];
+          const spY = (p.spin && p.spin[1] && o.animate !== false) ? (t * p.spin[1]) : 0;
+          const isFocus = (selId && p.id === selId) || (hovId && p.id === hovId);
+          const dim = (selId && p.id !== selId) ? 0.24 : 1.0;
+
+          gl.bindVertexArray(pb.fVao);
+          gl.uniform1f(fLoc.uSpinY, spY);
+          gl.uniform3f(fLoc.uOffset, eo[0] * ex, eo[1] * ex, eo[2] * ex);
+          gl.uniform3f(fLoc.uColor, col[0], col[1], col[2]);
+          gl.uniform1f(fLoc.uHighlight, isFocus ? 1.0 : 0.0);
+          gl.uniform1f(fLoc.uDim, dim);
+          gl.uniform1f(fLoc.uAlpha, o.solidAlpha || 1.0);
+          gl.drawArrays(gl.TRIANGLES, 0, pb.fCount);
+        }
+      }
+
+      // Pass 2: Crisp Crease-Angle CAD Wireframe
+      if (o.showWire !== false) {
+        gl.depthMask(false);
+        gl.blendFunc(gl.SRC_ALPHA, isFlat ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+        gl.useProgram(edgeProg);
+        gl.uniform2f(eLoc.uRes, cssW, cssH);
+        gl.uniform1f(eLoc.uScale, scale);
+        gl.uniform1f(eLoc.uYaw, yaw);
+        gl.uniform1f(eLoc.uPitch, pitch);
+        gl.uniform1i(eLoc.uClipAxis, clipAxis);
+        gl.uniform1f(eLoc.uClipVal, clipVal);
+        gl.uniform1f(eLoc.uClipOn, clipOn);
+
+        for (let i = 0; i < partBuffers.length; i++) {
+          const pb = partBuffers[i];
+          if (!pb.eVao || !pb.eCount) continue;
+          const p = pb.part;
+          const isFocus = (selId && p.id === selId) || (hovId && p.id === hovId);
+          const col = isFocus ? hotRgb : (roleMap[p.role] || roleMap.c1);
+          const eo = p.explode || [0, 0, 0];
+          const spY = (p.spin && p.spin[1] && o.animate !== false) ? (t * p.spin[1]) : 0;
+          const dim = (selId && p.id !== selId) ? 0.28 : 1.0;
+
+          gl.bindVertexArray(pb.eVao);
+          gl.uniform1f(eLoc.uSpinY, spY);
+          gl.uniform3f(eLoc.uOffset, eo[0] * ex, eo[1] * ex, eo[2] * ex);
+          gl.uniform3f(eLoc.uColor, col[0], col[1], col[2]);
+          gl.uniform1f(eLoc.uAlpha, isFocus ? 0.96 : (isFlat ? 0.72 : 0.78));
+          gl.uniform1f(eLoc.uDim, dim);
+          gl.drawArrays(gl.LINES, 0, pb.eCount);
+        }
+      }
+
+      gl.depthMask(true);
+      gl.bindVertexArray(null);
+      return true;
+    }
+
+    function destroy() {
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+      freePartBuffers();
+      try {
+        gl.deleteProgram(faceProg);
+        gl.deleteProgram(edgeProg);
+      } catch (_) {}
+      lost = true;
+    }
+
+    return {
+      isReady() { return !lost; },
+      resize,
+      render,
+      destroy
+    };
+  }
+
+  const AssimilisHoloWebGL = { createRenderer, createCadRenderer };
   if (typeof module !== 'undefined' && module.exports) module.exports = AssimilisHoloWebGL;
   if (root) root.AssimilisHoloWebGL = AssimilisHoloWebGL;
 })(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis : this));
