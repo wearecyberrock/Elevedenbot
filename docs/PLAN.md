@@ -99,7 +99,14 @@ pushed to `v2`, ticked here.
       writes runtime `opencode.json` (`0600`) and live-patches OpenCode (`PATCH /config`). Verified: 13/13 OpenCode
       pytest tests pass, real headless Chromium on `/opencode/` rendered with 16/16 `200 OK` requests (0 failed, 0
       console errors), `/opencode/provider` exposes all 6 Assimilis provider groups + Antigravity models.
-- [ ] Open Design: full code, login removed.
+- [x] Open Design: full code, login removed. Done 2026-11-26: full OpenDesign workspace proxied at `/design/`
+      behind Assimilis's one login + CSRF (`server/api/opendesign_proxy.py`, VPS `assimilis-opendesign.socket` +
+      Desktop auto-spawn, WebSocket & SSE streaming, cloud sign-in tip hidden, Assimilis cookies stripped, JS bridge
+      routing OpenDesign's `/api/*` through `/design/api/*` with zero collision with Assimilis `/api/*`, Core model
+      sync via `PATCH /api/app-config`). Updated `server/deployment/assimilis-opendesign/assimilis-opendesign.service`
+      to V2 `server/deployment/` paths. Verified: 3/3 pytest tests pass (`server/tests/test_v2_opendesign.py`), real
+      headless Chromium on `/design/` rendered full OpenDesign workspace (54 buttons, 3 inputs, 52 `200 OK` requests,
+      17 `/design/api/*` calls, 0 console errors).
 - [ ] Open Higgsfield: full code, login removed.
 - [ ] Bot HQ (All Agents in One): full code, login removed.
 - [x] Antigravity available to every agent through Hermes. Done 2026-11-25: `server/api/assimilis_provider.py` routes

@@ -49,7 +49,7 @@
       info: 'Full Hermes v0.23.3 dashboard & native Plugins view (Remote Mac, Slack)', url: '../hermes-ui/', engine: true, preferredType: 'text' },
     // Image, Video & Design
     { id: 'opendesign', label: 'Open Design', category: 'image', delegatable: true,
-      info: 'Design agent: UI briefs, design systems, layouts & brand kits', url: '/design/', preferredType: 'image' },
+      info: 'Design agent: UI briefs, design systems, layouts & brand kits', url: '../design/', engine: true, preferredType: 'image' },
     { id: 'higgsfield', label: 'Higgsfield', category: 'image', delegatable: true,
       info: 'AI image & video generation studio (Flux, Kling, Wan, ComfyUI)', url: '../higgsfield', engine: true, preferredType: 'image' },
     { id: 'carmic', label: 'Carmic', category: 'image', tool: true, delegatable: true,

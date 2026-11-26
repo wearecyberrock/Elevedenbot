@@ -59,13 +59,13 @@
     },
     {
       "id": "opendesign",
-      "name": "Assimilis Design",
+      "name": "Open Design",
       "category": "image",
       "icon": "AD",
       "desc": "Agent design workspace · briefs, design systems and templates · runs your own local agent CLIs",
-      "status": "preview",
+      "status": "live",
       "label": "owner · on demand",
-      "url": "/design"
+      "url": "/design/"
     },
     {
       "id": "carmic",
