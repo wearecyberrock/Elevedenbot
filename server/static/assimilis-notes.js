@@ -7162,7 +7162,8 @@
     const prof = (typeof vsProfiles === 'function' ? vsProfiles() : []).find((p) => p.id === def.profileId);
     const eng = jarvisVoiceEnginePref();
     const fishConfigured = Boolean((vsState && vsState.fish && vsState.fish.configured) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_configured));
-    const fishVoice = persona === 'jarvis' && vsState && vsState.fish && vsState.fish.voice ? vsState.fish.voice : def.fishVoice;
+    const srvFishVoice = (vsState && vsState.fish && vsState.fish.voice) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_voice) || '';
+    const fishVoice = persona === 'jarvis' && srvFishVoice ? srvFishVoice : def.fishVoice;
     return {
       engine: eng,
       persona,

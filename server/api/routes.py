@@ -25898,12 +25898,22 @@ def _handle_tts(handler, parsed):
         if not api_key:
             from api.helpers import bad as _bad
             return _bad(handler, "FISH_API_KEY not configured", 503)
-        persona_key = str(data.get("persona") or "").strip().lower()
-        default_vid = world_voice.ROAMIE_VOICE_ID if persona_key == "roamie" else world_voice.FISH_DEFAULT_VOICE
+        saved_fish = {}
+        try:
+            saved_fish = dict((world_voice._load() or {}).get("fish") or {})
+        except Exception:
+            saved_fish = {}
+        persona_key = str(data.get("persona") or saved_fish.get("persona") or "").strip().lower()
+        saved_vid = str(saved_fish.get("voice") or "").strip()
+        if persona_key == "roamie":
+            default_vid = saved_vid if (saved_vid and saved_fish.get("persona") == "roamie") else world_voice.ROAMIE_VOICE_ID
+        else:
+            default_vid = saved_vid or world_voice.FISH_DEFAULT_VOICE
         fish_vid = str(data.get("fish_voice") or data.get("voice") or default_vid).strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", fish_vid):
             fish_vid = default_vid
-        fish_mdl = str(data.get("model") or world_voice.FISH_DEFAULT_MODEL).strip() or world_voice.FISH_DEFAULT_MODEL
+        saved_mdl = str(saved_fish.get("model") or "").strip()
+        fish_mdl = str(data.get("model") or saved_mdl or world_voice.FISH_DEFAULT_MODEL).strip() or world_voice.FISH_DEFAULT_MODEL
         out_fmt = "pcm" if str(data.get("format") or "").strip().lower() == "pcm" else "mp3"
         body_obj = {
             "text": text,

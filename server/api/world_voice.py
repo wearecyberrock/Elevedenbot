@@ -1339,9 +1339,12 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                 db = _load()
                 fish_cfg = dict(db.get("fish") or {})
                 p_key, p_def = _resolve_persona(body, fish_cfg)
-                prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
+                saved_prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
+                prof = saved_prof
                 if not prof and (body.get("profile") in (JARVIS_PRESET["id"], ROAMIE_PRESET["id"]) or not body.get("voice")):
                     prof = dict(p_def)
+                    if fish_cfg.get("voice") and p_key == str(fish_cfg.get("persona") or "jarvis").lower():
+                        prof["fish_voice"] = fish_cfg["voice"]
             if eng == "elevenlabs":
                 try:
                     audio = eleven_speak(raw_text, str(body.get("eleven_voice") or ""), str(body.get("eleven_model") or ""))
@@ -1483,6 +1486,10 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                     if not _FISH_ID.match(fv):
                         raise VoiceError("Invalid Fish Audio voice id")
                     db["fish"]["voice"] = fv
+                    active_pid = PERSONAS.get(db["fish"].get("persona", "jarvis"), JARVIS_PRESET)["id"]
+                    for prof_row in db["profiles"]:
+                        if prof_row.get("id") == active_pid:
+                            prof_row["fish_voice"] = fv
                 if body.get("model"):
                     mdl = " ".join(str(body.get("model")).split())[:40]
                     if mdl:
