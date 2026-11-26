@@ -1,19 +1,36 @@
 {
   "source": "/opt/assimilis/ASSIMILATION_QUEUE.md",
+  "categories": [
+    { "id": "personal", "label": "Personal & Bots" },
+    { "id": "coding", "label": "Coding & Engine" },
+    { "id": "image", "label": "Image, Video & Design" },
+    { "id": "ops", "label": "Messaging, Research & Ops" }
+  ],
   "tools": [
     {
-      "id": "wahgwan",
-      "name": "Wha Gwan",
-      "icon": "WG",
-      "desc": "WhatsApp for your business: chats, AI replies, hunt mode, follow-ups",
-      "status": "preview",
-      "label": "preview · sending off",
-      "legacy_url": "https://elevedenbot.tech/studio",
-      "url": "/wahgwan"
+      "id": "openmausbot",
+      "name": "OpenMausBot",
+      "category": "personal",
+      "icon": "MB",
+      "desc": "Multi-bot personal & team workspace · built-in browser, routines, skills & unified Assimilis/Antigravity models",
+      "status": "live",
+      "label": "owner · Apache-2.0",
+      "url": "/mausbot/"
+    },
+    {
+      "id": "botkit",
+      "name": "Bot Kit",
+      "category": "personal",
+      "icon": "BK",
+      "desc": "Hermes Bot Kit · Bot Mode chat, texting style, email drafts, remote Mac & Slack",
+      "status": "live",
+      "label": "owner · Hermes v0.23.3",
+      "url": "/botkit"
     },
     {
       "id": "hes",
       "name": "HES",
+      "category": "personal",
       "icon": "HE",
       "desc": "Human Efficiency System · stats, quests, abilities",
       "status": "preview",
@@ -23,6 +40,7 @@
     {
       "id": "uwi",
       "name": "UWI Academic",
+      "category": "personal",
       "icon": "UW",
       "desc": "UWI Mona Academic Intelligence · courses, coursework, timetable & study planner",
       "status": "preview",
@@ -30,62 +48,9 @@
       "url": "/uwi"
     },
     {
-      "id": "memory",
-      "name": "Assimilis Memory",
-      "icon": "MM",
-      "desc": "Notes · recall · the live map · coordination, on the same Markdown vault your devices sync",
-      "status": "preview",
-      "label": "preview · unified",
-      "action": "system-map"
-    },
-    {
-      "id": "carmic",
-      "name": "Carmic",
-      "icon": "CA",
-      "desc": "Scene editing · Design Library images · proof sheets and MP4 export",
-      "status": "preview",
-      "label": "owner · verified",
-      "action": "carmic"
-    },
-    {
-      "id": "chappa",
-      "name": "Chappa",
-      "icon": "CH",
-      "desc": "Chappa mode · OSINT (God's Red Eye), Blue (Sekki), Red (Malgent, not made)",
-      "status": "preview",
-      "label": "owner · mode",
-      "action": "chappa"
-    },
-    {
-      "id": "quantgent",
-      "name": "Quantgent",
-      "icon": "QG",
-      "desc": "Deriv trading desk · live charts, strategy lab, demo-first bot",
-      "status": "live",
-      "label": "owner · live HUD",
-      "action": "quantgent-hud"
-    },
-    {
-      "id": "agent-reach",
-      "name": "Agent Reach",
-      "icon": "AR",
-      "desc": "Multi-platform intelligence & web reading · GitHub, YouTube, Reddit, X/Twitter, Bilibili, V2EX, Jobs, Stocks",
-      "status": "live",
-      "label": "owner · verified",
-      "action": "agent-reach"
-    },
-    {
-      "id": "botkit",
-      "name": "Bot Kit",
-      "icon": "BK",
-      "desc": "Hermes Bot Kit · Bot Mode chat, texting style, email drafts, remote Mac & Slack",
-      "status": "live",
-      "label": "owner · Hermes v0.23.3",
-      "url": "/botkit"
-    },
-    {
       "id": "hermes-ui",
       "name": "Hermes WebUI",
+      "category": "coding",
       "icon": "HU",
       "desc": "Full Hermes v0.23.3 dashboard & native Plugins view (Remote CUA, Slack Check, Slack Connect)",
       "status": "live",
@@ -93,8 +58,29 @@
       "url": "/hermes-ui/"
     },
     {
+      "id": "opendesign",
+      "name": "Assimilis Design",
+      "category": "image",
+      "icon": "AD",
+      "desc": "Agent design workspace · briefs, design systems and templates · runs your own local agent CLIs",
+      "status": "preview",
+      "label": "owner · on demand",
+      "url": "/design"
+    },
+    {
+      "id": "carmic",
+      "name": "Carmic",
+      "category": "image",
+      "icon": "CA",
+      "desc": "Scene editing · Design Library images · proof sheets and MP4 export",
+      "status": "preview",
+      "label": "owner · verified",
+      "action": "carmic"
+    },
+    {
       "id": "holo-output",
       "name": "Holo Output",
+      "category": "image",
       "icon": "HO",
       "desc": "Iron Man / JARVIS manipulable hologram stage · 3D car parts CAD, live code, charts, video & audio",
       "status": "live",
@@ -104,6 +90,7 @@
     {
       "id": "holo-studio",
       "name": "Holo Studio",
+      "category": "image",
       "icon": "HS",
       "desc": "Interactive 3D particle morph lab · AI shape chat, Image-to-Hologram & 3D text/number/line/shape callouts",
       "status": "live",
@@ -111,13 +98,55 @@
       "url": "/world?solo=holo_morph"
     },
     {
-      "id": "opendesign",
-      "name": "Assimilis Design",
-      "icon": "AD",
-      "desc": "Agent design workspace · briefs, design systems and templates · runs your own local agent CLIs",
+      "id": "wahgwan",
+      "name": "Wha Gwan",
+      "category": "ops",
+      "icon": "WG",
+      "desc": "WhatsApp for your business: chats, AI replies, hunt mode, follow-ups",
       "status": "preview",
-      "label": "owner · on demand",
-      "url": "/design"
+      "label": "preview · sending off",
+      "legacy_url": "https://elevedenbot.tech/studio",
+      "url": "/wahgwan"
+    },
+    {
+      "id": "memory",
+      "name": "Assimilis Memory",
+      "category": "ops",
+      "icon": "MM",
+      "desc": "Notes · recall · the live map · coordination, on the same Markdown vault your devices sync",
+      "status": "preview",
+      "label": "preview · unified",
+      "action": "system-map"
+    },
+    {
+      "id": "chappa",
+      "name": "Chappa",
+      "category": "ops",
+      "icon": "CH",
+      "desc": "Chappa mode · OSINT (God's Red Eye), Blue (Sekki), Red (Malgent, not made)",
+      "status": "preview",
+      "label": "owner · mode",
+      "action": "chappa"
+    },
+    {
+      "id": "quantgent",
+      "name": "Quantgent",
+      "category": "ops",
+      "icon": "QG",
+      "desc": "Deriv trading desk · live charts, strategy lab, demo-first bot",
+      "status": "live",
+      "label": "owner · live HUD",
+      "action": "quantgent-hud"
+    },
+    {
+      "id": "agent-reach",
+      "name": "Agent Reach",
+      "category": "ops",
+      "icon": "AR",
+      "desc": "Multi-platform intelligence & web reading · GitHub, YouTube, Reddit, X/Twitter, Bilibili, V2EX, Jobs, Stocks",
+      "status": "live",
+      "label": "owner · verified",
+      "action": "agent-reach"
     }
   ]
 }

@@ -101,3 +101,12 @@ desktop/dist/
 /hermes-agent/hermes_cli/web_dist/
 /hermes-agent/hermes_cli/web_dist.new/
 /hermes-agent/hermes_cli/web_dist.old/
+# OpenMausBot: built from components/openmausbot by components/openmausbot/build.sh (never committed).
+/components/openmausbot/node_modules/
+/components/openmausbot/dist/
+/components/openmausbot/dist.new/
+/components/openmausbot/dist.old/
+/components/openmausbot/dist-server/
+/components/openmausbot/dist-server.new/
+/components/openmausbot/dist-server.old/
+/components/openmausbot/.vite/

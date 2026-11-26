@@ -110,6 +110,13 @@ def _opencode_models() -> list[dict]:
     return out
 
 
+def _openmausbot_models() -> list[dict]:
+    from api import openmausbot_proxy
+    if not openmausbot_proxy._port_open():
+        return []
+    return openmausbot_proxy.list_models()
+
+
 def _studio_models() -> tuple[list[dict], list[dict]]:
     from api import open_higgsfield
     ohf = [{"id": m["id"], "label": str(m.get("label") or m["id"]), "type": m.get("surface") or "image",
@@ -152,8 +159,10 @@ def build() -> dict:
                 if s not in have["sources"]:
                     have["sources"].append(s)
             for k, v in entry["runs"].items():
-                # Prefer a direct native OpenCode route over the Assimilis bridge when both exist.
+                # Prefer direct native routes over Assimilis bridge routes when both exist.
                 if k == "opencode" and str(have["runs"].get(k) or "").startswith("assimilis-"):
+                    have["runs"][k] = v
+                elif k == "openmausbot" and str(have["runs"].get(k) or "").startswith("openai-compat-assimilis/"):
                     have["runs"][k] = v
                 else:
                     have["runs"].setdefault(k, v)
@@ -167,7 +176,10 @@ def build() -> dict:
         for r in rows:
             t = kind_of(r["model"], r["label"])
             assimilis_id = r["hermes"] or f"assimilis:{r['provider']}:{r['model']}"
-            runs: dict[str, str] = {"assimilis": assimilis_id}
+            runs: dict[str, str] = {
+                "assimilis": assimilis_id,
+                "openmausbot": f"openai-compat-assimilis/{assimilis_id}",
+            }
             if t in ("text", "code"):
                 runs["hermes"] = r["hermes"]
                 oc = _hermes_to_opencode_provider(r["provider"])
@@ -179,9 +191,10 @@ def build() -> dict:
                     runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
             else:
                 runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
+            src_tags = ["Assimilis", "Antigravity"] if r["provider"] == "antigravity" else ["Assimilis"]
             add(("llm", r["provider"], r["model"]),
                 {"key": f"assimilis:{r['provider']}:{r['model']}", "label": r["label"], "type": t,
-                 "provider": r["providerLabel"], "sources": ["Assimilis"], "runs": runs})
+                 "provider": r["providerLabel"], "sources": src_tags, "runs": runs})
         sources["assimilis"] = {"ok": True, "count": len(rows)}
     except Exception as e:  # the engine is not importable here
         sources["assimilis"] = {"ok": False, "count": 0, "error": type(e).__name__}
@@ -192,10 +205,16 @@ def build() -> dict:
             t = kind_of(r["model"], r["label"], r["hint"])
             pid = _opencode_to_hermes_provider(r["oc"])
             oc_ref = f"{r['oc']}/{r['model']}"
-            runs = {"opencode": oc_ref, "assimilis": f"opencode:{oc_ref}"}
+            assim_ref = f"opencode:{oc_ref}"
+            runs = {
+                "opencode": oc_ref,
+                "assimilis": assim_ref,
+                "openmausbot": f"openai-compat-assimilis/{assim_ref}",
+            }
             if t in ("text", "code") and pid and pid in hermes_providers:
                 runs["hermes"] = f"@{pid}:{r['model']}"
                 runs["assimilis"] = f"@{pid}:{r['model']}"
+                runs["openmausbot"] = f"openai-compat-assimilis/@{pid}:{r['model']}"
             add(("llm", pid or ("oc:" + r["oc"]), r["model"]),
                 {"key": f"opencode:{r['oc']}:{r['model']}", "label": r["label"], "type": t,
                  "provider": r["ocLabel"], "sources": ["OpenCode"], "runs": runs})
@@ -204,20 +223,41 @@ def build() -> dict:
         sources["opencode"] = {"ok": False, "count": 0, "error": str(e)[:200]}
 
     try:
+        rows = _openmausbot_models()
+        for r in rows:
+            t = kind_of(r["model"], r["label"])
+            omb_ref = f"{r['instance']}/{r['model']}"
+            assim_ref = f"openmausbot:{omb_ref}"
+            runs = {
+                "openmausbot": omb_ref,
+                "assimilis": assim_ref,
+                "opencode": f"assimilis-{t}/{assim_ref}",
+            }
+            src_tags = ["OpenMausBot", "Antigravity"] if "antigravity" in r["instance"].lower() or "antigravity" in r["driver"].lower() else ["OpenMausBot"]
+            add(("llm", "omb:" + r["instance"], r["model"]),
+                {"key": f"openmausbot:{r['instance']}:{r['model']}", "label": r["label"], "type": t,
+                 "provider": r["providerLabel"], "sources": src_tags, "runs": runs})
+        sources["openmausbot"] = {"ok": True, "count": len(rows)}
+    except Exception as e:
+        sources["openmausbot"] = {"ok": False, "count": 0, "error": str(e)[:200]}
+
+    try:
         ohf, ogai = _studio_models()
         for m in ohf:
             aid = "higgsfield:" + m["id"]
             add(("studio", m["id"]), {"key": aid, "label": m["label"], "type": m["type"],
                                       "provider": "Open Higgsfield", "sources": ["Higgsfield"],
                                       "runs": {"studio": m["id"], "assimilis": aid,
-                                               "opencode": f"assimilis-{m['type']}/{aid}"}, "here": m["here"]})
+                                               "opencode": f"assimilis-{m['type']}/{aid}",
+                                               "openmausbot": f"openai-compat-assimilis/{aid}"}, "here": m["here"]})
         for m in ogai:
             aid = m["id"]
             add(("studio", m["id"]), {"key": aid, "label": m["label"], "type": m["type"],
                                       "provider": m["provider"] or "Open Generative AI",
                                       "sources": ["Open Generative AI"],
                                       "runs": {"studio": m["id"], "assimilis": aid,
-                                               "opencode": f"assimilis-{m['type']}/{aid}"}})
+                                               "opencode": f"assimilis-{m['type']}/{aid}",
+                                               "openmausbot": f"openai-compat-assimilis/{aid}"}})
         sources["higgsfield"] = {"ok": True, "count": len(ohf)}
         sources["ogai"] = {"ok": bool(ogai), "count": len(ogai)}
     except Exception as e:
@@ -232,7 +272,8 @@ def build() -> dict:
                 add(("studio", m["id"]), {"key": m["id"], "label": m["label"], "type": m["type"],
                                           "provider": "ComfyUI", "sources": ["ComfyUI"],
                                           "runs": {"studio": m["id"], "assimilis": m["id"],
-                                                   "opencode": f"assimilis-{m['type']}/{m['id']}"},
+                                                   "opencode": f"assimilis-{m['type']}/{m['id']}",
+                                                   "openmausbot": f"openai-compat-assimilis/{m['id']}"},
                                           "here": up["ok"], "local": True, "needs_image": m["needs_image"]})
             sources["comfyui"] = {"ok": up["ok"], "count": len(rows), **({} if up["ok"] else {"error": up["why"][:200]})}
     except Exception as e:
@@ -244,7 +285,8 @@ def build() -> dict:
             add(("speech", m["id"]), {"key": m["id"], "label": m["label"], "type": "audio", "provider": m["provider"],
                                       "sources": [m["source"]],
                                       "runs": {"speech": m["id"], "assimilis": m["id"],
-                                               "opencode": f"assimilis-audio/{m['id']}"},
+                                               "opencode": f"assimilis-audio/{m['id']}",
+                                               "openmausbot": f"openai-compat-assimilis/{m['id']}"},
                                       "here": True, **({"local": True} if m["local"] else {})})
         if rows:
             sources["speech"] = {"ok": True, "count": len(rows)}
@@ -265,6 +307,11 @@ def build() -> dict:
     order = {t["id"]: i for i, t in enumerate(TYPES)}
     models.sort(key=lambda m: (order.get(m["type"], 99), m["provider"].lower(), m["label"].lower()))
     return {"types": TYPES, "models": models, "sources": sources}
+
+
+def invalidate() -> None:
+    with _LOCK:
+        _CACHE.update(at=0.0, data=None)
 
 
 def catalog(force: bool = False) -> dict:

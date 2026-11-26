@@ -1,4 +1,5 @@
-/* Assimilis V2 command centre: the arc reactor at the Core's centre, the Core filter and the right-click menu. */
+/* Assimilis V2 command centre: the arc reactor at the Core's centre, the Core filter,
+ * agent-type sub-filters, unified model picker, Agents Directory drawer & delegation box. */
 .core-reactor, .core-particles { pointer-events: none; }
 .core-reactor svg { width: 100%; height: 100%; overflow: visible; }
 .core-reactor .rx-glow { fill: var(--holo, #c77dff); opacity: .18; filter: blur(6px); }
@@ -18,28 +19,68 @@
 @media (prefers-reduced-motion: reduce) { .core-reactor * { animation: none !important; } }
 
 .cmd-filter { display: inline-flex; gap: 4px; padding: 2px; border-radius: 999px; border: 1px solid var(--holo-dim, #c77dff55); }
+.cmd-filter.hidden { display: none; }
 .cmd-filter .core-pill { padding: 4px 10px; font-size: 11.5px; }
 .cmd-filter .core-pill.on { background: color-mix(in srgb, var(--holo, #c77dff) 22%, transparent); color: #fff; }
+.cmd-dir-btn { border-left: 1px solid var(--holo-dim, #c77dff44) !important; margin-left: 2px; padding-left: 11px !important; }
 
-.cmd-menu { position: fixed; z-index: 99990; min-width: 240px; max-width: 320px; max-height: min(70vh, 520px);
-  display: flex; flex-direction: column; padding: 6px; overflow: hidden;
-  background: color-mix(in srgb, var(--holo-bg, #0d0716) 92%, transparent); backdrop-filter: blur(14px);
+.cmd-menu { position: fixed; z-index: 99990; min-width: 280px; max-width: 380px; max-height: min(76vh, 580px);
+  display: flex; flex-direction: column; padding: 8px; overflow: hidden;
+  background: color-mix(in srgb, var(--holo-bg, #0d0716) 94%, transparent); backdrop-filter: blur(14px);
   border: 1px solid var(--holo-dim, #c77dff55); box-shadow: 0 0 34px color-mix(in srgb, var(--holo, #c77dff) 25%, transparent);
   clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
   color: #efe6ff; font: 13px/1.35 'Inter', system-ui, sans-serif; }
-.cmd-menu-head { padding: 6px 8px 8px; font: 600 11px/1.3 'Orbitron', 'Inter', sans-serif; letter-spacing: 2px; text-transform: uppercase; color: var(--holo, #c77dff); }
-.cmd-menu-head small { display: block; margin-top: 3px; font: 12px/1.3 'Inter', sans-serif; letter-spacing: 0; text-transform: none; color: #bba9d9; }
+.cmd-menu.cmd-drawer { min-width: 400px; max-width: min(92vw, 520px); max-height: min(80vh, 660px); }
+.cmd-menu.cmd-delegate { min-width: 340px; max-width: min(92vw, 440px); }
+
+.cmd-menu-head { padding: 6px 8px 8px; font: 600 11px/1.35 'Orbitron', 'Inter', sans-serif; letter-spacing: 1.8px; text-transform: uppercase; color: var(--holo, #c77dff); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cmd-menu-head small { width: 100%; display: block; margin-top: 2px; font: 12px/1.35 'Inter', sans-serif; letter-spacing: 0; text-transform: none; color: #bba9d9; }
+.cmd-badge { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: 999px; font: 600 10px/1.3 'Inter', sans-serif; letter-spacing: 0.4px; text-transform: uppercase; background: color-mix(in srgb, var(--holo, #c77dff) 18%, transparent); color: #efe6ff; border: 1px solid var(--holo-dim, #c77dff55); }
+.cmd-badge-multi { background: color-mix(in srgb, var(--holo-2, #ff3fa4) 20%, transparent); border-color: color-mix(in srgb, var(--holo-2, #ff3fa4) 55%, transparent); }
+
+.cmd-menu-quick { display: flex; gap: 6px; padding: 2px 4px 4px; }
+.cmd-menu-quick button { flex: 1; text-align: center; border: 1px solid var(--holo-dim, #c77dff44); font-size: 12px; font-weight: 500; }
+
 .cmd-menu button { display: block; width: 100%; text-align: left; padding: 7px 9px; border: 0; border-radius: 6px;
   background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .cmd-menu button:hover, .cmd-menu button:focus-visible { background: color-mix(in srgb, var(--holo, #c77dff) 18%, transparent); outline: none; }
 .cmd-menu button.on { color: #fff; box-shadow: inset 2px 0 0 var(--holo, #c77dff); }
 .cmd-menu-sec { padding: 8px 9px 4px; color: #bba9d9; font-size: 12px; border-top: 1px solid var(--holo-dim, #c77dff55); margin-top: 4px; }
 .cmd-menu-sec b { color: #fff; font-weight: 600; }
+
+.cmd-type-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 4px 2px; }
+.cmd-menu .cmd-type-tab { width: auto; flex: 0 0 auto; padding: 3px 8px; font-size: 11px; border-radius: 999px; border: 1px solid var(--holo-dim, #c77dff44); color: #cbbbe6; }
+.cmd-menu .cmd-type-tab.on { background: color-mix(in srgb, var(--holo, #c77dff) 26%, transparent); color: #fff; box-shadow: none; }
+
 .cmd-menu-search { margin: 4px 4px 6px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--holo-dim, #c77dff55);
-  background: #0006; color: #fff; font: inherit; }
+  background: #0006; color: #fff; font: inherit; width: calc(100% - 8px); box-sizing: border-box; }
 .cmd-menu-models { overflow: auto; min-height: 60px; }
-.cmd-menu-group { padding: 8px 9px 3px; font-size: 10.5px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--holo-2, #ff3fa4); }
+.cmd-menu-group { padding: 8px 9px 3px; font-size: 10.5px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--holo-2, #ff3fa4); font-weight: 600; }
 .cmd-menu-note { padding: 8px 9px; color: #bba9d9; }
+
+.cmd-menu button.cmd-model-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cmd-model-srcs { display: inline-flex; gap: 4px; flex-shrink: 0; }
+.cmd-src-badge { font-size: 10px; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--holo, #c77dff) 14%, transparent); color: #d5c7ee; border: 1px solid var(--holo-dim, #c77dff33); }
+
+/* Agents Directory rows */
+.cmd-dir-list { padding-bottom: 4px; }
+.cmd-dir-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 7px 9px; border-radius: 8px; }
+.cmd-dir-row:hover { background: color-mix(in srgb, var(--holo, #c77dff) 10%, transparent); }
+.cmd-dir-meta { flex: 1; min-width: 0; }
+.cmd-dir-meta strong { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #fff; font-weight: 600; }
+.cmd-dir-meta small { display: block; color: #bba9d9; font-size: 11.5px; margin-top: 2px; }
+.cmd-dir-model { display: inline-block; margin-top: 3px; font-size: 11px; color: #cbbbe6; }
+.cmd-dir-model b { color: #fff; font-weight: 500; }
+.cmd-dir-btns { display: flex; gap: 4px; flex-shrink: 0; }
+.cmd-menu .cmd-dir-btns button { width: auto; padding: 4px 8px; font-size: 11.5px; border: 1px solid var(--holo-dim, #c77dff44); }
+
+/* Delegation box */
+.cmd-delegate-text { width: calc(100% - 8px); margin: 4px; padding: 8px 10px; box-sizing: border-box; resize: vertical;
+  border-radius: 6px; border: 1px solid var(--holo-dim, #c77dff55); background: #0006; color: #fff; font: inherit; }
+.cmd-delegate-actions { display: flex; gap: 6px; padding: 4px; justify-content: flex-end; }
+.cmd-menu .cmd-delegate-actions button { width: auto; padding: 6px 12px; font-size: 12px; border: 1px solid var(--holo-dim, #c77dff44); }
+.cmd-menu .cmd-delegate-actions .cmd-btn-primary { background: color-mix(in srgb, var(--holo, #c77dff) 28%, transparent); color: #fff; font-weight: 600; }
+
 #awCoreSay.cmd-flash { box-shadow: 0 0 24px color-mix(in srgb, var(--holo, #c77dff) 45%, transparent); }
 /* The Core's top bar carries more buttons in V2: keep each on one line, let the bar wrap instead. */
 .core-top { flex-wrap: wrap; row-gap: 6px; }
@@ -49,3 +90,26 @@
 .core-top .core-stop { background: #e0244d; border-color: #ff5d73; color: #fff; font-weight: 700; letter-spacing: 1px;
   box-shadow: 0 0 18px #ff2d5580; }
 .core-top .core-stop.hidden { display: none; }
+
+/* Graphite flat overrides */
+:root[data-core-theme="graphite"] .cmd-badge,
+:root[data-core-theme="graphite"] .cmd-src-badge {
+  background: var(--gr-3, #242730); color: var(--gr-8, #dde1ea); border-color: var(--gr-5, #383d4a);
+}
+:root[data-core-theme="graphite"] .cmd-menu .cmd-type-tab {
+  color: var(--gr-7, #b8becb); border-color: var(--gr-4, #2d313c);
+}
+:root[data-core-theme="graphite"] .cmd-menu .cmd-type-tab.on {
+  background: var(--gr-accent-soft, #21324d); color: var(--gr-9, #f4f6fa); border-color: var(--gr-accent, #5a8de0);
+}
+:root[data-core-theme="graphite"] .cmd-delegate-text {
+  background: var(--gr-2, #1b1e25); color: var(--gr-8, #dde1ea); border-color: var(--gr-5, #383d4a);
+}
+:root[data-core-theme="graphite"] .cmd-dir-meta strong,
+:root[data-core-theme="graphite"] .cmd-dir-model b { color: var(--gr-9, #f4f6fa); }
+:root[data-core-theme="graphite"] .cmd-dir-meta small,
+:root[data-core-theme="graphite"] .cmd-dir-model { color: var(--gr-7, #b8becb); }
+:root[data-core-theme="graphite"] .cmd-dir-row:hover { background: var(--gr-3, #242730); }
+:root[data-core-theme="graphite"] .cmd-menu .cmd-delegate-actions .cmd-btn-primary {
+  background: var(--gr-accent-fill, #3d72c9); border-color: transparent; color: #fff;
+}

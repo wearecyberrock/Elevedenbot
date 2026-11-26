@@ -1,0 +1,8 @@
+name: agent_delegation
+version: 1.0.0
+description: Delegate tasks from Assimilis/Hermes to any specialist agent (OpenMausBot, OpenCode, Open Design, Bot HQ, Bot Kit, Higgsfield, Carmic, Holo Studio, Wha Gwan, HES, Agent Reach, Quantgent, Chappa, Companion) and list all agents grouped by type.
+author: Assimilis
+license: MIT
+provides_tools:
+  - list_assimilis_agents
+  - delegate_to_agent

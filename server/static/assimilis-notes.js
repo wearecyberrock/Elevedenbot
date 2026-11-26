@@ -4616,10 +4616,50 @@
             tObj.appStatus = 'active';
             tObj.appDoing = 'Design brief: ' + task.slice(0, 140);
             updateAppDom(tObj);
+            setTimeout(() => {
+              assimilisApi('/api/agents/delegate', { agent: 'opendesign', task, delegated_by: delegator }).then((res) => {
+                if (res && res.text) {
+                  tObj.designBrief = res.text.slice(0, 8000);
+                  tObj.appStatus = 'ok';
+                  tObj.appDoing = 'Brief ready (' + (res.model || 'auto') + ')';
+                  updateAppDom(tObj);
+                  propagateDownstreamFrom(tObj.id);
+                }
+              }).catch(() => {});
+            }, 0);
             propagateDownstreamFrom(tObj.id);
             description = `Delegated design brief to Open Design ("${tObj.title}")`;
           } else {
             description = `Focused Open Design ("${tObj.title}")`;
+          }
+          if (rawMut.focus !== false) flyToObject(tObj.id);
+        } else if (tObj.type === 'app' && (tObj.appId === 'openmausbot' || tObj.appId === 'botkit' || tObj.appId === 'wahgwan' || tObj.appId === 'hes' || tObj.appId === 'agent-reach' || tObj.appId === 'quantgent' || tObj.appId === 'chappa' || tObj.appId === 'carmic')) {
+          if (task) {
+            tObj.appStatus = 'active';
+            tObj.appDoing = 'Running: ' + task.slice(0, 120);
+            updateAppDom(tObj);
+            setTimeout(() => {
+              assimilisApi('/api/agents/delegate', {
+                agent: tObj.appId,
+                task,
+                bot_name: String(rawMut.bot_name || rawMut.bot || ''),
+                model: String(rawMut.model || ''),
+                delegated_by: delegator
+              }).then((res) => {
+                tObj.appStatus = (res && res.ok) ? 'ok' : 'warning';
+                tObj.appDoing = String((res && (res.text || res.error)) || 'Done').slice(0, 220);
+                tObj.lastOutput = String((res && res.text) || '');
+                updateAppDom(tObj);
+                propagateDownstreamFrom(tObj.id);
+              }).catch((err) => {
+                tObj.appStatus = 'warning';
+                tObj.appDoing = String((err && err.message) || err).slice(0, 160);
+                updateAppDom(tObj);
+              });
+            }, 0);
+            description = `Delegated task to ${tObj.title}`;
+          } else {
+            description = `Focused ${tObj.title}`;
           }
           if (rawMut.focus !== false) flyToObject(tObj.id);
         } else if (tObj.type === 'ai') {
@@ -5647,9 +5687,9 @@
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
-      `• Delegate to specialist agents (OpenCode for hard coding/debugging/refactoring; All Agents in One for a multi-agent team of specialists; Open Design for UI/design briefs) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"opencode"|"all-agents-in-one"|"opendesign"|"<objId>", "task":"clear actionable prompt", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
-      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenCode, All Agents in One, Open Design, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation, Crew): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
-      `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. If a user asks to solve a hard coding problem, debug, refactor, or build code, delegate to OpenCode ({"action":"delegate","target":"opencode","task":"..."}). If a task needs a team of agents working together (planning + coding + research + review) or the user asks for a team, delegate to All Agents in One ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
+      `• Delegate to ANY specialist agent by type (Personal: openmausbot, botkit, hes; Coding: opencode, all-agents-in-one; Image & Design: opendesign, carmic; Messaging & Ops: wahgwan, agent-reach, quantgent, chappa) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"openmausbot"|"opencode"|"all-agents-in-one"|"opendesign"|"botkit"|"carmic"|"wahgwan"|"hes"|"agent-reach"|"quantgent"|"chappa"|"<objId>", "task":"clear actionable prompt", "bot_name":"optional bot name inside OpenMausBot/BotKit", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
+      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenMausBot, OpenCode, All Agents in One, Open Design, Bot Kit, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation, Crew): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
+      `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. Delegate coding/debugging/refactoring to OpenCode ({"action":"delegate","target":"opencode","task":"..."}), UI/brand/design briefs to Open Design ({"action":"delegate","target":"opendesign","task":"..."}), personal/multi-bot browser & routine work to OpenMausBot ({"action":"delegate","target":"openmausbot","task":"..."}), and multi-specialist team jobs to All Agents in One / Bot HQ ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
       `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
@@ -9830,7 +9870,7 @@
   async function routeModel(picked, text, attachments) {
     let want = String(picked || '');
     if (!want || want === 'assimilis-hermes') { want = ''; const r = await loadModelRouting(); if (r.auto_default) want = 'auto'; }
-    if (!isAutoModel(want)) return { model: want, complete: /^(higgsfield|ogai|comfyui|opencode|speech):/.test(want), routed: null };
+    if (!isAutoModel(want)) return { model: want, complete: /^(higgsfield|ogai|comfyui|opencode|openmausbot|speech):/.test(want), routed: null };
     try {
       const r = await assimilisApi('/api/models/route', {
         model: want, prompt: String(text || '').slice(0, 8000),
@@ -11971,8 +12011,8 @@
       return r.assimilis === id || r.hermes === id || ('opencode:' + r.opencode) === id || m.key === id;
     });
     if (hit) return { id, label: hit.label || id, provider: hit.provider || 'Assimilis', type: hit.type || 'text' };
-    if (id.startsWith('@') || id.startsWith('assimilis:') || id.startsWith('opencode:')) {
-      return { id, label: id.replace(/^@[^:]+:/, '').replace(/^assimilis:[^:]+:/, '').replace(/^opencode:/, ''), provider: 'Assimilis', type: 'text' };
+    if (id.startsWith('@') || id.startsWith('assimilis:') || id.startsWith('opencode:') || id.startsWith('openmausbot:')) {
+      return { id, label: id.replace(/^@[^:]+:/, '').replace(/^assimilis:[^:]+:/, '').replace(/^(opencode|openmausbot):/, ''), provider: 'Assimilis', type: 'text' };
     }
     return null;
   }
@@ -18697,14 +18737,17 @@ Combine it into one answer for the owner: what the team found, the one decision 
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
                     does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent' },
     'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Full Hermes v0.23.3 dashboard & native Plugins view behind Assimilis login', glyph: 'terminal', color: '#00e5ff',
-                    does: ['Full Hermes v0.23.3 dashboard, sessions, skills & memory', 'Native Plugins view with Bot Kit dashboard plugins (Remote CUA, Slack Check, Slack Connect)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'agent' },
+                    does: ['Full Hermes v0.23.3 dashboard, sessions, skills & memory', 'Native Plugins view with Bot Kit dashboard plugins (Remote CUA, Slack Check, Slack Connect)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'agent', agentType: 'coding' },
     botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack plugins (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
-                    does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent' }
+                    does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent', agentType: 'personal' },
+    openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
+                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
   };
-  const AGENT_APP_ORDER = ['all-agents-in-one', 'hermes-ui', 'botkit', 'opencode', 'opendesign'];
-  const APP_ORDER = ['wahgwan', 'hes', 'uwi', 'carmic', 'chappa', 'quantgent', 'agent-reach', 'opendesign', 'opencode', 'all-agents-in-one', 'hermes-ui', 'botkit'];
+  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 'hermes-ui', 'opendesign'];
+  const APP_ORDER = ['openmausbot', 'botkit', 'hes', 'uwi', 'opencode', 'all-agents-in-one', 'hermes-ui', 'opendesign', 'carmic', 'wahgwan', 'agent-reach', 'quantgent', 'chappa'];
   // Words for the prompt bar: "open quantgent", "show the system".
   const APP_WORDS = [
+    [/^(open ?maus ?bot|maus ?bot|open ?maus|maus)$/, 'openmausbot'],
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
     [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'], [/^(carmic|carmic studio|studio)$/, 'carmic'],
     [/^(chappa|security|osint|sekki)$/, 'chappa'], [/^(quantgent|trading|trading desk|deriv)$/, 'quantgent'],
@@ -20840,7 +20883,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
     const pref = getPreferredModel();
     const payload = { source: 'world-aaio' };
-    if (bot.model && bot.model !== 'assimilis-hermes' && !isAutoModel(bot.model) && !/^(higgsfield|ogai|comfyui|opencode|speech):/.test(bot.model)) {
+    if (bot.model && bot.model !== 'assimilis-hermes' && !isAutoModel(bot.model) && !/^(higgsfield|ogai|comfyui|opencode|openmausbot|speech):/.test(bot.model)) {
       payload.model = bot.model;
       if (bot.provider && bot.provider !== 'hermes') payload.model_provider = bot.provider;
     } else if (pref && pref.model) {

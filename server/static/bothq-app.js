@@ -629,7 +629,7 @@
   async function routeModel(picked, text) {
     let want = String(picked || '');
     if (!want || want === 'assimilis-hermes') { want = ''; const r = await loadModelRouting(); if (r.auto_default) want = 'auto'; }
-    if (!isAutoModel(want)) return { model: want, complete: isMediaModel(want) || want.startsWith('opencode:'), routed: null };
+    if (!isAutoModel(want)) return { model: want, complete: isMediaModel(want) || want.startsWith('opencode:') || want.startsWith('openmausbot:'), routed: null };
     try {
       const r = await hermesApi('/api/models/route', { model: want, prompt: String(text || '').slice(0, 8000) });
       if (!r || typeof r.model !== 'string') throw new Error('No route');

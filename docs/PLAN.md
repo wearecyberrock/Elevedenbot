@@ -102,7 +102,25 @@ pushed to `v2`, ticked here.
 - [ ] Open Design: full code, login removed.
 - [ ] Open Higgsfield: full code, login removed.
 - [ ] Bot HQ (All Agents in One): full code, login removed.
-- [ ] Antigravity available to every agent through Hermes.
+- [x] Antigravity available to every agent through Hermes. Done 2026-11-25: `server/api/assimilis_provider.py` routes
+      `@antigravity:*` directly via Antigravity CLI (`agy`) with Hermes fallback; fixed `server/api/auth.py` allowlist
+      for loopback `/api/public/assimilis/v1/` (blocked externally in `deploy/vps/nginx-site.conf`); Core right-click
+      picker (`assimilis-command.js`) upgraded to the unified `/api/models/all` catalog grouped by model type (`Text`,
+      `Code`, `Image`, `Video`, `Audio`, `Embedding`) sharing Assimilis, Antigravity, OpenMausBot, OpenCode & Studio
+      models across every agent.
+- [x] OpenMausBot (`wearecyberrock/OpenMausBot`, Apache-2.0): full open-source code imported into
+      `components/openmausbot/` (all `LICENSE`/`NOTICE` files untouched; non-OSS `enterprise/` and marketing media
+      excluded; built from source via `components/openmausbot/build.sh` & `deploy/vps/build-openmausbot.sh`), proxied at
+      `/mausbot/*` behind Assimilis's one login (`server/api/openmausbot_proxy.py`, state in `<STATE_DIR>/openmausbot`),
+      preserving all 32 built-in engines plus Assimilis's live unified provider (Hermes + Antigravity + OpenCode +
+      Studio), with bidirectional model sharing and live Core model sync.
+- [x] Orderly Agent Separation by Type & Universal Multi-Agent Delegation: canonical registry
+      (`server/api/agent_registry.py`, `GET /api/agents/registry`) separates all 17 agents into 4 clean types
+      (`Personal & Bots`, `Coding & Engine`, `Image, Video & Design`, `Messaging, Research & Ops`) across Core
+      sub-orbits, type sub-filter pills, Agents Directory drawer, and `assimilis-tools.json`. Universal delegation hub
+      (`server/api/agent_delegation.py`, `POST /api/agents/delegate`, native Hermes plugin
+      `server/hermes-plugins/agent_delegation/`, and Canvas `delegate` action) lets Assimilis delegate to every agent
+      (including multi-bot targets inside OpenMausBot & Bot HQ, OpenCode, Open Design, Bot Kit, Higgsfield, and `auto`).
 
 ## Carmic and the Graphite look (owner's order, 2026-11-23)
 - [x] Carmic from V1 (`docs/SOURCES.md` has every path): the tool in `components/carmic/`, the engine side in

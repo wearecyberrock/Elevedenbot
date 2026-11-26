@@ -678,9 +678,28 @@ def _save_cron_jobs(home: Path, jobs: list[dict[str, Any]]) -> None:
 
 
 def _run_bot_reply(profile_name: str, text: str) -> str:
-    """Ask Assimilis's configured Hermes engine / LLM for a bot reply (non-crashing fallback)."""
+    """Ask Assimilis's configured Hermes engine / unified provider for a bot reply (honoring Core model choice)."""
+    chosen_model = "auto"
     try:
-        from api import config as webui_cfg
+        from api import agent_models
+        saved = agent_models.model_for("botkit")
+        if saved and saved.get("model"):
+            chosen_model = str(saved["model"]).strip()
+    except Exception:
+        pass
+    try:
+        from api import assimilis_provider
+        res = assimilis_provider.complete_text(
+            chosen_model,
+            [{"role": "user", "content": text}],
+            system_prompt=f"You are {profile_name or 'Assimilis'}, a concise texting-style Hermes bot.",
+        )
+        msg = str((res or {}).get("text") or "").strip()
+        if msg:
+            return msg
+    except Exception as exc:
+        logger.debug("Bot Kit unified reply fallback: %s", exc)
+    try:
         from api import hermes_bridge
         if hasattr(hermes_bridge, "quick_ask"):
             ans = hermes_bridge.quick_ask(text, profile=profile_name)
@@ -688,35 +707,10 @@ def _run_bot_reply(profile_name: str, text: str) -> str:
                 return str(ans)
     except Exception:
         pass
-    try:
-        from api import assimilis_provider
-        import urllib.request as _ur
-        base = assimilis_provider.base_url().rstrip("/")
-        tok = assimilis_provider.key()
-        payload = json.dumps({
-            "model": "auto",
-            "messages": [
-                {"role": "system", "content": f"You are {profile_name or 'Assimilis'}, a concise texting-style Hermes bot."},
-                {"role": "user", "content": text},
-            ],
-        }).encode("utf-8")
-        req = _ur.Request(
-            f"{base}/chat/completions",
-            data=payload,
-            method="POST",
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {tok}"},
-        )
-        with _ur.urlopen(req, timeout=25) as r:
-            data = json.loads(r.read().decode("utf-8", errors="ignore"))
-            msg = (((data.get("choices") or [{}])[0]).get("message") or {}).get("content")
-            if msg:
-                return str(msg).strip()
-    except Exception as exc:
-        logger.debug("Bot Kit quick reply fallback: %s", exc)
     return (
         f"Received: \"{text}\"\n\n"
-        "Bot Kit is connected. Configure a model API key in Assimilis Settings (or Hermes WebUI → Models) "
-        "to get live LLM responses here."
+        "Bot Kit is connected. Configure a model API key in Assimilis Settings (or right-click Bot Kit on the Core "
+        "to choose any Assimilis, Antigravity, or OpenMausBot model) to get live LLM responses here."
     )
 
 
@@ -882,13 +876,16 @@ def handle_rpc(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
     if method in ("models.list", "model.list"):
         models_out = []
         try:
-            from api import model_catalog
+            from api import assimilis_provider, model_catalog
             cat = model_catalog.catalog()
             for m in cat.get("models") or []:
+                cid = assimilis_provider.canonical_model_id(m)
                 models_out.append({
-                    "id": str(m.get("id") or ""),
-                    "label": str(m.get("label") or m.get("id") or ""),
-                    "provider": str(m.get("provider") or "assimilis"),
+                    "id": cid,
+                    "label": str(m.get("label") or cid),
+                    "provider": str(m.get("provider") or "Assimilis"),
+                    "type": str(m.get("type") or "text"),
+                    "sources": list(m.get("sources") or []),
                 })
         except Exception:
             pass

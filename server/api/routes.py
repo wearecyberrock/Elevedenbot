@@ -16512,6 +16512,16 @@ def handle_get(handler, parsed) -> bool:
         # Assimilis V2 Stage 2.1: full OpenCode web app behind Assimilis's one login (VPS & Desktop).
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, handler.command, parsed)
+    if parsed.path == "/api/openmausbot/status":
+        from api import openmausbot_proxy
+        return j(handler, openmausbot_proxy.status())
+    if parsed.path == "/api/openmausbot/bots":
+        from api import openmausbot_proxy
+        return j(handler, {"bots": openmausbot_proxy.list_bots()})
+    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
+        # Assimilis V2: full OpenMausBot web app behind Assimilis's one login (VPS & Desktop).
+        from api import openmausbot_proxy
+        return openmausbot_proxy.proxy_http(handler, handler.command, parsed)
     if parsed.path == "/api/hermes-ui/status":
         from api import hermes_webui_proxy
         return j(handler, hermes_webui_proxy.status())
@@ -16559,6 +16569,18 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path.startswith("/api/public/book/"):
         from api import world_booking
         return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
+    if parsed.path == "/api/agents/registry":
+        # Assimilis V2: canonical catalog of all agents separated by type + assigned models.
+        from api import agent_registry
+        return j(handler, agent_registry.list_registry(include_live=True))
+    if parsed.path == "/api/agents/delegations":
+        # Assimilis V2: recent cross-agent task delegations.
+        from api import agent_delegation
+        try:
+            lim = int((parse_qs(parsed.query).get("limit") or ["30"])[0])
+        except ValueError:
+            lim = 30
+        return j(handler, agent_delegation.list_delegations(limit=lim))
     if parsed.path == "/api/agents/models":
         # Assimilis V2: the model each agent uses (api/agent_models.py).
         from api import agent_models
@@ -18882,6 +18904,46 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"error": "Not JSON"}, status=400)
         payload, status = hud_panels.summon(sent)
         return j(handler, payload, status=status)
+    if parsed.path in ("/api/public/agents/delegate", "/api/public/agents/registry"):
+        # Assimilis V2: Hermes agent_delegation plugin loopback door (loopback + provider or HUD token).
+        from api import agent_delegation, agent_registry, assimilis_provider, hud_panels
+        if (handler.client_address[0] not in ("127.0.0.1", "::1")
+                or handler.headers.get("X-Real-IP") or handler.headers.get("X-Forwarded-For")):
+            return j(handler, {"error": "Loopback only"}, status=403)
+        authed = hud_panels.token_ok(handler.headers.get("X-Assimilis-Hud-Token", ""))
+        if not authed:
+            try:
+                assimilis_provider.authorize(handler.headers)
+                authed = True
+            except assimilis_provider.ProviderError:
+                authed = False
+        if not authed:
+            return j(handler, {"error": "Invalid loopback token"}, status=401)
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 262144:
+            handler.close_connection = True
+            return j(handler, {"error": "Too large"}, status=413)
+        try:
+            sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
+        except ValueError:
+            return j(handler, {"error": "Not JSON"}, status=400)
+        if parsed.path == "/api/public/agents/registry":
+            return j(handler, agent_registry.list_registry(include_live=True))
+        payload, status = agent_delegation.delegate(
+            str(sent.get("agent") or "auto"),
+            str(sent.get("task") or ""),
+            bot_name=str(sent.get("bot_name") or ""),
+            bots=sent.get("bots") if isinstance(sent.get("bots"), list) else None,
+            mode=str(sent.get("mode") or "handoff"),
+            model=str(sent.get("model") or ""),
+            context=str(sent.get("context") or ""),
+            show_panel=bool(sent.get("show_panel")),
+            delegated_by=str(sent.get("delegated_by") or "hermes"),
+        )
+        return j(handler, payload, status=status)
     if parsed.path.startswith("/api/public/higgsfield/"):
         # Open Higgsfield's own app starts a run (api/open_higgsfield/platform.py; this server's key, checked there).
         from api.open_higgsfield import platform as ohf_platform
@@ -19006,6 +19068,15 @@ def handle_post(handler, parsed) -> bool:
         from api import opencode_proxy
         try:
             return opencode_proxy.proxy_http(handler, "POST", parsed)
+        finally:
+            if diag:
+                diag.finish()
+
+    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
+        # Assimilis V2: full OpenMausBot web app POSTs behind Assimilis's one login + CSRF.
+        from api import openmausbot_proxy
+        try:
+            return openmausbot_proxy.proxy_http(handler, "POST", parsed)
         finally:
             if diag:
                 diag.finish()
@@ -19357,19 +19428,60 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/agents/models":
         # Assimilis V2: choose an agent's model from the Core (api/agent_models.py).
-        from api import agent_models
+        from api import agent_models, model_catalog
 
         payload, status = agent_models.handle(body)
-        if status == 200 and isinstance(body, dict) and str(body.get("agent") or "") == "opencode":
-            try:
-                from api import opencode_proxy
-                payload["opencode_applied"] = opencode_proxy.apply_core_model(
-                    model=str(body.get("model") or ""),
-                    provider=str(body.get("provider") or ""),
-                )
-            except Exception as exc:
-                payload["opencode_applied"] = {"live_patched": False, "error": str(exc)[:200]}
+        if status == 200 and isinstance(body, dict):
+            ag = str(body.get("agent") or "")
+            if ag == "opencode":
+                try:
+                    from api import opencode_proxy
+                    payload["opencode_applied"] = opencode_proxy.apply_core_model(
+                        model=str(body.get("model") or ""),
+                        provider=str(body.get("provider") or ""),
+                    )
+                except Exception as exc:
+                    payload["opencode_applied"] = {"live_patched": False, "error": str(exc)[:200]}
+            elif ag == "openmausbot":
+                try:
+                    from api import openmausbot_proxy
+                    payload["openmausbot_applied"] = openmausbot_proxy.apply_core_model(
+                        model=str(body.get("model") or ""),
+                        provider=str(body.get("provider") or ""),
+                    )
+                except Exception as exc:
+                    payload["openmausbot_applied"] = {"live_patched": False, "error": str(exc)[:200]}
+            model_catalog.invalidate()
         return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegate":
+        # Assimilis V2: universal task delegation to any agent (OpenMausBot, OpenCode, Open Design, Bot HQ, etc.).
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.delegate(
+            str(b.get("agent") or "auto"),
+            str(b.get("task") or b.get("prompt") or ""),
+            bot_name=str(b.get("bot_name") or ""),
+            bots=b.get("bots") if isinstance(b.get("bots"), list) else None,
+            mode=str(b.get("mode") or "handoff"),
+            model=str(b.get("model") or ""),
+            context=str(b.get("context") or ""),
+            show_panel=bool(b.get("show_panel")),
+            delegated_by=str(b.get("delegated_by") or "core"),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/openmausbot/sync-models":
+        from api import model_catalog, openmausbot_proxy
+
+        b = body if isinstance(body, dict) else {}
+        res = openmausbot_proxy.sync_assimilis_models(
+            default_model=str(b.get("model") or ""),
+            provider=str(b.get("provider") or ""),
+        )
+        model_catalog.invalidate()
+        return j(handler, res)
 
     if parsed.path == "/api/hud/summon":
         # Assimilis V2: a signed-in page (the Core, the Canvas) puts a hologram panel on every open Core screen.
@@ -23129,6 +23241,9 @@ def handle_patch(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "PATCH", parsed)
+    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
+        from api import openmausbot_proxy
+        return openmausbot_proxy.proxy_http(handler, "PATCH", parsed)
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "PATCH", parsed)
@@ -23171,6 +23286,9 @@ def handle_delete(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "DELETE", parsed)
+    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
+        from api import openmausbot_proxy
+        return openmausbot_proxy.proxy_http(handler, "DELETE", parsed)
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "DELETE", parsed)
@@ -23221,6 +23339,9 @@ def handle_put(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "PUT", parsed)
+    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
+        from api import openmausbot_proxy
+        return openmausbot_proxy.proxy_http(handler, "PUT", parsed)
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "PUT", parsed)

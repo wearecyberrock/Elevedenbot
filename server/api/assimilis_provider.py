@@ -132,6 +132,8 @@ def canonical_model_id(entry: dict) -> str:
     if runs.get("studio"):
         sid = str(runs["studio"])
         return sid if sid.startswith(("ogai:", "comfyui:")) else f"higgsfield:{sid}"
+    if runs.get("openmausbot") and not str(runs["openmausbot"]).startswith("openai-compat-assimilis/"):
+        return f"openmausbot:{runs['openmausbot']}"
     if runs.get("opencode"):
         return f"opencode:{runs['opencode']}"
     return str(entry.get("key") or entry.get("label") or "default")
@@ -143,7 +145,8 @@ def list_openai_models(force: bool = False) -> dict:
     cat = model_catalog.catalog(force=force)
     now = int(time.time())
     # "auto" first: not a model, the choice api.model_router makes for the task of each request.
-    data = [{"id": "auto", "object": "model", "created": now, "owned_by": "Assimilis", "assimilis_type": "text",
+    data = [{"id": "auto", "object": "model", "created": now, "owned_by": "Assimilis",
+             "name": "Auto · Assimilis picks by task", "assimilis_type": "text",
              "assimilis_label": "Auto (Assimilis picks by task)", "assimilis_provider": "Assimilis",
              "assimilis_sources": ["Assimilis"], "assimilis_runs": {"assimilis": "auto"}}]
     seen = {"auto"}
@@ -152,14 +155,19 @@ def list_openai_models(force: bool = False) -> dict:
         if not mid or mid in seen:
             continue
         seen.add(mid)
+        label = str(m.get("label") or mid)
+        prov = str(m.get("provider") or "Assimilis")
+        mtype = str(m.get("type") or "text")
+        display = f"[{mtype.title()}] {label} · {prov}" if prov.lower() not in label.lower() else f"[{mtype.title()}] {label}"
         data.append({
             "id": mid,
+            "name": display,
             "object": "model",
             "created": now,
-            "owned_by": str(m.get("provider") or "Assimilis"),
-            "assimilis_type": str(m.get("type") or "text"),
-            "assimilis_label": str(m.get("label") or mid),
-            "assimilis_provider": str(m.get("provider") or "Assimilis"),
+            "owned_by": prov,
+            "assimilis_type": mtype,
+            "assimilis_label": label,
+            "assimilis_provider": prov,
             "assimilis_sources": list(m.get("sources") or []),
             "assimilis_runs": dict(m.get("runs") or {}),
         })
@@ -183,7 +191,7 @@ def _has_image(messages) -> bool:
 
 
 def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> dict:
-    """Decide how Assimilis executes a requested model ID: hermes, studio, or opencode.
+    """Decide how Assimilis executes a requested model ID: hermes, antigravity, studio, opencode, openmausbot, or speech.
 
     "auto" asks api.model_router for the model that fits the request; the target then carries "routed"."""
     clean = _strip_provider_prefix(model_id)
@@ -199,6 +207,10 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
         if target["kind"] == "studio" and routed["type"] in ("image", "video"):
             target["type"] = routed["type"]             # the shared list's own word for what the model makes
         return target
+
+    if clean.startswith(("@antigravity:", "antigravity:", "assimilis:antigravity:")):
+        bare = clean.split(":", 2)[-1]
+        return {"kind": "antigravity", "model": f"@antigravity:{bare}", "type": "text", "label": bare}
 
     if clean.startswith("higgsfield:"):
         sid = clean[len("higgsfield:"):]
@@ -231,6 +243,11 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
     if clean.startswith("speech:"):                     # this server's speech engine (api/model_catalog._speech_models)
         return {"kind": "speech", "model": clean, "type": "audio", "label": clean}
 
+    if clean.startswith("openmausbot:"):
+        rest = clean[len("openmausbot:"):]
+        omb_ref = rest if "/" in rest else rest.replace(":", "/", 1)
+        return {"kind": "openmausbot", "openmausbot_ref": omb_ref, "type": "text", "label": omb_ref}
+
     if clean.startswith("opencode:"):
         rest = clean[len("opencode:"):]
         oc_ref = rest if "/" in rest else rest.replace(":", "/", 1)
@@ -239,9 +256,11 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
     if clean.startswith("assimilis:"):
         parts = clean.split(":", 2)
         if len(parts) == 3:
+            if parts[1].lower() == "antigravity":
+                return {"kind": "antigravity", "model": f"@antigravity:{parts[2]}", "type": "text", "label": parts[2]}
             return {"kind": "hermes", "model": f"@{parts[1]}:{parts[2]}", "type": "text", "label": parts[2]}
 
-    # Look up in the live shared catalog so bare IDs, studio IDs, and OpenCode IDs all resolve cleanly.
+    # Look up in the live shared catalog so bare IDs, studio IDs, OpenMausBot IDs, and OpenCode IDs all resolve cleanly.
     try:
         from api import model_catalog
         cat = model_catalog.catalog()
@@ -253,6 +272,7 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                 str(runs.get("hermes") or ""),
                 str(runs.get("studio") or ""),
                 str(runs.get("opencode") or ""),
+                str(runs.get("openmausbot") or ""),
                 str(runs.get("assimilis") or ""),
             }
             if clean in candidates:
@@ -264,8 +284,17 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                     return {"kind": "studio", "studio_model": str(runs["studio"]), "type": mtype,
                             "label": str(m.get("label") or clean)}
                 if runs.get("hermes"):
-                    return {"kind": "hermes", "model": str(runs["hermes"]), "type": mtype,
+                    h_val = str(runs["hermes"])
+                    if h_val.startswith("@antigravity:"):
+                        return {"kind": "antigravity", "model": h_val, "type": mtype,
+                                "label": str(m.get("label") or clean)}
+                    return {"kind": "hermes", "model": h_val, "type": mtype,
                             "label": str(m.get("label") or clean)}
+                if runs.get("openmausbot"):
+                    omb_val = str(runs["openmausbot"])
+                    if not omb_val.startswith("openai-compat-assimilis/"):
+                        return {"kind": "openmausbot", "openmausbot_ref": omb_val, "type": mtype,
+                                "label": str(m.get("label") or clean)}
                 if runs.get("opencode"):
                     oc_val = str(runs["opencode"])
                     if not oc_val.startswith("assimilis"):
@@ -568,6 +597,98 @@ def _run_hermes_inprocess(model_ref: str, messages: list[dict], system_prompt: s
         return {"text": text, "model": want or main_model, "provider": bundle["provider"], "via": "hermes"}
 
 
+def _run_openmausbot(omb_ref: str, prompt: str, system_prompt: str = "") -> dict:
+    from api import openmausbot_proxy
+    if "/" not in omb_ref:
+        raise ProviderError(400, f"Invalid OpenMausBot model reference: {omb_ref}")
+    instance_id, model_id = omb_ref.split("/", 1)
+    try:
+        return openmausbot_proxy.run_model_prompt(instance_id, model_id, prompt, system_prompt=system_prompt)
+    except Exception as exc:
+        raise ProviderError(502, str(exc)[:300], "upstream_error") from None
+
+
+def _run_antigravity_inprocess(model_ref: str, messages: list[dict], system_prompt: str = "") -> dict:
+    """Execute an Antigravity model turn via the Antigravity CLI (`agy`) so EVERY agent
+    (OpenMausBot, OpenCode, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity."""
+    import subprocess
+    sys_msg, history, user_msg = _split_messages(messages, system_prompt=system_prompt)
+    if not user_msg:
+        raise ProviderError(400, "At least one user message is required")
+
+    try:
+        from api import antigravity_stream as ags
+        target_model = ags._resolve_antigravity_model(model_ref)
+        agy_bin = ags._find_or_provision_antigravity_bin()
+    except Exception:
+        target_model = str(model_ref or "").replace("@antigravity:", "") or "gemini-3.8-flash-high"
+        agy_bin = None
+
+    token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+    if agy_bin and token_file.exists():
+        try:
+            from api.oauth import refresh_antigravity_token_if_needed
+            refresh_antigravity_token_if_needed()
+        except Exception:
+            pass
+        blocks: list[str] = []
+        if sys_msg:
+            blocks.append(f"System:\n{sys_msg}")
+        for h in history[-20:]:
+            role = "Assistant" if h.get("role") == "assistant" else "User"
+            blocks.append(f"{role}: {h.get('content', '')}")
+        blocks.append(f"User: {user_msg}")
+        formatted = "\n\n".join(blocks)
+
+        cmd = [
+            agy_bin,
+            "--model", target_model,
+            "--input-format", "stream-json",
+            "--output-format", "stream-json",
+            "--dangerously-skip-permissions",
+        ]
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                bufsize=1,
+            )
+            assert proc.stdin is not None and proc.stdout is not None
+            proc.stdin.write(json.dumps({"event": "user", "message": {"content": formatted}}) + "\n")
+            proc.stdin.flush()
+            proc.stdin.close()
+            chunks: list[str] = []
+            for line in proc.stdout:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                et = ev.get("event")
+                if et == "step_update":
+                    step = ev.get("step_update") or {}
+                    if step.get("step_type") == "agent_response" and step.get("text_delta"):
+                        chunks.append(str(step["text_delta"]))
+                elif et == "result":
+                    res = ev.get("result") or {}
+                    if not chunks and res.get("response"):
+                        chunks.append(str(res["response"]))
+            proc.wait(timeout=15)
+            text = "".join(chunks).strip()
+            if text:
+                return {"text": text, "model": f"@antigravity:{target_model}", "provider": "antigravity", "via": "antigravity"}
+        except Exception as exc:
+            logger.debug("Direct Antigravity CLI turn failed (%s); falling back to Hermes runtime", exc)
+
+    # Fallback through Hermes runtime (supports ACP / OAuth credential pool too)
+    return _run_hermes_inprocess(model_ref, messages, system_prompt=system_prompt)
+
+
 def complete_text(model_id: str, messages: list[dict], system_prompt: str = "") -> dict:
     """Run any model from GET /api/models/all and return {text, model, ...}."""
     sys_msg, _, user_msg = _split_messages(messages, system_prompt=system_prompt)
@@ -581,6 +702,10 @@ def complete_text(model_id: str, messages: list[dict], system_prompt: str = "") 
         res = _run_speech(target["model"], model_router.spoken_text(user_msg) if target.get("routed") else user_msg)
     elif target["kind"] == "opencode":
         res = _run_opencode(target["opencode_ref"], user_msg, system_prompt=sys_msg)
+    elif target["kind"] == "openmausbot":
+        res = _run_openmausbot(target["openmausbot_ref"], user_msg, system_prompt=sys_msg)
+    elif target["kind"] == "antigravity":
+        res = _run_antigravity_inprocess(target["model"], messages, system_prompt=system_prompt)
     else:
         res = _run_hermes_inprocess(target["model"], messages, system_prompt=system_prompt)
     if target.get("routed"):                # "auto": say which model answered, and for which task
@@ -616,7 +741,7 @@ def _send_json(handler, status: int, payload: dict) -> bool:
     return True
 
 
-def _send_sse_completion(handler, model_id: str, text: str) -> bool:
+def _send_sse_completion(handler, model_id: str, text: str, include_usage: bool = False) -> bool:
     cid = "chatcmpl-" + uuid.uuid4().hex[:20]
     created = int(time.time())
     mid = str(model_id or "default")
@@ -626,14 +751,16 @@ def _send_sse_completion(handler, model_id: str, text: str) -> bool:
     handler.send_header("Connection", "close")
     handler.end_headers()
 
-    def write_chunk(delta: dict, finish_reason: str | None = None):
-        frame = {
+    def write_chunk(delta: dict, finish_reason: str | None = None, usage: dict | None = None):
+        frame: dict[str, Any] = {
             "id": cid,
             "object": "chat.completion.chunk",
             "created": created,
             "model": mid,
             "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
         }
+        if usage is not None:
+            frame["usage"] = usage
         handler.wfile.write(f"data: {json.dumps(frame)}\n\n".encode("utf-8"))
 
     write_chunk({"role": "assistant", "content": ""})
@@ -641,7 +768,11 @@ def _send_sse_completion(handler, model_id: str, text: str) -> bool:
     step = 256
     for i in range(0, len(text), step):
         write_chunk({"content": text[i:i + step]})
-    write_chunk({}, finish_reason="stop")
+    write_chunk(
+        {},
+        finish_reason="stop",
+        usage={"prompt_tokens": 0, "completion_tokens": max(1, len(text) // 4), "total_tokens": max(1, len(text) // 4)} if include_usage else None,
+    )
     handler.wfile.write(b"data: [DONE]\n\n")
     try:
         handler.wfile.flush()
@@ -668,10 +799,16 @@ def handle_http(method: str, subpath: str, handler, body: dict | None = None, sp
             if not isinstance(messages, list) or not messages:
                 raise ProviderError(400, "messages must be a non-empty list")
             stream = bool(body.get("stream"))
+            s_opts = body.get("stream_options") if isinstance(body.get("stream_options"), dict) else {}
             res = complete_text(model_id, messages)
             text = str(res.get("text") or "")
             if stream:
-                return _send_sse_completion(handler, model_id or res.get("model") or "default", text)
+                return _send_sse_completion(
+                    handler,
+                    model_id or res.get("model") or "default",
+                    text,
+                    include_usage=bool(s_opts.get("include_usage")),
+                )
             return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text,
                                                                        res.get("routed")))
         if method == "POST" and clean == "/audio/speech":
