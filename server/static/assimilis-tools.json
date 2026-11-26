@@ -58,6 +58,16 @@
       "url": "/hermes-ui/"
     },
     {
+      "id": "bothq",
+      "name": "Bot HQ",
+      "category": "coding",
+      "icon": "BH",
+      "desc": "All Agents in One · multi-agent specialist squad (Lead, Coder, Researcher, Reviewer) with unified models & Antigravity",
+      "status": "live",
+      "label": "owner · multi-agent",
+      "url": "/bothq"
+    },
+    {
       "id": "opendesign",
       "name": "Open Design",
       "category": "image",

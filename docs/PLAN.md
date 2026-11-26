@@ -116,7 +116,14 @@ pushed to `v2`, ticked here.
       shim). Verified: 2/2 pytest tests pass (`server/tests/test_v2_higgsfield.py`), real headless Chromium on
       `/higgsfield` rendered full studio (`22` buttons, `2` inputs, `14/14` `200 OK`, `0` failed, `0` console errors,
       no key/login prompt).
-- [ ] Bot HQ (All Agents in One): full code, login removed.
+- [x] Bot HQ (All Agents in One): full code, login removed. Done 2026-11-26: full source imported from V1 into
+      `components/all-agents-in-one/` (MIT `LICENSE`, `THIRD_PARTY_NOTICES.md`, `ASSIMILIS.md`, `SOURCE.json`
+      preserved untouched), served at `/bothq` and `/bothq/` behind Assimilis's one login (server-side `<base>`
+      injection in `server/api/routes.py`, unified `/api/models/all` catalog incl. Antigravity, optimistic-locked
+      team persistence at `POST /api/world/bothq`, added to `server/static/assimilis-tools.json`). Verified: 3/3
+      pytest tests pass (`server/tests/test_v2_bothq.py`, 13/13 across all `test_v2_*.py`), real headless Chromium on
+      both `/bothq` and `/bothq/` rendered full Bot HQ workspace (`32` buttons, `10` inputs, `13/13` `200 OK`, `0`
+      failed, `0` console errors).
 - [x] Antigravity available to every agent through Hermes. Done 2026-11-25: `server/api/assimilis_provider.py` routes
       `@antigravity:*` directly via Antigravity CLI (`agy`) with Hermes fallback; fixed `server/api/auth.py` allowlist
       for loopback `/api/public/assimilis/v1/` (blocked externally in `deploy/vps/nginx-site.conf`); Core right-click
