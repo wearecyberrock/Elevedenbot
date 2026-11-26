@@ -676,19 +676,20 @@ def proxy_http(handler, method: str, parsed) -> bool:
             for k, v in out_headers:
                 handler.send_header(k, v)
             handler.send_header("Cache-Control", "no-cache")
+            handler.send_header("X-Accel-Buffering", "no")
             handler.send_header("Connection", "close")
             handler.send_header("X-Frame-Options", "SAMEORIGIN")
             handler.send_header("Content-Security-Policy", "frame-ancestors 'self'")
             handler.end_headers()
-            while True:
-                chunk = res.read1(16384) if hasattr(res, "read1") else res.read(4096)
-                if not chunk:
-                    break
-                handler.wfile.write(chunk)
-                try:
+            try:
+                while True:
+                    chunk = res.read1(16384) if hasattr(res, "read1") else res.read(4096)
+                    if not chunk:
+                        break
+                    handler.wfile.write(chunk)
                     handler.wfile.flush()
-                except OSError:
-                    break
+            except (OSError, http.client.HTTPException):
+                pass
             return True
 
         data = res.read(MAX_RESPONSE + 1)

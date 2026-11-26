@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <script>
     (function(){
+      if (document.querySelector('base')) return;
       var p = location.pathname;
       var base = location.origin + (p.includes('/static/') ? p.slice(0, p.indexOf('/static/') + 8) : (p.startsWith('/assimilis') ? '/assimilis/static/' : '/static/'));
       if (!base.endsWith('/')) base += '/';
