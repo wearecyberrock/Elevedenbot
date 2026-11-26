@@ -89,19 +89,19 @@
     tasks:       { icon: '⏰', label: 'Scheduled Tasks',                      group: 'grp-os',           w: 520, h: 480 },
     board:       { icon: '🗂️', label: 'Workboard',                            group: 'grp-os',           w: 860, h: 520 },
     skills:      { icon: '🧩', label: 'Skills',                               group: 'grp-os',           w: 480, h: 520 },
-    agents:      { icon: '🤖', label: 'Agents',                               group: 'grp-os',           w: 460, h: 400 },
+    agents:      { icon: '🤖', label: 'Agents',                               group: 'grp-ai',           w: 460, h: 400 },
     logs:        { icon: '📜', label: 'Logs',                                 group: 'grp-os',           w: 640, h: 460 },
     table:       { icon: '📋', label: 'Data Table',                           group: 'grp-data',         w: 400, h: 300 },
     frame:       { icon: '🔲', label: 'Container Frame',                      group: 'grp-frames',       w: 640, h: 480 },
     mpu:         { icon: '🗄️', label: 'MPU (Memory Processing Unit)',         group: 'grp-mpu',          w: 480, h: 520 },
     tpu:         { icon: '⏱️', label: 'TPU (Token Processing Unit)',          group: 'grp-tpu',          w: 480, h: 560 },
-    app:         { icon: '🧰', label: 'Tool',                                 group: 'grp-tools',        w: 360, h: 330 },
-    sysmap:      { icon: '🌌', label: 'System Map',                           group: 'grp-tools',        w: 780, h: 580 },
-    memory:      { icon: '🧠', label: 'Assimilis Memory',                     group: 'grp-tools',        w: 980, h: 640 },
+    app:         { icon: '🧰', label: 'Object',                               group: 'grp-tools',        w: 360, h: 330 },
+    sysmap:      { icon: '🌌', label: 'System Map',                           group: 'grp-os',           w: 780, h: 580 },
+    memory:      { icon: '🧠', label: 'Assimilis Memory',                     group: 'grp-os',           w: 980, h: 640 },
     records:     { icon: '🧾', label: 'Business records',                     group: 'grp-biz',          w: 620, h: 460 },
-    main:        { icon: '◉', label: 'Main Object',                          group: 'grp-biz',          w: 860, h: 620 },
+    main:        { icon: '◉', label: 'Main Object',                          group: 'grp-os',           w: 860, h: 620 },
     plugin:      { icon: '🧩', label: 'Plugin (assimilated software)',        group: 'grp-tools',        w: 460, h: 500 },
-    comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-biz',          w: 860, h: 600 },
+    comms:       { icon: '💬', label: 'Communication (inbox)',                group: 'grp-os',           w: 860, h: 600 },
     quiz:        { icon: '🎓', label: 'Quiz',                                 group: 'grp-notes',        w: 520, h: 560 },
     subcanvas:   { icon: '🪟', label: 'Sub-canvas',                           group: 'grp-frames',       w: 420, h: 360 },
     port_in:     { icon: '➡️', label: 'Input',                                group: 'grp-frames',       w: 280, h: 220 },
@@ -109,7 +109,7 @@
     custom:      { icon: '🧩', label: 'Custom object',                        group: 'grp-data',         w: 420, h: 340 },
     automation:  { icon: '⏱️', label: 'Automation (runs on the server)',      group: 'grp-os',           w: 460, h: 420 },
     report:      { icon: '📄', label: 'PDF report (sent on a schedule)',      group: 'grp-biz',          w: 520, h: 620 },
-    bizhub:      { icon: '🔗', label: 'Connect your business',                group: 'grp-biz',          w: 560, h: 560 },
+    bizhub:      { icon: '🔗', label: 'Connect your business',                group: 'grp-integrations', w: 560, h: 560 },
     manager:     { icon: '📊', label: 'World manager',                        group: 'grp-os',           w: 620, h: 600 },
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
     output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 },
@@ -1275,22 +1275,45 @@
   }
 
 
+  // Canonical 4-pillar sidebar group mapping for every object, app, and plugin.
+  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);
+  const SYSTEM_APP_IDS = new Set(['wahgwan', 'chappa', 'hes', 'uwi', 'hermes-ui']);
+  const TOOL_APP_IDS = new Set(['carmic', 'agent-reach']);
+  const AGENT_PLUGIN_IDS = new Set(['roamies', 'hermes-bot-kit']);
+  const TOOL_PLUGIN_IDS = new Set(['open-higgsfield', 'voicestudio', 'openwhispr', 'cap']);
+
+  function canonicalGroupForObject(type, extra) {
+    if (type === 'app') {
+      const aid = String((extra && extra.appId) || '');
+      if (AGENT_APP_IDS.has(aid)) return 'grp-ai';
+      if (SYSTEM_APP_IDS.has(aid)) return 'grp-os';
+      if (TOOL_APP_IDS.has(aid)) return 'grp-tools';
+    }
+    if (type === 'plugin') {
+      const pid = String((extra && extra.pluginId) || '');
+      if (AGENT_PLUGIN_IDS.has(pid)) return 'grp-ai';
+      if (TOOL_PLUGIN_IDS.has(pid)) return 'grp-tools';
+    }
+    const meta = TYPE_META[type] || TYPE_META.note;
+    return meta.group || 'grp-tools';
+  }
+
   const DEFAULT_GROUPS = [
-    { id: 'grp-ai',           name: 'AI Brains',          color: '#9d8ec7', open: true },
-    { id: 'grp-ppu',          name: 'PPU Micro-Chips',    color: '#b98aa2', open: true },
-    { id: 'grp-integrations', name: 'MCP & External APIs',color: '#5fb08f', open: true },
-    { id: 'grp-media',        name: 'Media & Fan-Out',    color: '#c48b7c', open: true },
-    { id: 'grp-os',           name: 'Agent OS & System',  color: '#7fa3c4', open: true },
+    { id: 'grp-ai',           name: 'Agents',             color: '#9d8ec7', open: true },
+    { id: 'grp-tools',        name: 'Tools',              color: '#c48b7c', open: true },
+    { id: 'grp-os',           name: 'System',             color: '#7fa3c4', open: true },
+    { id: 'grp-integrations', name: 'External',           color: '#5fb08f', open: true },
+    { id: 'grp-convo',        name: 'Conversations',      color: '#5fb08f', open: true },
     { id: 'grp-notes',        name: 'Notes & Docs',       color: '#b5a283', open: true },
-    { id: 'grp-math',         name: 'Math & Graphs',      color: '#7db0b5', open: true },
-    { id: 'grp-circuit',      name: 'Logic Circuits',     color: '#c7a35e', open: true },
     { id: 'grp-data',         name: 'Data & ASCI',        color: '#8fae7d', open: true },
-    { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true },
+    { id: 'grp-media',        name: 'Media & Fan-Out',    color: '#c48b7c', open: true },
+    { id: 'grp-ppu',          name: 'PPU Micro-Chips',    color: '#b98aa2', open: true },
     { id: 'grp-mpu',          name: 'Memory (MPU)',       color: '#a3b8d6', open: true },
     { id: 'grp-tpu',          name: 'Efficiency (TPU)',   color: '#d4b483', open: true },
-    { id: 'grp-convo',        name: 'Conversations',      color: '#5fb08f', open: true },
-    { id: 'grp-tools',        name: 'Tools',              color: '#9d8ec7', open: true },
-    { id: 'grp-biz',          name: 'Business',           color: '#e0a43a', open: true }
+    { id: 'grp-math',         name: 'Math & Graphs',      color: '#7db0b5', open: true },
+    { id: 'grp-circuit',      name: 'Logic Circuits',     color: '#c7a35e', open: true },
+    { id: 'grp-frames',       name: 'Frames & Subgraphs', color: '#8a9bb5', open: true },
+    { id: 'grp-biz',          name: 'Records & Reports',  color: '#e0a43a', open: true }
   ];
 
   const ASCI_LANGUAGES = {
@@ -2108,11 +2131,39 @@
     if (removedIds.size && Array.isArray(s.wires)) {
       s.wires = s.wires.filter((w) => w && !removedIds.has(w.fromObj) && !removedIds.has(w.toObj));
     }
+    if (Array.isArray(s.groups)) {
+      const LEGACY_GROUP_NAMES = {
+        'grp-ai': { from: 'AI Brains', to: 'Agents' },
+        'grp-os': { from: 'Agent OS & System', to: 'System' },
+        'grp-integrations': { from: 'MCP & External APIs', to: 'External' },
+        'grp-biz': { from: 'Business', to: 'Records & Reports' }
+      };
+      s.groups.forEach((g) => {
+        if (!g) return;
+        const rn = LEGACY_GROUP_NAMES[g.id];
+        if (rn && g.name === rn.from) g.name = rn.to;
+      });
+    }
+    const ensureGroup = (gid) => {
+      if (!gid || !Array.isArray(s.groups)) return;
+      if (!s.groups.some((g) => g && g.id === gid)) {
+        const def = DEFAULT_GROUPS.find((d) => d.id === gid);
+        if (def) s.groups.push(Object.assign({}, def));
+      }
+    };
     s.objects.forEach((obj, idx) => {
       if (!obj) return;
       // Assimilated, not renamed (owner, 2026-11-14): objects saved under the old names take the new ones.
       if (obj.type === 'app' && obj.appId === 'opencode' && obj.title === 'Assimilis Code') obj.title = 'OpenCode · assimilated';
       if (obj.type === 'app' && obj.appId === 'opendesign' && obj.title === 'Assimilis Design') obj.title = 'Open Design · assimilated';
+      // Keep Agents, Tools, System, and External objects in their canonical pillar group on the left sidebar.
+      if (!obj.isConversation && (obj.type === 'app' || obj.type === 'plugin' || ['agents', 'sysmap', 'memory', 'comms', 'main', 'bizhub', 'external'].includes(obj.type))) {
+        const targetGrp = canonicalGroupForObject(obj.type, obj);
+        if (targetGrp && obj.groupId !== targetGrp && (!obj.groupId || ['grp-tools', 'grp-biz', 'grp-os', 'grp-ai', 'grp-integrations'].includes(obj.groupId))) {
+          obj.groupId = targetGrp;
+          ensureGroup(targetGrp);
+        }
+      }
       if (obj.type === 'frame') {
         obj.z = 1;
       }
@@ -2885,7 +2936,7 @@
       id,
       type,
       title: (extra && extra.title) || meta.label,
-      groupId: (extra && extra.groupId) || meta.group,
+      groupId: (extra && extra.groupId) || canonicalGroupForObject(type, extra),
       x: Math.round(x),
       y: Math.round(y),
       w: (extra && extra.w) || meta.w,
@@ -11613,7 +11664,7 @@
   const PLUG_STATE = { ok: 'Running', down: 'Down', off: 'Not checked', unknown: 'Not checked yet' };
   function loadPlugins() {
     if (!plugCatReady) {
-      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=0.50.61', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=0.50.62', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
         .then((d) => {
           const list = d && Array.isArray(d.plugins) ? d.plugins.filter((x) => x && !RETIRED_PLUGINS.has(x.id)) : [];
           plugCat = Object.assign({}, d || {}, { plugins: list });
@@ -24094,11 +24145,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         }
         if (sp.type === 'custom') { extra.defId = sp.def.id; extra.def = JSON.parse(JSON.stringify(sp.def)); }
         extra.w = sp.w; extra.h = sp.h;
-        const meta = TYPE_META[sp.type];
-        if (meta && meta.group && !state.groups.some((g) => g.id === meta.group)) {
-          const g = DEFAULT_GROUPS.find((x) => x.id === meta.group); if (g) state.groups.push(Object.assign({}, g));
-        }
         const o = createObjectData(sp.type, origin.x + p.x, origin.y + p.y, extra);
+        if (o.groupId && !state.groups.some((g) => g.id === o.groupId)) {
+          const g = DEFAULT_GROUPS.find((x) => x.id === o.groupId); if (g) state.groups.push(Object.assign({}, g));
+        }
         if (sp.type === 'custom') syncCustomPorts(o);
         state.objects.push(o);
         keyToId.set(sp.key, o.id);
@@ -30003,11 +30053,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const meta = TYPE_META[type] || TYPE_META.note;
       pushHistorySnapshot('Spawn ' + (meta.label || type));
       const placeLater = customX == null || customY == null;
-      if (meta.group && !state.groups.some((g) => g.id === meta.group)) {
-        const def = DEFAULT_GROUPS.find((g) => g.id === meta.group);
+      const obj = createObjectData(type, customX ?? 0, customY ?? 0, extra);
+      if (obj.groupId && !state.groups.some((g) => g.id === obj.groupId)) {
+        const def = DEFAULT_GROUPS.find((g) => g.id === obj.groupId);
         if (def) state.groups.push(Object.assign({}, def));
       }
-      const obj = createObjectData(type, customX ?? 0, customY ?? 0, extra);
       if (placeLater) {
         // On narrow screens, fit the new object to the visible width.
         const visibleW = r.width / state.zoom;

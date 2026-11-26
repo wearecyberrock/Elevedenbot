@@ -132,3 +132,9 @@ def test_frontend_four_pillar_wiring_and_tools_json():
     assert "4 · External Objects" in notes_js
     assert "case 'external':    return buildExternalBodyHtml(obj);" in notes_js
     assert "chappa" not in deleg_js.split("FALLBACK_AGENTS", 1)[1].split("];", 1)[0]
+    # Sidebar groups separate spawned Agent, Tool, System, and External objects cleanly
+    assert "const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);" in notes_js
+    assert "groupId: (extra && extra.groupId) || canonicalGroupForObject(type, extra)," in notes_js
+    assert "{ id: 'grp-ai',           name: 'Agents'," in notes_js
+    assert "{ id: 'grp-os',           name: 'System'," in notes_js
+    assert "{ id: 'grp-integrations', name: 'External'," in notes_js
