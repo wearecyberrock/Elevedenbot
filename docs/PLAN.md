@@ -212,7 +212,7 @@ pushed to `v2`, ticked here.
       Chromium (WebGL2 GPU + 2D fallback + violet/cyan/amber/Graphite flat) and `pytest`.
 
 ## Later (one at a time, each polished first)
-Quantgent, Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional plugin, UWI Academic, Agent Reach.
+Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)
 
 ## Waiting on Shakir
 - Model keys / Antigravity sign-in on the desktop (first run of the desktop app).

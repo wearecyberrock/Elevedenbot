@@ -22,14 +22,14 @@ ROUTES = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
 
 def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
     ids = re.findall(r"\{ id: '([a-z0-9]+)',", SHELL_JS)
-    # Assimilis V2: clean agent & flagship bar (dead V1 enterprise SaaS tabs removed; external apps connect via MCP/plugins).
+    # Assimilis V2: clean agent & flagship bar (dead V1 enterprise SaaS tabs removed; Quantgent is separate/external).
     assert ids == [
         "assimilis", "canvas", "memory", "bothq", "opencode", "t3code",
         "opendesign", "higgsfield", "openmausbot", "botkit", "hermesui",
-        "carmic", "quantgent",
+        "carmic",
     ]
     assert "hermes" not in ids                     # Hermes is the engine under every tab, not a tab
-    for dead in ("chatwoot", "superset", "erp", "hrms", "appflowy", "projects", "openseo", "booktoskill"):
+    for dead in ("chatwoot", "superset", "erp", "hrms", "appflowy", "projects", "openseo", "booktoskill", "quantgent"):
         assert dead not in ids
 
 
@@ -37,10 +37,10 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
     for tab, first in (("opencode", "[OPENCODE_FULL]"), ("t3code", "['/t3code/']"),
                        ("opendesign", "['/design/']"), ("higgsfield", "['/higgsfield']"),
                        ("openmausbot", "['/mausbot/']"), ("botkit", "['/botkit']"),
-                       ("hermesui", "['/hermes-ui/']"), ("quantgent", "['/assimilis/quantgent/']"),
+                       ("hermesui", "['/hermes-ui/']"),
                        ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
-    for tab in ("opencode", "higgsfield", "quantgent"):
+    for tab in ("opencode", "higgsfield"):
         assert re.search(r"\{ id: '%s',.*builtIn: '%s'" % (tab, tab), SHELL_JS), tab
         assert re.search(r"^    %s:\s+\{ (app|plugin): '" % tab, JS, re.M), tab              # the World can draw it
     # The built-in version is never opened by itself: only from the tab's own button.
@@ -51,24 +51,7 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
 
 def test_the_shell_may_frame_the_real_apps_and_nothing_wider():
     from api import routes
-    assert routes.REAL_APP_PORTS == {
-        "opencode": 8443,
-        "frappe": 8444,
-        "chatwoot": 8445,
-        "superset": 8446,
-        "appflowy": 8447,
-        "openseo": 8448,
-        "open_notebook": 8449,
-        "omniroute": 8450,
-        "nod": 8451,
-        "parallax": 8452,
-        "open_generative_ai": 8453,
-        "calcom": 8454,
-        "voicestudio": 8455,
-        "blender_mcp": 8456,
-        "astryx": 8457,
-        "book_to_skill": 8458,
-    }
+    assert routes.REAL_APP_PORTS == {"opencode": 8443}
     assert 'return "https://" + host + ":" + str(REAL_APP_PORTS[app]) + "/"' in ROUTES
     assert "origins = [u.rstrip(\"/\") for u in apps.values() if u]" in ROUTES and "handler._csp_extra_frame_src_preset = origins" in ROUTES
     helpers = (REPO / "api" / "helpers.py").read_text(encoding="utf-8")
@@ -176,11 +159,11 @@ def test_real_apps_status_comes_from_the_server(monkeypatch):
 
     class H:
         headers = {"Host": "elevedenbot.tech"}
-    monkeypatch.setattr(routes, "_real_app_up", lambda app: app == "superset")
+    monkeypatch.setattr(routes, "_real_app_up", lambda app: app == "opencode")
+    monkeypatch.setattr(routes, "_share_keys_with_opencode_soon", lambda: None)
     st = routes._real_apps_status(H())
-    assert st["superset"] == {"url": "https://elevedenbot.tech:8446/", "up": True}
-    assert st["frappe"] == {"url": "https://elevedenbot.tech:8444/", "up": False}
-    assert st["openproject"] == {"url": "/openproject/", "up": False}
+    assert st["opencode"] == {"url": "https://elevedenbot.tech:8443/", "up": True}
+    assert "superset" not in st and "chatwoot" not in st and "frappe" not in st
     assert 'if parsed.path == "/api/world/real-apps":' in ROUTES
 
 

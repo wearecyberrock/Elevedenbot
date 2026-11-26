@@ -15512,24 +15512,9 @@ _OPENCODE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])
 
 
 # The real apps that live on their own port of this host (owner, 2026-11-21: "use the actual GUI"; no Docker):
-# deployment/assimilis-code (8443) and deployment/assimilis-real-apps (8444-8458). OpenProject is on the main site.
+# Assimilis V2: only active loopback-bridged apps stay here (heavy V1 enterprise apps were retired).
 REAL_APP_PORTS = {
     "opencode": 8443,
-    "frappe": 8444,
-    "chatwoot": 8445,
-    "superset": 8446,
-    "appflowy": 8447,
-    "openseo": 8448,
-    "open_notebook": 8449,
-    "omniroute": 8450,
-    "nod": 8451,
-    "parallax": 8452,
-    "open_generative_ai": 8453,
-    "calcom": 8454,
-    "voicestudio": 8455,
-    "blender_mcp": 8456,
-    "astryx": 8457,
-    "book_to_skill": 8458,
 }
 
 
@@ -15551,22 +15536,6 @@ def _real_app_urls(handler) -> dict:
 # Where each real app answers on this machine (its own front door: a socket that starts it on demand, or its server).
 REAL_APP_LOCAL = {
     "opencode": 7458,
-    "frappe": 8000,
-    "chatwoot": 3000,
-    "superset": 7470,
-    "openproject": 6000,
-    "appflowy": 7492,
-    "openseo": 7500,
-    "open_notebook": 7502,
-    "omniroute": 7504,
-    "nod": 7505,
-    "parallax": 7506,
-    "open_generative_ai": 7507,
-    "calcom": 7508,
-    "voicestudio": 7509,
-    "blender_mcp": 7511,
-    "astryx": 7512,
-    "book_to_skill": 7513,
 }
 
 

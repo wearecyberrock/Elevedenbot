@@ -65,8 +65,6 @@
       info: 'Business WhatsApp, client inbox, AI replies & follow-ups', url: '/wahgwan', preferredType: 'text' },
     { id: 'agent-reach', label: 'Agent Reach', category: 'ops', delegatable: true,
       info: 'Multi-platform web & social intelligence (GitHub, YouTube, Reddit, X)', url: '../world?solo=agent-reach', engine: true, preferredType: 'text' },
-    { id: 'quantgent', label: 'Quantgent', category: 'ops', delegatable: true,
-      info: 'Deriv trading desk: live charts, strategy lab & demo-first bot', url: '/assimilis/quantgent/', preferredType: 'text' },
     { id: 'chappa', label: 'Chappa', category: 'ops', delegatable: true,
       info: 'Security & OSINT mode (God\'s Red Eye, Blue Team Sekki)', url: '../chappa', engine: true, preferredType: 'text' }
   ];

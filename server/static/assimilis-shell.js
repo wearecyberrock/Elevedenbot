@@ -66,8 +66,7 @@
     { id: 'botkit',      label: 'Bot Kit',      icon: 'spark',   full: ['/botkit'] },
     { id: 'hermesui',    label: 'Hermes UI',    icon: 'code',    full: ['/hermes-ui/'] },
     { sep: true },
-    { id: 'carmic',      label: 'Carmic',       icon: 'clapper', solo: 'carmic' },
-    { id: 'quantgent',   label: 'Quantgent',    icon: 'trend',   full: ['/assimilis/quantgent/'], builtIn: 'quantgent' }
+    { id: 'carmic',      label: 'Carmic',       icon: 'clapper', solo: 'carmic' }
   ];
   const byId = Object.fromEntries(TABS.filter((t) => t.id).map((t) => [t.id, t]));
   const TAB_KEY = 'assimilis_shell_tab';

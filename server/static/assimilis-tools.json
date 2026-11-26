@@ -169,16 +169,6 @@
       "action": "chappa"
     },
     {
-      "id": "quantgent",
-      "name": "Quantgent",
-      "category": "ops",
-      "icon": "QG",
-      "desc": "Deriv trading desk · live charts, strategy lab, demo-first bot",
-      "status": "live",
-      "label": "owner · live HUD",
-      "action": "quantgent-hud"
-    },
-    {
       "id": "agent-reach",
       "name": "Agent Reach",
       "category": "ops",

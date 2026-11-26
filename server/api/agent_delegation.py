@@ -89,10 +89,6 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
         "You are Agent Reach (Multi-Platform Research & Intelligence Agent). Synthesize structured "
         "research findings, compare sources, and cite concrete angles to verify."
     ),
-    "quantgent": (
-        "You are Quantgent (Deriv Trading Desk & Strategy Analyst). Analyze setups conservatively "
-        "(demo-first), highlight risk/invalidation levels, and never guarantee profits."
-    ),
     "chappa": (
         "You are Chappa (Defensive Security & OSINT Analyst). Provide lawful, defensive security "
         "analysis, threat modeling, and concrete hardening steps."
@@ -404,8 +400,6 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
         return "wahgwan", "WhatsApp/client inbox task routed to Wha Gwan"
     if re.search(r"\b(quest|habit|hes|efficiency|daily\s+plan|workout|routine\s+score)\b", s):
         return "hes", "Personal efficiency task routed to HES"
-    if re.search(r"\b(trading|deriv|forex|candlestick|strategy\s+lab|quantgent)\b", s):
-        return "quantgent", "Trading analysis routed to Quantgent"
     if re.search(r"\b(osint|security\s+audit|vulnerability|threat|chappa|sekki)\b", s):
         return "chappa", "Security/OSINT task routed to Chappa"
     if re.search(r"\b(reddit|youtube|twitter|x\.com|github\s+trending|web\s+research|scrape|agent\s+reach)\b", s):
@@ -457,8 +451,6 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
          f"Prepare the email/Slack/Bot Kit action for: {prompt}", "Needs Bot Kit workflow"),
         ("hes", r"\b(habit|quest|schedule|daily\s+plan|productivity|workout)\b",
          f"Build the personal efficiency plan & quests for: {prompt}", "Needs HES planning"),
-        ("quantgent", r"\b(trading|deriv|forex|strategy\s+lab|candlestick|market\s+setup)\b",
-         f"Analyze the trading setup and risk parameters for: {prompt}", "Needs Quantgent trading analysis"),
         ("chappa", r"\b(security|osint|threat\s+model|audit|harden|vulnerability)\b",
          f"Perform a defensive security & threat review for: {prompt}", "Needs Chappa security analysis"),
         ("bothq", r"\b(squad|swarm|multi[- ]?agent\s+review|bot\s*hq)\b",

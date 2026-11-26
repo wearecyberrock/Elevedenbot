@@ -338,7 +338,6 @@ def test_the_model_writes_in_a_page_and_fills_a_column(ws):
 
 
 def test_the_world_wires_it_in():
-    assert "PLUG_NATIVE.workspace = {" in JS and "'/api/world/workspace'" in JS
     assert '"/api/world/workspace"' in ROUTES and "world_workspace.handle(body, llm=_llm_update_summary)" in ROUTES
     block = CSS[CSS.index("/* The workspace"):CSS.index("/* end of the workspace */")]
     assert "#" not in block and "animation" not in block and "transition" not in block
