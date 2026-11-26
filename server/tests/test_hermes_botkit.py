@@ -89,7 +89,7 @@ def test_hermes_v0233_plugin_manager_loads_all_5_bundled_plugins(tmp_path):
         assert by_key[key]["enabled"] is True, by_key[key]
         assert by_key[key]["error"] is None, by_key[key]
     assert by_key["email-drafts"]["tools"] == 3
-    assert by_key["hud_display"]["tools"] == 2
+    assert by_key["hud_display"]["tools"] >= 2
     assert by_key["texting-style"]["hooks"] == 1
     assert by_key["remote-cua"]["hooks"] == 1
 

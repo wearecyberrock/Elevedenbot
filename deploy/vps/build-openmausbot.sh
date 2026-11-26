@@ -28,7 +28,7 @@ chown -R "nobody:$group" "$WORK"
 
 systemd-run --wait --pipe --quiet --collect -p User=nobody -p Group="$group" -p ProtectSystem=strict -p ProtectHome=yes \
   -p PrivateTmp=yes -p NoNewPrivileges=yes -p ReadWritePaths="$WORK" -p RuntimeMaxSec=1200 -p MemoryMax=4G -p TasksMax=512 \
-  /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$WORK/home" npm_config_cache="$WORK/home/.npm" \
+  /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin HOME="$WORK/home" npm_config_cache="$WORK/home/.npm" COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
   bash "$WORK/components/openmausbot/build.sh" --force
 
 [ -f "$WORK/components/openmausbot/dist/index.html" ] && [ -f "$WORK/components/openmausbot/dist-server/index.js" ] || {

@@ -7597,6 +7597,30 @@
       finish();
     });
 
+    source.addEventListener('apperror', (e) => {
+      if (settled) return;
+      if (streamSpeaker) streamSpeaker.abort();
+      let label = 'Error';
+      let msg = '';
+      if (e && typeof e.data === 'string' && e.data) {
+        try {
+          const d = JSON.parse(e.data);
+          if (d && d.label) label = String(d.label);
+          msg = String((d && (d.message || d.error || d.detail)) || '');
+        } catch (_) {
+          msg = e.data;
+        }
+      }
+      const clean = msg ? friendlyModelError(msg, 'answers') : 'The model returned an error before answering.';
+      assistantMsg.content += (assistantMsg.content ? '\n\n' : '') + `**${label}:** ` + clean;
+      assistantMsg.error = true;
+      finish();
+    });
+
+    source.addEventListener('stream_end', () => {
+      if (!settled) finish();
+    });
+
     source.addEventListener('error', (e) => {
       if (settled) return;
       if (streamSpeaker) streamSpeaker.abort();
@@ -8567,6 +8591,24 @@
       if (!rawBuffer.trim()) asciObj.output = '*(ASCI compilation cancelled)*';
       asciObj.compileStatus = 'idle';
       finish(null);
+    });
+
+    source.addEventListener('apperror', (e) => {
+      if (settled) return;
+      let errMsg = 'model error';
+      if (e && typeof e.data === 'string' && e.data) {
+        try {
+          const d = JSON.parse(e.data);
+          errMsg = String((d && (d.message || d.error || d.detail)) || errMsg);
+        } catch (_) {
+          errMsg = e.data;
+        }
+      }
+      finish(errMsg);
+    });
+
+    source.addEventListener('stream_end', () => {
+      if (!settled) finish(rawBuffer.trim() ? null : 'stream ended');
     });
 
     source.addEventListener('error', (e) => {

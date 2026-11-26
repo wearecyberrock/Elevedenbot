@@ -914,7 +914,7 @@ def handle_rpc(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         return {"result": {"ok": True, "output": ""}}, 200
 
     if method.startswith("display."):
-        return {"result": {"ok": True, "status": _remote_cua_state(home)}}, 200
+        return {"result": {"ok": True, "status": _remote_cua_state(home, _read_yaml(home / "config.yaml"))}}, 200
 
     if method in ("approval.pending", "complete.slash", "image.generate"):
         return {"result": {"pending": [], "items": [], "available": False}}, 200
