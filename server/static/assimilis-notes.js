@@ -19,6 +19,7 @@
     memory:      { type: 'memory' },
     output:      { type: 'output' },
     holo_morph:  { type: 'holo_morph' },
+    delegation:  { type: 'delegation' },
     'hermes-ui': { app: 'hermes-ui' },
     botkit:      { app: 'botkit' },
     opencode:    { app: 'opencode' },
@@ -103,7 +104,8 @@
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
     engine:      { icon: '🧬', label: 'Assimilis Engine',                     group: 'grp-tools',        w: 620, h: 560 },
     output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 },
-    holo_morph:  { icon: '✦',  label: 'Holo Studio (3D Particles · Chat · Image · Labels)', group: 'grp-media', w: 780, h: 560 }
+    holo_morph:  { icon: '✦',  label: 'Holo Studio (3D Particles · Chat · Image · Labels)', group: 'grp-media', w: 780, h: 560 },
+    delegation:  { icon: '🔀', label: 'Delegation Hub (Manager · Live Thoughts · All Agents)', group: 'grp-ai', w: 720, h: 640 }
   };
 
   // --------------------------------------------------------------------------
@@ -198,7 +200,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', memory: 'memory', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy', holo_morph: 'radar'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy', holo_morph: 'radar', delegation: 'nodes'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -2892,6 +2894,13 @@
       return Object.assign(base, defaults, extra || {});
     }
 
+    if (type === 'delegation') {
+      const defaults = (window.AssimilisDelegation && window.AssimilisDelegation.defaultData)
+        ? window.AssimilisDelegation.defaultData(extra)
+        : { title: 'Delegation Hub', manager: 'hermes', lastRunId: '', lastSummary: '', lastOutput: '' };
+      return Object.assign(base, defaults, extra || {});
+    }
+
     if (type === 'ai') {
       return Object.assign(base, {
         sessionId: null,
@@ -3530,6 +3539,11 @@
         return (window.AssimilisHoloStudio && window.AssimilisHoloStudio.outputText)
           ? window.AssimilisHoloStudio.outputText(obj)
           : '';
+      }
+      case 'delegation': {
+        return (window.AssimilisDelegation && window.AssimilisDelegation.outputText)
+          ? window.AssimilisDelegation.outputText(obj)
+          : String(obj.lastOutput || obj.lastSummary || '');
       }
       case 'doc': {
         return obj.markdownOutput || obj.outline || '';
@@ -4585,6 +4599,16 @@
 
         if (tObj.type === 'app' && tObj.appId === 'opencode') {
           if (task) {
+            if (window.AssimilisDelegation && window.AssimilisDelegation.reportEvent) {
+              window.AssimilisDelegation.reportEvent({
+                agent: 'opencode',
+                manager: delegator,
+                task,
+                status: 'working',
+                thought: `Canvas AI handed coding task to OpenCode ("${tObj.title}")`,
+                source: 'canvas-ai'
+              });
+            }
             setTimeout(() => { try { API.ocSend(tObj.id, task); } catch (_) {} }, 0);
             description = `Delegated coding task to OpenCode ("${tObj.title}")`;
           } else {
@@ -4595,6 +4619,16 @@
         } else if (tObj.type === 'app' && tObj.appId === 'all-agents-in-one') {
           const teamTask = task || getUpstreamObjects(tObj.id).map((u) => getObjectOutputData(u, 'out')).filter(Boolean).join('\n\n');
           if (teamTask) {
+            if (window.AssimilisDelegation && window.AssimilisDelegation.reportEvent) {
+              window.AssimilisDelegation.reportEvent({
+                agent: 'bothq',
+                manager: delegator,
+                task: teamTask,
+                status: 'working',
+                thought: `Canvas AI dispatched squad task to Bot HQ ("${tObj.title}")`,
+                source: 'canvas-ai'
+              });
+            }
             setTimeout(() => {
               try {
                 aaioRunTeamTask(tObj.id, teamTask, {
@@ -4755,6 +4789,11 @@
             refreshObjectBody(tObj.id);
           }
           description = `Updated Holo Studio "${tObj.title}"`;
+        } else if (tObj.type === 'delegation') {
+          if (task && window.AssimilisDelegation && window.AssimilisDelegation.receiveInput) {
+            window.AssimilisDelegation.receiveInput(tObj, task);
+          }
+          description = `Dispatched task through Delegation Hub "${tObj.title}"`;
         } else if (tObj.type === 'fanout') {
           if (task) tObj.masterInput = task;
           generateFanoutVariations(tObj.id);
@@ -27749,6 +27788,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'video':       return buildVideoBodyHtml(obj);
       case 'output':      return window.AssimilisHoloOutput ? window.AssimilisHoloOutput.buildBodyHtml(obj) : '<div class="o-pad">Holo Output unavailable</div>';
       case 'holo_morph':  return window.AssimilisHoloStudio ? window.AssimilisHoloStudio.buildBodyHtml(obj) : '<div class="o-pad">Holo Studio unavailable</div>';
+      case 'delegation':  return window.AssimilisDelegation ? window.AssimilisDelegation.buildBodyHtml(obj) : '<div class="o-pad">Delegation Hub unavailable</div>';
       case 'doc':         return buildDocBodyHtml(obj);
       case 'eden_graph':  return buildEdenGraphBodyHtml(obj);
       case 'process_bus': return buildProcessBusBodyHtml(obj);
@@ -31181,6 +31221,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (obj.type === 'video') updateVideoDom(obj);
     if (obj.type === 'output' && window.AssimilisHoloOutput) window.AssimilisHoloOutput.mount(obj);
     if (obj.type === 'holo_morph' && window.AssimilisHoloStudio) window.AssimilisHoloStudio.mount(obj);
+    if (obj.type === 'delegation' && window.AssimilisDelegation) window.AssimilisDelegation.mount(obj);
     if (obj.type === 'doc') updateDocDom(obj);
     if (obj.type === 'eden_graph') updateEdenGraphDom(obj);
     if (obj.type === 'process_bus') updateProcessBusDom(obj);
@@ -32787,6 +32828,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-empty" id="spawnEmpty" hidden>Nothing matches. Try another word.</div>
         <div class="aw-menu-label">Agents &amp; Agent Teams</div>
         <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session that delegates and interacts across wired objects</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('delegation')"><span class="ico">${typeIcon('delegation', 16)}</span><div><strong>Delegation Hub (Manager · Live Thoughts · All Agents)</strong><span class="sub">See every agent with icons, choose 1 as Manager, prompt directly &amp; watch live thoughts and work summaries from any chat</span></div></button>
         ${AGENT_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         <button onclick="AssimilisWorld.spawnObject('crew')"><span class="ico">${typeIcon('crew', 16)}</span><div><strong>Business agents</strong><span class="sub">Hire a Salesperson, Accountant, Money agent and more, each with a personality, skills, KPIs and guardrails</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('agents')"><span class="ico">${typeIcon('agents', 16)}</span><div><strong>Agent Profiles</strong><span class="sub">Agent profiles and which one is active</span></div></button>

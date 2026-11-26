@@ -14,8 +14,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.53">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.53">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.54">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.54">
   <link rel="manifest" href="../manifest.json?v=install-v4" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,7 +23,7 @@
   <meta name="apple-mobile-web-app-title" content="Assimilis World">
   <link rel="apple-touch-icon" sizes="512x512" href="assimilis-app-512.png">
   <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
-  <link rel="stylesheet" href="brand/assimilis-controls.css?v=0.50.53">
+  <link rel="stylesheet" href="brand/assimilis-controls.css?v=0.50.54">
   <!-- Deferred: it no longer holds up the first paint. The World boots on DOMContentLoaded, after it has run. -->
   <script defer src="vendor/katex/0.16.22/katex.min.js"></script>
   <script>
@@ -48,19 +48,20 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.50.53">
-  <link rel="stylesheet" href="brand/assimilis-skins.css?v=0.50.53">
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.50.53">
-  <link rel="stylesheet" href="assimilis-holo.css?v=0.50.53">
-  <link rel="stylesheet" href="assimilis-holo-output.css?v=0.50.53">
-  <link rel="stylesheet" href="assimilis-holo-studio.css?v=0.50.53">
-  <link rel="stylesheet" href="assimilis-command.css?v=0.50.53">
-  <link rel="stylesheet" href="brand/assimilis-graphite.css?v=0.50.53">
-  <link rel="stylesheet" href="vendor/all-agents-in-one/bothq-scoped.css?v=0.50.53">
-  <link rel="stylesheet" href="vendor/openseo/openseo-scoped.css?v=0.50.53">
-  <link rel="stylesheet" href="vendor/chatwoot/chatwoot-scoped.css?v=0.50.53">
-  <link rel="stylesheet" href="vendor/superset/superset-scoped.css?v=0.50.53">
-  <link rel="stylesheet" href="vendor/book-to-skill/book-to-skill-scoped.css?v=0.50.53">
+  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.50.54">
+  <link rel="stylesheet" href="brand/assimilis-skins.css?v=0.50.54">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.50.54">
+  <link rel="stylesheet" href="assimilis-holo.css?v=0.50.54">
+  <link rel="stylesheet" href="assimilis-holo-output.css?v=0.50.54">
+  <link rel="stylesheet" href="assimilis-holo-studio.css?v=0.50.54">
+  <link rel="stylesheet" href="assimilis-command.css?v=0.50.54">
+  <link rel="stylesheet" href="assimilis-delegation.css?v=0.50.54">
+  <link rel="stylesheet" href="brand/assimilis-graphite.css?v=0.50.54">
+  <link rel="stylesheet" href="vendor/all-agents-in-one/bothq-scoped.css?v=0.50.54">
+  <link rel="stylesheet" href="vendor/openseo/openseo-scoped.css?v=0.50.54">
+  <link rel="stylesheet" href="vendor/chatwoot/chatwoot-scoped.css?v=0.50.54">
+  <link rel="stylesheet" href="vendor/superset/superset-scoped.css?v=0.50.54">
+  <link rel="stylesheet" href="vendor/book-to-skill/book-to-skill-scoped.css?v=0.50.54">
 </head>
 <body>
   <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
@@ -78,6 +79,7 @@
     </button>
     <span class="aw-quick">
       <button class="aw-btn icon" id="quickBrainBtn" onclick="AssimilisWorld.spawnObject('ai')" title="Add AI Brain (Assimilis chat)" aria-label="Add AI Brain"><span data-ic="spark"></span></button>
+      <button class="aw-btn icon" id="quickDelegationBtn" onclick="AssimilisWorld.spawnObject('delegation')" title="Add Delegation Hub (pick Manager, watch live agent thoughts &amp; summaries)" aria-label="Add Delegation Hub"><span data-ic="nodes"></span></button>
       <button class="aw-btn icon" id="quickPpuBtn" onclick="AssimilisWorld.spawnObject('ppu')" title="Add PPU (prompt processing unit)" aria-label="Add PPU"><span data-ic="chip"></span></button>
       <button class="aw-btn icon" id="quickNoteBtn" onclick="AssimilisWorld.spawnObject('note')" title="Add Note" aria-label="Add Note"><span data-ic="note"></span></button>
       <button class="aw-btn icon" id="quickAsciBtn" onclick="AssimilisWorld.spawnObject('asci')" title="Add ASCI (code: compile and run)" aria-label="Add ASCI"><span data-ic="code"></span></button>
@@ -88,6 +90,7 @@
 
     <div class="aw-spacer"></div>
 
+    <button class="aw-btn" id="worldDelegHudBtn" onclick="window.AssimilisDelegation&&AssimilisDelegation.toggleHud()" title="Delegation Hub — pick a Manager, delegate &amp; watch live agent thoughts" aria-label="Open Delegation Hub"><span class="lbl">Delegation</span></button>
     <button class="aw-btn aw-search-btn" id="searchBtn" onclick="AssimilisWorld.openSearch()" title="Find an object (Ctrl+K or /)" aria-label="Find an object"><span data-ic="search"></span><span class="lbl">Find</span><kbd class="lbl">Ctrl K</kbd></button>
     <button class="aw-btn icon disabled" id="undoCanvasBtn" onclick="AssimilisWorld.undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span data-ic="undo"></span></button>
     <button class="aw-btn icon disabled" id="redoCanvasBtn" onclick="AssimilisWorld.redo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><span data-ic="redo"></span></button>
@@ -139,6 +142,7 @@
       <div class="aw-empty-actions">
         <button class="aw-btn primary" onclick="AssimilisWorld.openSpawnMenu(event)"><span data-ic="plus"></span>Add object</button>
         <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('ai')"><span data-ic="spark"></span>AI Brain</button>
+        <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('delegation')"><span data-ic="nodes"></span>Delegation Hub</button>
         <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('ppu')"><span data-ic="chip"></span>PPU</button>
         <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('asci')"><span data-ic="code"></span>ASCI</button>
         <button class="aw-btn outline" onclick="AssimilisWorld.spawnObject('note')"><span data-ic="note"></span>Note</button>
@@ -246,36 +250,43 @@
       });
     }
   </script>
-  <script src="brand/assimilis-logo-live.js?v=0.50.53"></script>
-  <script src="brand/assimilis-eye.js?v=0.50.53"></script>
-  <script src="vendor/roamies/sfx.js?v=0.50.53"></script>
-  <script src="vendor/roamies/voice-out.js?v=0.50.53"></script>
-  <script src="vendor/roamies/markdown.js?v=0.50.53"></script>
-  <script src="vendor/roamies/core.js?v=0.50.53"></script>
-  <script src="vendor/roamies/glass.js?v=0.50.53"></script>
-  <script src="vendor/roamies/jarvis-look.js?v=0.50.53"></script>
-  <script src="vendor/roamies/pen.js?v=0.50.53"></script>
-  <script src="vendor/roamies/agent-tools.js?v=0.50.53"></script>
-  <script src="vendor/roamies/agent.js?v=0.50.53"></script>
-  <script src="vendor/roamies/10-dither.js?v=0.50.53"></script>
-  <script src="vendor/roamies/ink3d.js?v=0.50.53"></script>
-  <script src="vendor/roamies/world.js?v=0.50.53"></script>
-  <script src="vendor/roamies/ink.js?v=0.50.53"></script>
-  <script src="vendor/roamies/companion-ui.js?v=0.50.53"></script>
-  <script src="assimilis-holo-engine.js?v=0.50.53"></script>
-  <script src="assimilis-core.js?v=0.50.53"></script>
-  <script src="assimilis-jarvis.js?v=0.50.53"></script>
-  <script src="vendor/open-higgsfield/open-higgsfield.js?v=0.50.53"></script>
-  <script src="vendor/all-agents-in-one/all-agents-in-one.js?v=0.50.53"></script>
-  <script src="vendor/openseo/openseo.js?v=0.50.53"></script>
-  <script src="vendor/chatwoot/chatwoot.js?v=0.50.53"></script>
-  <script src="vendor/superset/superset.js?v=0.50.53"></script>
-  <script src="vendor/book-to-skill/book-to-skill.js?v=0.50.53"></script>
-  <script src="assimilis-command.js?v=0.50.53"></script>
-  <script src="assimilis-holo-output.js?v=0.50.53"></script>
-  <script src="assimilis-holo-webgl.js?v=0.50.53"></script>
-  <script src="assimilis-holo-studio.js?v=0.50.53"></script>
-  <script src="assimilis-notes.js?v=0.50.53"></script>
-  <script src="assimilis-holo.js?v=0.50.53"></script>
+  <script src="brand/assimilis-logo-live.js?v=0.50.54"></script>
+  <script src="brand/assimilis-eye.js?v=0.50.54"></script>
+  <script src="vendor/roamies/sfx.js?v=0.50.54"></script>
+  <script src="vendor/roamies/voice-out.js?v=0.50.54"></script>
+  <script src="vendor/roamies/markdown.js?v=0.50.54"></script>
+  <script src="vendor/roamies/core.js?v=0.50.54"></script>
+  <script src="vendor/roamies/glass.js?v=0.50.54"></script>
+  <script src="vendor/roamies/jarvis-look.js?v=0.50.54"></script>
+  <script src="vendor/roamies/pen.js?v=0.50.54"></script>
+  <script src="vendor/roamies/agent-tools.js?v=0.50.54"></script>
+  <script src="vendor/roamies/agent.js?v=0.50.54"></script>
+  <script src="vendor/roamies/10-dither.js?v=0.50.54"></script>
+  <script src="vendor/roamies/ink3d.js?v=0.50.54"></script>
+  <script src="vendor/roamies/world.js?v=0.50.54"></script>
+  <script src="vendor/roamies/ink.js?v=0.50.54"></script>
+  <script src="vendor/roamies/companion-ui.js?v=0.50.54"></script>
+  <script src="assimilis-holo-engine.js?v=0.50.54"></script>
+  <script src="assimilis-core.js?v=0.50.54"></script>
+  <script src="assimilis-jarvis.js?v=0.50.54"></script>
+  <script src="vendor/open-higgsfield/open-higgsfield.js?v=0.50.54"></script>
+  <script src="vendor/all-agents-in-one/all-agents-in-one.js?v=0.50.54"></script>
+  <script src="vendor/openseo/openseo.js?v=0.50.54"></script>
+  <script src="vendor/chatwoot/chatwoot.js?v=0.50.54"></script>
+  <script src="vendor/superset/superset.js?v=0.50.54"></script>
+  <script src="vendor/book-to-skill/book-to-skill.js?v=0.50.54"></script>
+  <script src="assimilis-delegation.js?v=0.50.54"></script>
+  <script src="assimilis-command.js?v=0.50.54"></script>
+  <script src="assimilis-holo-output.js?v=0.50.54"></script>
+  <script src="assimilis-holo-webgl.js?v=0.50.54"></script>
+  <script src="assimilis-holo-studio.js?v=0.50.54"></script>
+  <script src="assimilis-notes.js?v=0.50.54"></script>
+  <script src="assimilis-holo.js?v=0.50.54"></script>
+  <script>
+    (function(){
+      var b = document.getElementById('worldDelegHudBtn');
+      if (b && window.AssimilisDelegation && AssimilisDelegation.bindIndicator) AssimilisDelegation.bindIndicator(b);
+    })();
+  </script>
 </body>
 </html>

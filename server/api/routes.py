@@ -16594,6 +16594,46 @@ def handle_get(handler, parsed) -> bool:
         except ValueError:
             lim = 30
         return j(handler, agent_delegation.list_delegations(limit=lim))
+    if parsed.path == "/api/agents/delegation/state":
+        # Assimilis V2: full live Delegation Object snapshot (agents, chosen manager, active & recent runs).
+        from api import agent_delegation
+        try:
+            lim = int((parse_qs(parsed.query).get("limit") or ["20"])[0])
+        except ValueError:
+            lim = 20
+        return j(handler, agent_delegation.get_live_state(limit=lim))
+    if parsed.path == "/api/agents/delegation/stream":
+        # Assimilis V2: real-time SSE stream of manager planning, agent thoughts & work summaries across all chats.
+        from api import agent_delegation
+        sub_q = agent_delegation.subscribe()
+        try:
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            handler.send_header("Cache-Control", "no-cache")
+            handler.send_header("X-Accel-Buffering", "no")
+            handler.send_header("Connection", "close")
+            end_sse_headers(handler)
+            snap = agent_delegation.get_live_state(limit=20)
+            init_frame = f"event: snapshot\ndata: {json.dumps(snap, ensure_ascii=False)}\n\n".encode("utf-8")
+            handler.wfile.write(init_frame)
+            handler.wfile.flush()
+            while True:
+                try:
+                    ev = sub_q.get(timeout=15.0)
+                except queue.Empty:
+                    handler.wfile.write(b": keepalive\n\n")
+                    handler.wfile.flush()
+                    continue
+                ev_type = str(ev.get("type") or "message")
+                ev_seq = ev.get("seq", "")
+                frame = f"id: {ev_seq}\nevent: {ev_type}\ndata: {json.dumps(ev, ensure_ascii=False)}\n\n".encode("utf-8")
+                handler.wfile.write(frame)
+                handler.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError):
+            pass
+        finally:
+            agent_delegation.unsubscribe(sub_q)
+        return True
     if parsed.path == "/api/agents/models":
         # Assimilis V2: the model each agent uses (api/agent_models.py).
         from api import agent_models
@@ -18947,6 +18987,19 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"error": "Not JSON"}, status=400)
         if parsed.path == "/api/public/agents/registry":
             return j(handler, agent_registry.list_registry(include_live=True))
+        raw_ag = str(sent.get("agent") or "auto").strip().lower()
+        if bool(sent.get("orchestrate")) or raw_ag in ("team", "manager", "multi", "orchestrate"):
+            payload, status = agent_delegation.orchestrate_run(
+                str(sent.get("task") or sent.get("prompt") or ""),
+                manager=str(sent.get("manager") or ""),
+                agents=sent.get("agents") if isinstance(sent.get("agents"), list) else None,
+                model=str(sent.get("model") or ""),
+                context=str(sent.get("context") or ""),
+                source=str(sent.get("delegated_by") or "hermes"),
+                show_panel=bool(sent.get("show_panel")),
+                wait=True,
+            )
+            return j(handler, payload, status=status)
         payload, status = agent_delegation.delegate(
             str(sent.get("agent") or "auto"),
             str(sent.get("task") or ""),
@@ -19503,6 +19556,39 @@ def handle_post(handler, parsed) -> bool:
             show_panel=bool(b.get("show_panel")),
             delegated_by=str(b.get("delegated_by") or "core"),
         )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/run":
+        # Assimilis V2: Manager-led live multi-agent orchestration (auto-run + real-time thoughts & summaries).
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.orchestrate_run(
+            str(b.get("prompt") or b.get("task") or ""),
+            manager=str(b.get("manager") or ""),
+            agents=b.get("agents") if isinstance(b.get("agents"), list) else None,
+            model=str(b.get("model") or ""),
+            context=str(b.get("context") or ""),
+            source=str(b.get("source") or "delegation-object"),
+            show_panel=bool(b.get("show_panel")),
+            wait=bool(b.get("wait")),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/manager":
+        # Assimilis V2: select which agent acts as the Delegation Manager.
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.set_manager(str(b.get("manager") or b.get("agent") or ""))
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/event":
+        # Assimilis V2: live delegation telemetry bridge for any Assimilis chat (Canvas AI, OpenCode, Bot HQ, etc.).
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.record_external_event(b)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/openmausbot/sync-models":

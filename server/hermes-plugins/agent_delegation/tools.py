@@ -81,6 +81,9 @@ def delegate_to_agent(args: dict[str, Any], **_kwargs) -> str:
     payload = {
         "agent": str((args or {}).get("agent") or "auto"),
         "task": str((args or {}).get("task") or ""),
+        "manager": str((args or {}).get("manager") or ""),
+        "orchestrate": bool((args or {}).get("orchestrate")),
+        "agents": (args or {}).get("agents") if isinstance((args or {}).get("agents"), list) else None,
         "bot_name": str((args or {}).get("bot_name") or ""),
         "bots": (args or {}).get("bots") if isinstance((args or {}).get("bots"), list) else None,
         "model": str((args or {}).get("model") or ""),
@@ -93,6 +96,18 @@ def delegate_to_agent(args: dict[str, Any], **_kwargs) -> str:
         return json.dumps(res, indent=2)
     try:
         from api import agent_delegation
+        if payload["orchestrate"] or payload["agent"].lower() in ("team", "manager", "multi", "orchestrate"):
+            out, _ = agent_delegation.orchestrate_run(
+                payload["task"],
+                manager=payload["manager"],
+                agents=payload["agents"],
+                model=payload["model"],
+                context=payload["context"],
+                source="hermes",
+                show_panel=payload["show_panel"],
+                wait=True,
+            )
+            return json.dumps(out, indent=2)
         out, _ = agent_delegation.delegate(
             payload["agent"],
             payload["task"],

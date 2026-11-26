@@ -1,0 +1,964 @@
+/* ============================================================================
+   Assimilis Delegation Object (`window.AssimilisDelegation`)
+   Live Multi-Agent Manager, Agent Roster (all agents with icons), Real-Time
+   Agent Thoughts & Work Summary Stream, and Direct Prompt Composer.
+
+   Powers BOTH:
+     1. Placeable Canvas Object (`type: 'delegation'`) in Assimilis World
+     2. Floating Core / HUD Panel (`AssimilisDelegation.toggleHud()`) accessible
+        from the Core, Canvas, and Shell navbar — pulsing live whenever ANY
+        chat anywhere in Assimilis delegates work.
+   ============================================================================ */
+(function () {
+  'use strict';
+  if (typeof window === 'undefined' || window.AssimilisDelegation) return;
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+
+  // Crisp 24x24 geometric line icons for every Assimilis agent
+  const AGENT_ICON_PATHS = {
+    mausbot:       '<circle cx="7.5" cy="7.5" r="3"/><circle cx="16.5" cy="7.5" r="3"/><rect x="5.5" y="9.5" width="13" height="10" rx="5"/><circle cx="9.8" cy="14" r="1" fill="currentColor"/><circle cx="14.2" cy="14" r="1" fill="currentColor"/><path d="M10.5 17h3"/>',
+    companion:     '<circle cx="12" cy="12" r="5.5"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5"/><circle cx="10.2" cy="11.5" r="0.8" fill="currentColor"/><circle cx="13.8" cy="11.5" r="0.8" fill="currentColor"/><path d="M10.2 14.2c1 .8 2.6.8 3.6 0"/>',
+    botkit:        '<rect x="4" y="8" width="16" height="12" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><circle cx="9.5" cy="13.5" r="1" fill="currentColor"/><circle cx="14.5" cy="13.5" r="1" fill="currentColor"/><path d="M9.5 16.8h5"/>',
+    hes:           '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v4.5M16 12h4.5M12 16v4.5"/>',
+    hermes:        '<path d="M12 3l7 4v10l-7 4-7-4V7z"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3v6.4M12 14.6V21M5 7l4.6 3.5M19 7l-4.6 3.5"/>',
+    opencode:      '<path d="M8.5 7.5L3.5 12l5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5.5l-3 13"/>',
+    bothq:         '<circle cx="12" cy="6" r="2.6"/><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M10.5 8.2L7.3 14.6M13.5 8.2l3.2 6.4M8.6 17h6.8"/>',
+    'hermes-ui':   '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/>',
+    opendesign:    '<path d="M12 19l7-7 2.5 2.5-7 7L10 22z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18"/><circle cx="11" cy="11" r="1.8"/>',
+    higgsfield:    '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 8.2l1.2 2.6 2.6 1.2-2.6 1.2-1.2 2.6-1.2-2.6-2.6-1.2 2.6-1.2z"/>',
+    carmic:        '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M10.5 4v16M10.5 12h10M3.5 13h7"/>',
+    'holo-studio': '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+    'holo-output': '<path d="M4 18h16M7 18l3-11h4l3 11"/><circle cx="12" cy="5.5" r="2"/><path d="M6 12h12"/>',
+    wahgwan:       '<path d="M5 19l1.4-4.2A7.5 7.5 0 1 1 19.5 12a7.5 7.5 0 0 1-10.3 6.9z"/><path d="M9 11.5h6M9 14.5h4"/>',
+    'agent-reach': '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5a12 12 0 0 1 0 17M12 3.5a12 12 0 0 0 0 17"/>',
+    quantgent:     '<path d="M3.5 19.5h17"/><path d="M5.5 15l4-4 3.5 3 5.5-7"/><path d="M15 7h3.5v3.5"/>',
+    chappa:        '<path d="M12 3l7.5 3.2v5.3c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6.2z"/><circle cx="12" cy="11.5" r="2.2"/>',
+    crown:         '<path d="M3 17.5L5.5 7.5l4.5 4.2L12 5.5l2 6.2 4.5-4.2 2.5 10z"/><path d="M4 20h16"/>',
+    hub:           '<circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M6.8 7.4l3 2.6M17.2 7.4l-3 2.6M6.8 16.6l3-2.6M17.2 16.6l-3-2.6"/>'
+  };
+
+  function agentIconSvg(iconName, size) {
+    const px = size || 14;
+    const body = AGENT_ICON_PATHS[iconName] || AGENT_ICON_PATHS.hermes;
+    return `<svg viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  }
+
+  // Fallback roster used before first server snapshot arrives
+  const FALLBACK_AGENTS = [
+    { id: 'openmausbot', label: 'OpenMausBot', icon: 'mausbot', accent: '#c084fc', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../mausbot/' },
+    { id: 'companion',   label: 'Companion',   icon: 'companion', accent: '#f472b6', category: 'personal', category_label: 'Personal', multi_agent: false, delegatable: true, url: '' },
+    { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit', accent: '#fb923c', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../botkit' },
+    { id: 'hes',         label: 'HES',         icon: 'hes', accent: '#34d399', category: 'personal', category_label: 'Personal', multi_agent: false, delegatable: true, url: '/hes' },
+    { id: 'hermes',      label: 'Hermes',      icon: 'hermes', accent: '#a855f7', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../sessions' },
+    { id: 'opencode',    label: 'OpenCode',    icon: 'opencode', accent: '#38bdf8', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: true, url: '../opencode/' },
+    { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq', accent: '#818cf8', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../bothq' },
+    { id: 'hermes-ui',   label: 'Hermes WebUI',icon: 'hermes-ui', accent: '#94a3b8', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: false, url: '../hermes-ui/' },
+    { id: 'opendesign',  label: 'Open Design', icon: 'opendesign', accent: '#ec4899', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '/design/' },
+    { id: 'higgsfield',  label: 'Higgsfield',  icon: 'higgsfield', accent: '#f59e0b', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../higgsfield' },
+    { id: 'carmic',      label: 'Carmic',      icon: 'carmic', accent: '#60a5fa', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../world?solo=carmic' },
+    { id: 'holo-studio', label: 'Holo Studio', icon: 'holo-studio', accent: '#22d3ee', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../world?solo=holo_morph' },
+    { id: 'holo-output', label: 'Holo Output', icon: 'holo-output', accent: '#2dd4bf', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../world?solo=output' },
+    { id: 'wahgwan',     label: 'Wha Gwan',    icon: 'wahgwan', accent: '#4ade80', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '/wahgwan' },
+    { id: 'agent-reach', label: 'Agent Reach', icon: 'agent-reach', accent: '#67e8f9', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '../world?solo=agent-reach' },
+    { id: 'quantgent',   label: 'Quantgent',   icon: 'quantgent', accent: '#fbbf24', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '/assimilis/quantgent/' },
+    { id: 'chappa',      label: 'Chappa',      icon: 'chappa', accent: '#f87171', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '../chappa' }
+  ];
+
+  const CAT_TABS = [
+    { id: 'all', label: 'All' },
+    { id: 'personal', label: 'Personal' },
+    { id: 'coding', label: 'Coding' },
+    { id: 'image', label: 'Image & Design' },
+    { id: 'ops', label: 'Messaging & Ops' }
+  ];
+
+  // ── API helpers ──────────────────────────────────────────────────────────
+  function apiOrigin() {
+    const b = document.querySelector('base');
+    if (b && /static\/?$/.test(b.getAttribute('href') || '')) {
+      return new URL('..', b.href).href.replace(/\/$/, '');
+    }
+    const p = window.location.pathname || '/';
+    if (p.startsWith('/assimilis')) return window.location.origin + '/assimilis';
+    return window.location.origin;
+  }
+
+  function apiUrl(path) {
+    return apiOrigin() + path;
+  }
+
+  function csrfToken() {
+    try {
+      return (window.__HERMES_CONFIG__ && window.__HERMES_CONFIG__.csrfToken)
+        || (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').content)
+        || '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  async function postJson(path, body) {
+    const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
+    const tok = csrfToken();
+    if (tok) headers['X-CSRF-Token'] = tok;
+    const res = await fetch(apiUrl(path), {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers,
+      body: JSON.stringify(body || {})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && !data.error) data.error = 'HTTP ' + res.status;
+    return data;
+  }
+
+  // ── Shared Live Store (single SSE connection across all views) ───────────
+  const store = {
+    connected: false,
+    manager: 'hermes',
+    agents: FALLBACK_AGENTS.slice(),
+    runs: [],          // newest first
+    selectedRunId: '', // empty = always follow newest run
+    es: null,
+    reconnectTimer: null,
+    retryDelay: 1200
+  };
+
+  const views = new Map();        // viewId -> { container, mode, canvasObjId, catFilter, pinAgent, sending }
+  const indicators = new Set();   // indicator buttons that pulse when live runs exist
+  let hudBackdrop = null;
+  let hudWide = false;
+
+  function agentById(id) {
+    return store.agents.find((a) => a.id === id) || FALLBACK_AGENTS.find((a) => a.id === id) || {
+      id: id || 'hermes',
+      label: id || 'Agent',
+      icon: id || 'hermes',
+      accent: '#c084fc',
+      category: 'coding',
+      category_label: 'Coding'
+    };
+  }
+
+  function activeRuns() {
+    return store.runs.filter((r) => r && (r.status === 'planning' || r.status === 'running' || r.status === 'synthesizing'));
+  }
+
+  function upsertRun(run) {
+    if (!run || !run.id) return;
+    const idx = store.runs.findIndex((r) => r.id === run.id);
+    if (idx >= 0) {
+      store.runs[idx] = Object.assign({}, store.runs[idx], run);
+    } else {
+      store.runs.unshift(run);
+      if (store.runs.length > 40) store.runs.length = 40;
+    }
+  }
+
+  function findRun(runId) {
+    return store.runs.find((r) => r.id === runId) || null;
+  }
+
+  function applyEvent(type, payload) {
+    if (type === 'snapshot') {
+      if (payload.manager) store.manager = payload.manager;
+      if (Array.isArray(payload.agents) && payload.agents.length) store.agents = payload.agents;
+      if (Array.isArray(payload.runs)) store.runs = payload.runs;
+      renderAll();
+      return;
+    }
+
+    const d = (payload && payload.data) ? payload.data : (payload || {});
+    if (type === 'manager.changed') {
+      if (d.manager) store.manager = d.manager;
+      renderAll();
+      return;
+    }
+    if (type === 'run.started') {
+      upsertRun(d);
+      // Auto-focus newly started runs from any chat!
+      store.selectedRunId = d.id || '';
+      renderAll();
+      return;
+    }
+    if (type === 'manager.thinking' || type === 'run.synthesizing') {
+      const r = findRun(d.run_id);
+      if (r) {
+        if (type === 'run.synthesizing') r.status = 'synthesizing';
+        r.manager_thoughts = Array.isArray(r.manager_thoughts) ? r.manager_thoughts : [];
+        if (d.thought && r.manager_thoughts[r.manager_thoughts.length - 1] !== d.thought) {
+          r.manager_thoughts.push(d.thought);
+        }
+        renderAll();
+      }
+      return;
+    }
+    if (type === 'manager.plan') {
+      const r = findRun(d.run_id);
+      if (r) {
+        r.status = 'running';
+        if (d.plan_summary) r.plan_summary = d.plan_summary;
+        if (Array.isArray(d.steps)) r.steps = d.steps;
+        renderAll();
+      }
+      return;
+    }
+    if (type === 'agent.status') {
+      const r = findRun(d.run_id);
+      if (r && Array.isArray(r.steps)) {
+        const st = r.steps.find((s) => s.step_id === d.step_id);
+        if (st) {
+          st.status = d.status || st.status;
+          if (d.model) st.model = d.model;
+          renderAll();
+        }
+      }
+      return;
+    }
+    if (type === 'agent.thought') {
+      const r = findRun(d.run_id);
+      if (r && Array.isArray(r.steps)) {
+        const st = r.steps.find((s) => s.step_id === d.step_id);
+        if (st && d.thought) {
+          st.thoughts = Array.isArray(st.thoughts) ? st.thoughts : [];
+          if (st.thoughts[st.thoughts.length - 1] !== d.thought) st.thoughts.push(d.thought);
+          renderAll();
+        }
+      }
+      return;
+    }
+    if (type === 'agent.summary') {
+      const r = findRun(d.run_id);
+      if (r && Array.isArray(r.steps)) {
+        const idx = r.steps.findIndex((s) => s.step_id === d.step_id);
+        if (idx >= 0) {
+          r.steps[idx] = Object.assign({}, r.steps[idx], d);
+          renderAll();
+        }
+      }
+      return;
+    }
+    if (type === 'run.completed') {
+      upsertRun(d);
+      renderAll();
+      // Propagate downstream in Canvas if a Canvas Delegation Object is mounted
+      views.forEach((v) => {
+        if (v.canvasObjId && window.AssimilisWorld && window.AssimilisWorld.getObject) {
+          const obj = window.AssimilisWorld.getObject(v.canvasObjId);
+          if (obj) {
+            obj.lastRunId = d.id || '';
+            obj.lastSummary = d.final_summary || '';
+            obj.lastOutput = d.final_output || d.final_summary || '';
+            if (window.AssimilisWorld.propagateDownstreamFrom) {
+              try { window.AssimilisWorld.propagateDownstreamFrom(obj.id); } catch (_) {}
+            }
+          }
+        }
+      });
+    }
+  }
+
+  function ensureStream() {
+    if (store.es || typeof EventSource === 'undefined') return;
+    try {
+      const es = new EventSource(apiUrl('/api/agents/delegation/stream'), { withCredentials: true });
+      store.es = es;
+      es.onopen = () => {
+        store.connected = true;
+        store.retryDelay = 1200;
+      };
+      const evNames = [
+        'snapshot', 'manager.changed', 'run.started', 'manager.thinking',
+        'manager.plan', 'agent.status', 'agent.thought', 'agent.summary',
+        'run.synthesizing', 'run.completed'
+      ];
+      evNames.forEach((name) => {
+        es.addEventListener(name, (ev) => {
+          try {
+            const parsed = JSON.parse(ev.data || '{}');
+            applyEvent(name, parsed);
+          } catch (_) {}
+        });
+      });
+      es.onerror = () => {
+        store.connected = false;
+        try { es.close(); } catch (_) {}
+        store.es = null;
+        clearTimeout(store.reconnectTimer);
+        store.reconnectTimer = setTimeout(() => {
+          store.retryDelay = Math.min(store.retryDelay * 1.6, 15000);
+          ensureStream();
+        }, store.retryDelay);
+      };
+    } catch (_) {
+      fetchSnapshot();
+    }
+  }
+
+  async function fetchSnapshot() {
+    try {
+      const res = await fetch(apiUrl('/api/agents/delegation/state'), { credentials: 'same-origin' });
+      if (res.ok) {
+        const snap = await res.json();
+        applyEvent('snapshot', snap);
+      }
+    } catch (_) {}
+  }
+
+  // ── Indicator Pulse Updater (Core, Shell, Canvas buttons) ────────────────
+  function syncIndicators() {
+    const live = activeRuns();
+    let workingAgents = 0;
+    live.forEach((r) => {
+      const busy = (r.steps || []).filter((s) => s.status === 'thinking' || s.status === 'working').length;
+      workingAgents += busy || 1;
+    });
+    const hasLive = live.length > 0;
+    indicators.forEach((btn) => {
+      if (!btn || !btn.isConnected) {
+        indicators.delete(btn);
+        return;
+      }
+      btn.classList.toggle('dl-has-live', hasLive);
+      let countEl = btn.querySelector('.dl-ind-count');
+      if (hasLive) {
+        if (!countEl) {
+          countEl = document.createElement('span');
+          countEl.className = 'dl-ind-count';
+          btn.appendChild(countEl);
+        }
+        countEl.textContent = workingAgents + ' live';
+        btn.title = `Delegation Hub — ${workingAgents} active right now (click to watch live thoughts)`;
+      } else {
+        if (countEl) countEl.remove();
+        btn.title = 'Delegation Hub — pick a Manager, delegate & watch live agent thoughts';
+      }
+    });
+  }
+
+  // ── Rendering helpers ────────────────────────────────────────────────────
+  function fmtDuration(ms) {
+    const n = Number(ms || 0);
+    if (!n) return '';
+    return n < 1000 ? `${n}ms` : `${(n / 1000).toFixed(1)}s`;
+  }
+
+  function statusLabel(st) {
+    switch (st) {
+      case 'planning': return 'Manager planning…';
+      case 'running': return 'Delegating live';
+      case 'synthesizing': return 'Synthesizing…';
+      case 'thinking': return 'Thinking…';
+      case 'working': return 'Working…';
+      case 'queued': return 'Queued';
+      case 'done': return 'Done';
+      case 'error': return 'Error';
+      default: return 'Idle';
+    }
+  }
+
+  function sourceLabel(src) {
+    const s = String(src || 'delegation-object').toLowerCase();
+    if (s === 'delegation-object') return 'Delegation Hub';
+    if (s === 'canvas-delegation-object') return 'Delegation Hub · Canvas';
+    if (s === 'hermes') return 'From Hermes Chat';
+    if (s === 'core') return 'From Core';
+    if (s.includes('canvas') || s.includes('ai')) return 'From Canvas AI';
+    return 'From ' + src;
+  }
+
+  function currentRunForView() {
+    if (store.selectedRunId) {
+      const found = findRun(store.selectedRunId);
+      if (found) return found;
+    }
+    return store.runs[0] || null;
+  }
+
+  function buildSkeletonHtml(view) {
+    const isHud = view.mode === 'hud';
+    const mgr = agentById(store.manager);
+    return `
+      <div class="dl-root" data-dl-view="${esc(view.id)}">
+        <div class="dl-head" data-dl-head></div>
+        <div class="dl-roster-sec">
+          <div class="dl-roster-bar">
+            <div class="dl-cat-tabs" data-dl-cats></div>
+            <span class="dl-roster-hint">Click any agent to set as Manager</span>
+          </div>
+          <div class="dl-roster-grid" data-dl-roster></div>
+        </div>
+        <div class="dl-stage" data-dl-stage></div>
+        <form class="dl-composer" data-dl-form>
+          <div class="dl-composer-meta">
+            <span data-dl-composer-mgr>Manager: <strong>${esc(mgr.label)}</strong></span>
+            <span>·</span>
+            <label style="display:inline-flex;align-items:center;gap:5px">
+              Route:
+              <select class="dl-target-select" data-dl-pin aria-label="Delegation routing mode"></select>
+            </label>
+          </div>
+          <div class="dl-composer-row">
+            <textarea class="dl-input" data-dl-input rows="1" placeholder="Ask ${esc(mgr.label)} to plan &amp; delegate across your agents…" aria-label="Delegation prompt"></textarea>
+            <button type="submit" class="dl-send-btn" data-dl-send>Delegate</button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  function renderView(view) {
+    const root = view.container && view.container.querySelector('.dl-root');
+    if (!root) return;
+
+    const mgr = agentById(store.manager);
+    const run = currentRunForView();
+    const liveList = activeRuns();
+
+    // 1. Header
+    const headEl = root.querySelector('[data-dl-head]');
+    if (headEl) {
+      let stCls = '';
+      let stTxt = 'Idle';
+      if (liveList.length > 0) {
+        stCls = 'is-live';
+        stTxt = run ? statusLabel(run.status) : `${liveList.length} live`;
+      } else if (run) {
+        stCls = run.status === 'error' ? 'is-error' : 'is-done';
+        stTxt = statusLabel(run.status);
+      }
+      const hudBtns = view.mode === 'hud'
+        ? `${window.AssimilisWorld && window.AssimilisWorld.spawnObject ? '<button type="button" class="dl-btn-sm" data-dl-act="pin-canvas" title="Place a Delegation Object on your Canvas">+ Canvas</button>' : ''}`
+          + `<button type="button" class="dl-btn-sm" data-dl-act="wide" title="Toggle wide view">${hudWide ? 'Compact' : 'Wide'}</button>`
+          + `<button type="button" class="dl-btn-sm" data-dl-act="close-hud" aria-label="Close Delegation Hub">×</button>`
+        : `<button type="button" class="dl-btn-sm" data-dl-act="refresh" title="Refresh live state">Refresh</button>`;
+
+      headEl.innerHTML = `
+        <div class="dl-title-wrap">
+          <span class="dl-title-ico">${agentIconSvg('hub', 14)}</span>
+          <span class="dl-title">Delegation Hub</span>
+        </div>
+        <span class="dl-mgr-chip" title="Current Manager agent — click any agent below to change">
+          ${agentIconSvg('crown', 11)}
+          ${agentIconSvg(mgr.icon || mgr.id, 12)}
+          <span>Manager: ${esc(mgr.label)}</span>
+        </span>
+        <span class="dl-status-pill ${stCls}">
+          <span class="dl-live-dot"></span>
+          <span>${esc(stTxt)}</span>
+        </span>
+        <span class="dl-head-spacer"></span>
+        <div class="dl-head-actions">${hudBtns}</div>
+      `;
+    }
+
+    // 2. Category tabs
+    const catsEl = root.querySelector('[data-dl-cats]');
+    if (catsEl) {
+      catsEl.innerHTML = CAT_TABS.map((c) => {
+        const count = c.id === 'all'
+          ? store.agents.length
+          : store.agents.filter((a) => a.category === c.id).length;
+        return `<button type="button" class="dl-cat-tab ${view.catFilter === c.id ? 'on' : ''}" data-dl-cat="${c.id}">${esc(c.label)} (${count})</button>`;
+      }).join('');
+    }
+
+    // 3. Agent Roster (ALL agents with icon, name, Manager badge & live activity state)
+    const rosterEl = root.querySelector('[data-dl-roster]');
+    if (rosterEl) {
+      const stepByAgent = new Map();
+      if (run && Array.isArray(run.steps)) {
+        run.steps.forEach((s) => stepByAgent.set(s.agent, s));
+      }
+      const list = view.catFilter === 'all'
+        ? store.agents
+        : store.agents.filter((a) => a.category === view.catFilter);
+
+      rosterEl.innerHTML = list.map((ag) => {
+        const isMgr = ag.id === store.manager;
+        const st = stepByAgent.get(ag.id);
+        const stName = st ? st.status : '';
+        const isActive = stName === 'thinking' || stName === 'working' || stName === 'queued';
+        const isDone = stName === 'done';
+        const isErr = stName === 'error';
+        const cls = [
+          'dl-agent-chip',
+          isMgr ? 'is-manager' : '',
+          isActive ? 'is-active' : '',
+          isDone ? 'is-done' : '',
+          isErr ? 'is-error' : ''
+        ].filter(Boolean).join(' ');
+        const stateBadge = isActive
+          ? `<span class="dl-badge-state">${esc(stName === 'thinking' ? 'Thinking' : stName === 'queued' ? 'Queued' : 'Working')}</span>`
+          : (isDone ? '<span class="dl-badge-state">Done</span>' : (isErr ? '<span class="dl-badge-state">Err</span>' : ''));
+        return `
+          <button type="button" class="${cls}" data-dl-agent="${esc(ag.id)}" style="--ag-accent:${esc(ag.accent || '#c084fc')}" title="${esc(ag.label)} — ${esc(ag.info || '')}${isMgr ? ' (Current Manager)' : ' (Click to select as Manager)'}">
+            <span class="dl-ag-ico">${agentIconSvg(ag.icon || ag.id, 13)}</span>
+            <span class="dl-ag-name">${esc(ag.label)}</span>
+            ${ag.multi_agent ? '<span class="dl-badge-multi" title="Multi-agent workspace">MULTI</span>' : ''}
+            ${isMgr ? '<span class="dl-badge-mgr">MGR</span>' : ''}
+            ${stateBadge}
+          </button>
+        `;
+      }).join('');
+    }
+
+    // 4. Live Stage (Run Switcher + Manager Thoughts + Agent Cards + Final Synthesis)
+    const stageEl = root.querySelector('[data-dl-stage]');
+    if (stageEl) {
+      if (!run) {
+        stageEl.innerHTML = `
+          <div class="dl-empty">
+            <div style="color:var(--core-glow,#c084fc)">${agentIconSvg('hub', 32)}</div>
+            <h4>Live Multi-Agent Delegation Ready</h4>
+            <p>
+              Pick any of your <strong>${store.agents.length} agents</strong> above as the <strong>Manager</strong> (currently <strong>${esc(mgr.label)}</strong>), then send a prompt below — or delegate from <strong>any chat</strong> in Assimilis.
+              You'll watch the Manager's plan, each agent's live thoughts, and a crisp summary of the work they complete.
+            </p>
+          </div>
+        `;
+      } else {
+        const runMgr = agentById(run.manager || store.manager);
+        const runOptions = store.runs.map((r) => {
+          const badge = (r.status === 'planning' || r.status === 'running' || r.status === 'synthesizing') ? '● LIVE · ' : '';
+          const txt = String(r.prompt || 'Delegation').slice(0, 62);
+          return `<option value="${esc(r.id)}" ${r.id === run.id ? 'selected' : ''}>${esc(badge + txt)} (${esc(r.manager_label || r.manager)})</option>`;
+        }).join('');
+
+        const steps = Array.isArray(run.steps) ? run.steps : [];
+        const flowNodes = steps.map((s) => {
+          const ag = agentById(s.agent);
+          return `<span class="dl-flow-node" style="border-color:${esc(ag.accent || '#38bdf8')}55">${agentIconSvg(ag.icon || ag.id, 11)} ${esc(s.agent_label || ag.label)}</span>`;
+        }).join('');
+
+        const mgrThoughts = Array.isArray(run.manager_thoughts) ? run.manager_thoughts : [];
+        const runIsLive = run.status === 'planning' || run.status === 'running' || run.status === 'synthesizing';
+
+        const stepsHtml = steps.map((s) => {
+          const ag = agentById(s.agent);
+          const sLive = s.status === 'thinking' || s.status === 'working' || s.status === 'queued';
+          const sCls = s.status === 'error' ? 'is-error' : (sLive ? 'is-working' : '');
+          const pillCls = sLive ? 'is-live' : (s.status === 'error' ? 'is-error' : 'is-done');
+          const thoughts = Array.isArray(s.thoughts) ? s.thoughts : [];
+          const dur = fmtDuration(s.elapsed_ms);
+          const mediaHtml = s.media_url
+            ? (s.media_kind === 'video'
+              ? `<video class="dl-media-preview" src="${esc(s.media_url)}" controls muted playsinline></video>`
+              : `<img class="dl-media-preview" src="${esc(s.media_url)}" alt="${esc(s.agent_label || ag.label)} output">`)
+            : '';
+          const openBtn = (s.url || ag.url)
+            ? `<button type="button" class="dl-btn-sm" data-dl-open-agent="${esc(ag.id)}">Open</button>`
+            : '';
+          return `
+            <div class="dl-card dl-step-card ${sCls}" data-dl-step="${esc(s.step_id)}" data-dl-step-agent="${esc(s.agent)}" style="--ag-accent:${esc(ag.accent || '#38bdf8')}">
+              <div class="dl-card-head">
+                <span class="dl-ag-ico" style="color:${esc(ag.accent || '#38bdf8')}">${agentIconSvg(ag.icon || ag.id, 13)}</span>
+                <span class="dl-card-title">${esc(s.agent_label || ag.label)}</span>
+                ${s.model ? `<span class="dl-model-tag" title="Model used">${esc(s.model)}</span>` : ''}
+                <span class="dl-status-pill ${pillCls}"><span class="dl-live-dot"></span><span>${esc(statusLabel(s.status))}${dur ? ' · ' + dur : ''}</span></span>
+                <span class="dl-head-spacer"></span>
+                ${openBtn}
+              </div>
+              <div class="dl-task-line"><strong>Task:</strong> ${esc(s.task || '')}</div>
+              ${thoughts.length ? `
+                <details class="dl-thoughts" open>
+                  <summary>Thoughts (${thoughts.length})</summary>
+                  <ul class="dl-thoughts-list">${thoughts.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+                </details>
+              ` : ''}
+              ${s.summary ? `
+                <div class="dl-summary-box">
+                  <div class="dl-summary-label">${s.ok === false ? 'Error Summary' : 'Work Summary'}</div>
+                  <div>${esc(s.summary)}</div>
+                </div>
+              ` : ''}
+              ${mediaHtml}
+              ${s.output && s.output !== s.summary ? `
+                <details class="dl-output-details">
+                  <summary>View full output</summary>
+                  <pre class="dl-output-pre">${esc(s.output)}</pre>
+                </details>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        const finalCardHtml = (run.final_summary || run.final_output) && !runIsLive ? `
+          <div class="dl-card dl-card-final">
+            <div class="dl-card-head">
+              <span class="dl-ag-ico" style="color:#34d399">${agentIconSvg('crown', 13)}</span>
+              <span class="dl-card-title">${esc(runMgr.label)} · Final Summary</span>
+              ${run.elapsed_ms ? `<span class="dl-source-tag">${esc(fmtDuration(run.elapsed_ms))}</span>` : ''}
+              <span class="dl-head-spacer"></span>
+              <button type="button" class="dl-btn-sm" data-dl-copy="final">Copy</button>
+            </div>
+            <div class="dl-summary-box">${esc(run.final_summary || '')}</div>
+            ${run.final_output && run.final_output !== run.final_summary ? `
+              <details class="dl-output-details" open>
+                <summary>Combined result</summary>
+                <pre class="dl-output-pre">${esc(run.final_output)}</pre>
+              </details>
+            ` : ''}
+          </div>
+        ` : '';
+
+        stageEl.innerHTML = `
+          <div class="dl-run-bar">
+            <select class="dl-run-select" data-dl-run-select aria-label="Select delegation run">${runOptions}</select>
+            <span class="dl-source-tag">${esc(sourceLabel(run.source))}</span>
+          </div>
+
+          <div class="dl-card dl-card-manager">
+            <div class="dl-card-head">
+              <span class="dl-ag-ico" style="color:${esc(runMgr.accent || '#c084fc')}">${agentIconSvg(runMgr.icon || runMgr.id, 13)}</span>
+              <span class="dl-card-title">${esc(runMgr.label)}</span>
+              <span class="dl-badge-mgr">Manager</span>
+              <span class="dl-status-pill ${runIsLive ? 'is-live' : (run.status === 'error' ? 'is-error' : 'is-done')}">
+                <span class="dl-live-dot"></span><span>${esc(statusLabel(run.status))}</span>
+              </span>
+            </div>
+            <div class="dl-prompt-box">${esc(run.prompt || '')}</div>
+            ${steps.length ? `
+              <div class="dl-flow-strip">
+                <span class="dl-flow-node">${agentIconSvg(runMgr.icon || runMgr.id, 11)} ${esc(runMgr.label)}</span>
+                <span class="dl-flow-arrow">→</span>
+                ${flowNodes}
+              </div>
+            ` : ''}
+            ${mgrThoughts.length ? `
+              <details class="dl-thoughts" open>
+                <summary>Manager Thoughts (${mgrThoughts.length})</summary>
+                <ul class="dl-thoughts-list">${mgrThoughts.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+              </details>
+            ` : ''}
+          </div>
+
+          <div class="dl-steps">${stepsHtml}</div>
+          ${finalCardHtml}
+        `;
+      }
+    }
+
+    // 5. Composer metadata (never clobber the textarea value!)
+    const cmgrEl = root.querySelector('[data-dl-composer-mgr]');
+    if (cmgrEl) cmgrEl.innerHTML = `Manager: <strong>${esc(mgr.label)}</strong>`;
+    const inputEl = root.querySelector('[data-dl-input]');
+    if (inputEl) inputEl.placeholder = `Ask ${mgr.label} to plan & delegate across your agents…`;
+    const pinEl = root.querySelector('[data-dl-pin]');
+    if (pinEl) {
+      const curVal = view.pinAgent || 'auto';
+      const opts = ['<option value="auto">Auto-delegate (Manager picks)</option>'].concat(
+        store.agents.filter((a) => a.delegatable !== false).map((a) =>
+          `<option value="${esc(a.id)}">Pin: ${esc(a.label)} (${esc(a.category_label || a.category)})</option>`
+        )
+      );
+      pinEl.innerHTML = opts.join('');
+      pinEl.value = curVal;
+    }
+    const sendBtn = root.querySelector('[data-dl-send]');
+    if (sendBtn) sendBtn.disabled = !!view.sending;
+  }
+
+  function renderAll() {
+    syncIndicators();
+    views.forEach((v) => renderView(v));
+  }
+
+  // ── Actions ──────────────────────────────────────────────────────────────
+  async function selectManager(agentId, view) {
+    if (!agentId) return;
+    store.manager = agentId;
+    renderAll();
+    // If this agent has a card in the active run, scroll it into view
+    if (view && view.container) {
+      const card = view.container.querySelector(`[data-dl-step-agent="${CSS.escape(agentId)}"]`);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    try {
+      await postJson('/api/agents/delegation/manager', { manager: agentId });
+      if (window.AssimilisCommand && window.AssimilisCommand.activity) {
+        window.AssimilisCommand.activity(`Delegation Manager → ${agentById(agentId).label}`);
+      }
+    } catch (_) {}
+  }
+
+  async function submitPrompt(view, promptText) {
+    const clean = String(promptText || '').trim();
+    if (!clean || view.sending) return;
+    view.sending = true;
+    renderView(view);
+    try {
+      const payload = {
+        prompt: clean,
+        manager: store.manager,
+        source: view.mode === 'canvas' ? 'canvas-delegation-object' : 'delegation-object'
+      };
+      if (view.pinAgent && view.pinAgent !== 'auto') {
+        payload.agents = [view.pinAgent];
+      }
+      const res = await postJson('/api/agents/delegation/run', payload);
+      if (res && res.run) {
+        upsertRun(res.run);
+        store.selectedRunId = res.run.id;
+      }
+      if (window.AssimilisCommand && window.AssimilisCommand.activity) {
+        window.AssimilisCommand.activity(`${agentById(store.manager).label} is delegating…`);
+      }
+    } catch (err) {
+      if (window.AssimilisCommand && window.AssimilisCommand.activity) {
+        window.AssimilisCommand.activity('Delegation failed: ' + ((err && err.message) || err));
+      }
+    } finally {
+      view.sending = false;
+      renderAll();
+    }
+  }
+
+  function bindViewEvents(view) {
+    const root = view.container.querySelector('.dl-root');
+    if (!root) return;
+
+    root.addEventListener('click', (e) => {
+      const catBtn = e.target.closest('[data-dl-cat]');
+      if (catBtn) {
+        view.catFilter = catBtn.dataset.dlCat || 'all';
+        renderView(view);
+        return;
+      }
+      const agBtn = e.target.closest('[data-dl-agent]');
+      if (agBtn) {
+        selectManager(agBtn.dataset.dlAgent, view);
+        return;
+      }
+      const openBtn = e.target.closest('[data-dl-open-agent]');
+      if (openBtn) {
+        const ag = agentById(openBtn.dataset.dlOpenAgent);
+        if (window.AssimilisCommand && window.AssimilisCommand.openAgent) {
+          window.AssimilisCommand.openAgent(ag);
+        } else if (ag && ag.url) {
+          window.open(ag.url, '_blank', 'noopener');
+        }
+        return;
+      }
+      const copyBtn = e.target.closest('[data-dl-copy]');
+      if (copyBtn) {
+        const run = currentRunForView();
+        const txt = run ? (run.final_output || run.final_summary || '') : '';
+        if (txt && navigator.clipboard) {
+          navigator.clipboard.writeText(txt).then(() => {
+            copyBtn.textContent = 'Copied';
+            setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
+          }).catch(() => {});
+        }
+        return;
+      }
+      const actBtn = e.target.closest('[data-dl-act]');
+      if (actBtn) {
+        const act = actBtn.dataset.dlAct;
+        if (act === 'close-hud') closeHud();
+        else if (act === 'wide') {
+          hudWide = !hudWide;
+          if (hudBackdrop) {
+            const panel = hudBackdrop.querySelector('.dl-hud-panel');
+            if (panel) panel.classList.toggle('is-wide', hudWide);
+          }
+          renderView(view);
+        } else if (act === 'refresh') {
+          fetchSnapshot();
+        } else if (act === 'pin-canvas' && window.AssimilisWorld && window.AssimilisWorld.spawnObject) {
+          window.AssimilisWorld.spawnObject('delegation');
+          closeHud();
+        }
+      }
+    });
+
+    root.addEventListener('change', (e) => {
+      if (e.target.matches('[data-dl-run-select]')) {
+        store.selectedRunId = e.target.value || '';
+        renderAll();
+      } else if (e.target.matches('[data-dl-pin]')) {
+        view.pinAgent = e.target.value || 'auto';
+      }
+    });
+
+    const form = root.querySelector('[data-dl-form]');
+    const input = root.querySelector('[data-dl-input]');
+    if (input) {
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          const val = input.value;
+          input.value = '';
+          submitPrompt(view, val);
+        }
+      });
+    }
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!input) return;
+        const val = input.value;
+        input.value = '';
+        submitPrompt(view, val);
+      });
+    }
+  }
+
+  function mountInto(container, opts) {
+    if (!container) return null;
+    const id = (opts && opts.id) || ('dlv_' + Math.random().toString(36).slice(2, 9));
+    const existing = views.get(id);
+    if (existing) views.delete(id);
+
+    const view = {
+      id,
+      container,
+      mode: (opts && opts.mode) || 'canvas',
+      canvasObjId: (opts && opts.canvasObjId) || '',
+      catFilter: 'all',
+      pinAgent: 'auto',
+      sending: false
+    };
+    views.set(id, view);
+    container.innerHTML = buildSkeletonHtml(view);
+    bindViewEvents(view);
+    renderView(view);
+    ensureStream();
+    if (!store.connected && store.runs.length === 0) fetchSnapshot();
+    return view;
+  }
+
+  // ── Canvas Object Interface (`type: 'delegation'`) ───────────────────────
+  function defaultData(extra) {
+    return Object.assign({
+      title: 'Delegation Hub',
+      manager: store.manager || 'hermes',
+      lastRunId: '',
+      lastSummary: '',
+      lastOutput: ''
+    }, extra || {});
+  }
+
+  function buildBodyHtml(obj) {
+    return `<div class="dl-canvas-host" id="dl-host-${esc(obj.id)}" style="height:100%;min-height:420px;"></div>`;
+  }
+
+  function mount(obj) {
+    if (!obj || !obj.id) return;
+    const host = document.getElementById('dl-host-' + obj.id);
+    if (!host) return;
+    mountInto(host, { id: 'canvas:' + obj.id, mode: 'canvas', canvasObjId: obj.id });
+  }
+
+  function unmount(objId) {
+    views.delete('canvas:' + objId);
+  }
+
+  function outputText(obj) {
+    const run = (obj && obj.lastRunId && findRun(obj.lastRunId)) || store.runs[0];
+    if (run && (run.final_output || run.final_summary)) {
+      return run.final_output || run.final_summary;
+    }
+    return (obj && (obj.lastOutput || obj.lastSummary)) || '';
+  }
+
+  function receiveInput(obj, promptText) {
+    const view = views.get('canvas:' + (obj && obj.id));
+    if (view && promptText) {
+      submitPrompt(view, promptText);
+    }
+  }
+
+  // ── Floating Core / HUD Panel Interface ──────────────────────────────────
+  function ensureHud() {
+    if (hudBackdrop && hudBackdrop.isConnected) return hudBackdrop;
+    hudBackdrop = document.createElement('div');
+    hudBackdrop.id = 'asDelegHud';
+    hudBackdrop.className = 'dl-hud-backdrop hidden';
+    hudBackdrop.innerHTML = '<div class="dl-hud-panel" role="dialog" aria-label="Assimilis Delegation Hub"></div>';
+    document.body.appendChild(hudBackdrop);
+    const panel = hudBackdrop.querySelector('.dl-hud-panel');
+    mountInto(panel, { id: 'hud:global', mode: 'hud' });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && hudBackdrop && !hudBackdrop.classList.contains('hidden')) {
+        closeHud();
+      }
+    });
+    return hudBackdrop;
+  }
+
+  function openHud(opts) {
+    const bd = ensureHud();
+    bd.classList.remove('hidden');
+    if (opts && opts.runId) store.selectedRunId = opts.runId;
+    renderAll();
+    const input = bd.querySelector('[data-dl-input]');
+    if (input && (!opts || opts.focus !== false)) {
+      setTimeout(() => { try { input.focus(); } catch (_) {} }, 40);
+    }
+  }
+
+  function closeHud() {
+    if (hudBackdrop) hudBackdrop.classList.add('hidden');
+  }
+
+  function toggleHud() {
+    if (hudBackdrop && !hudBackdrop.classList.contains('hidden')) closeHud();
+    else openHud();
+  }
+
+  function bindIndicator(btnEl) {
+    if (!btnEl) return;
+    if (!btnEl.querySelector('.dl-ind-dot')) {
+      const dot = document.createElement('span');
+      dot.className = 'dl-ind-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      btnEl.insertBefore(dot, btnEl.firstChild);
+    }
+    indicators.add(btnEl);
+    ensureStream();
+    syncIndicators();
+  }
+
+  // Bridge for any client-side chat (Canvas AI, OpenCode, Bot HQ, etc.) to emit live status/thoughts
+  function reportEvent(payload) {
+    return postJson('/api/agents/delegation/event', payload || {}).catch(() => null);
+  }
+
+  // Refresh state when tab returns to foreground
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && (views.size > 0 || indicators.size > 0)) {
+      ensureStream();
+      fetchSnapshot();
+    }
+  });
+
+  window.AssimilisDelegation = {
+    // Canvas object API
+    defaultData,
+    buildBodyHtml,
+    mount,
+    unmount,
+    outputText,
+    receiveInput,
+    // Floating Core / HUD API
+    openHud,
+    closeHud,
+    toggleHud,
+    bindIndicator,
+    // Programmatic API & telemetry bridge
+    selectManager: (id) => selectManager(id, null),
+    reportEvent,
+    refresh: fetchSnapshot,
+    agentIconSvg,
+    getState: () => ({
+      manager: store.manager,
+      agents: store.agents.slice(),
+      runs: store.runs.slice(),
+      activeCount: activeRuns().length
+    })
+  };
+})();

@@ -53,6 +53,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "openmausbot",
         "label": "OpenMausBot",
+        "icon": "mausbot",
+        "accent": "#c084fc",
         "category": "personal",
         "category_label": "Personal",
         "info": "Multi-bot personal & team workspace with built-in browser, routines & shared models",
@@ -68,6 +70,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "companion",
         "label": "Companion",
+        "icon": "companion",
+        "accent": "#f472b6",
         "category": "personal",
         "category_label": "Personal",
         "info": "Roamies, the Assimilis Companion on your desktop",
@@ -83,6 +87,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "botkit",
         "label": "Bot Kit",
+        "icon": "botkit",
+        "accent": "#fb923c",
         "category": "personal",
         "category_label": "Personal",
         "info": "Bot Mode chat, Email Drafts, Remote Mac CUA & Slack plugins",
@@ -98,6 +104,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "hes",
         "label": "HES",
+        "icon": "hes",
+        "accent": "#34d399",
         "category": "personal",
         "category_label": "Personal",
         "info": "Human Efficiency System — stats, quests, habits & life ops",
@@ -114,6 +122,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "hermes",
         "label": "Hermes",
+        "icon": "hermes",
+        "accent": "#a855f7",
         "category": "coding",
         "category_label": "Coding",
         "info": "The core engine: runs every agent, skills, memory & Antigravity",
@@ -129,6 +139,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "opencode",
         "label": "OpenCode",
+        "icon": "opencode",
+        "accent": "#38bdf8",
         "category": "coding",
         "category_label": "Coding",
         "info": "Full coding, debugging & refactoring agent with diffs and approvals",
@@ -144,6 +156,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "bothq",
         "label": "Bot HQ",
+        "icon": "bothq",
+        "accent": "#818cf8",
         "category": "coding",
         "category_label": "Coding",
         "info": "All Agents in One: multi-agent specialist squad (Lead, Coder, Researcher, Reviewer)",
@@ -159,6 +173,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "hermes-ui",
         "label": "Hermes WebUI",
+        "icon": "hermes-ui",
+        "accent": "#94a3b8",
         "category": "coding",
         "category_label": "Coding",
         "info": "Full Hermes v0.23.3 dashboard & native Plugins view (Remote Mac, Slack)",
@@ -175,6 +191,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "opendesign",
         "label": "Open Design",
+        "icon": "opendesign",
+        "accent": "#ec4899",
         "category": "image",
         "category_label": "Image & Design",
         "info": "Design agent: UI briefs, design systems, layouts & brand kits",
@@ -190,6 +208,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "higgsfield",
         "label": "Higgsfield",
+        "icon": "higgsfield",
+        "accent": "#f59e0b",
         "category": "image",
         "category_label": "Image & Design",
         "info": "AI image & video generation studio (Flux, Kling, Wan, ComfyUI)",
@@ -205,6 +225,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "carmic",
         "label": "Carmic",
+        "icon": "carmic",
+        "accent": "#60a5fa",
         "category": "image",
         "category_label": "Image & Design",
         "info": "Motion comics, video editor, proof sheets & clips",
@@ -220,6 +242,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "holo-studio",
         "label": "Holo Studio",
+        "icon": "holo-studio",
+        "accent": "#22d3ee",
         "category": "image",
         "category_label": "Image & Design",
         "info": "Interactive 3D particle morph lab: AI shape chat, Image-to-Hologram & 3D CAD",
@@ -235,6 +259,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "holo-output",
         "label": "Holo Output",
+        "icon": "holo-output",
+        "accent": "#2dd4bf",
         "category": "image",
         "category_label": "Image & Design",
         "info": "Iron Man 3D hologram stage: car parts CAD, live code, charts, video & audio",
@@ -251,6 +277,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "wahgwan",
         "label": "Wha Gwan",
+        "icon": "wahgwan",
+        "accent": "#4ade80",
         "category": "ops",
         "category_label": "Messaging & Ops",
         "info": "Business WhatsApp, client inbox, AI replies & follow-ups",
@@ -266,6 +294,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "agent-reach",
         "label": "Agent Reach",
+        "icon": "agent-reach",
+        "accent": "#67e8f9",
         "category": "ops",
         "category_label": "Messaging & Ops",
         "info": "Multi-platform web & social intelligence (GitHub, YouTube, Reddit, X)",
@@ -281,6 +311,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "quantgent",
         "label": "Quantgent",
+        "icon": "quantgent",
+        "accent": "#fbbf24",
         "category": "ops",
         "category_label": "Messaging & Ops",
         "info": "Deriv trading desk: live charts, strategy lab & demo-first bot",
@@ -296,6 +328,8 @@ AGENTS: list[dict[str, Any]] = [
     {
         "id": "chappa",
         "label": "Chappa",
+        "icon": "chappa",
+        "accent": "#f87171",
         "category": "ops",
         "category_label": "Messaging & Ops",
         "info": "Security & OSINT mode (God's Red Eye, Blue Team Sekki)",

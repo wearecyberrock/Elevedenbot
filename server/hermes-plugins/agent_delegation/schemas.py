@@ -70,6 +70,19 @@ DELEGATE_TO_AGENT = {
                 "type": "boolean",
                 "description": "If true, also summon the delegated result onto the Core hologram HUD.",
             },
+            "orchestrate": {
+                "type": "boolean",
+                "description": "If true (or agent='team'/'manager'), the selected Manager plans and dispatches to multiple specialist agents in parallel while streaming live thoughts and summaries in the Delegation Object.",
+            },
+            "manager": {
+                "type": "string",
+                "description": "Optional Manager agent id for orchestrated runs (defaults to the owner's selected Manager in the Delegation Object).",
+            },
+            "agents": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional explicit list of specialist agent ids when orchestrate=true.",
+            },
         },
         "required": ["agent", "task"],
     },

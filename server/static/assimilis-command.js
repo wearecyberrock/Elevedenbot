@@ -573,7 +573,8 @@
     g.setAttribute('role', 'group');
     g.setAttribute('aria-label', 'Show in the Core');
     g.innerHTML = FILTERS.map(([k, l]) => `<button type="button" class="core-pill" data-f="${k}" aria-pressed="false">${l}</button>`).join('')
-      + '<button type="button" class="core-pill cmd-dir-btn" data-act="dir" title="Browse all agents separated by type, models & delegation">Directory</button>';
+      + '<button type="button" class="core-pill cmd-dir-btn" data-act="dir" title="Browse all agents separated by type, models &amp; delegation">Directory</button>'
+      + '<button type="button" class="core-pill cmd-deleg-btn" data-act="deleg" title="Delegation Hub — pick a Manager, delegate &amp; watch live agent thoughts">Delegation</button>';
 
     const catBar = document.createElement('span');
     catBar.className = 'cmd-filter cmd-cat-filter hidden';
@@ -588,6 +589,13 @@
     g.querySelectorAll('button[data-f]').forEach((b) => { b.onclick = () => setFilter(b.dataset.f); });
     const dirBtn = g.querySelector('button[data-act="dir"]');
     if (dirBtn) dirBtn.onclick = () => openDirectory(dirBtn);
+    const delegBtn = g.querySelector('button[data-act="deleg"]');
+    if (delegBtn) {
+      delegBtn.onclick = () => { if (window.AssimilisDelegation) window.AssimilisDelegation.toggleHud(); };
+      if (window.AssimilisDelegation && window.AssimilisDelegation.bindIndicator) {
+        window.AssimilisDelegation.bindIndicator(delegBtn);
+      }
+    }
     catBar.querySelectorAll('button[data-cat]').forEach((b) => { b.onclick = () => setAgentCategory(b.dataset.cat); });
     setFilter(filterNow());
     return true;
