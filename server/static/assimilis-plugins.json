@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "checked": "2026-11-16",
-  "about": "Software Assimilis runs as plugin objects (DAOP phase 5). AGPL and GPL software comes in only as a plugin: its own program, in its own public repo under its own licence, reached over a connection and never loaded inside Assimilis. MIT and Apache software may be coded in, keeping its copyright notice and licence file; until it is, it runs as a plugin too. Licences were read from each repo's LICENSE file on GitHub on the date above.",
+  "checked": "2026-11-26",
+  "about": "Active Assimilis V2 plugins. Heavy third-party enterprise suites (ERPNext, Chatwoot, Superset, OpenProject, Cal.com, AppFlowy, OpenSEO, etc.) are retired from Assimilis V2 and connect externally via MCP, API skills, or separate services.",
   "protocol": {
     "health": "/assimilis/health",
     "run": "/assimilis/run",
@@ -23,35 +23,17 @@
       "tagline": "AI video and image studio: one prompt bar, each model's settings, one gallery",
       "does": ["Image and video generation, through this server's own models", "Each kind's own settings: shape, and image or video", "Every run in one gallery, placed on the canvas in one click"],
       "glyph": "film", "color": "#c48b7c",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "The address where you run it" },
-      "licence_note": "No licence file: by default the authors keep all rights; it is copied in under the owner's copy-first order and recorded in NOTICE.md. Its own catalog, settings parser and labels run in the Assimilis studio (components/open-higgsfield/), which it shares with Open Generative AI."
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../higgsfield", "hint": "Served behind Assimilis login at /higgsfield" },
+      "licence_note": "No licence file: by default the authors keep all rights; it is copied in under the owner's copy-first order and recorded in NOTICE.md. Runs in components/open-higgsfield/ behind Assimilis login at /higgsfield."
     },
     {
       "id": "voicestudio", "software": "VoiceStudio", "name": "VoiceStudio · assimilated", "repo": "https://github.com/debpalash/VoiceStudio",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "ElevenLabs", "runs": "either",
-      "tagline": "Local AI voice: cloning, voice design, dubbing, transcription and audiobooks",
-      "does": ["Voice gallery and profiles", "Stories and audiobooks with many voices", "Transcripts, captions and dubs"],
+      "tagline": "AI voice studio (Fish Audio + Edge Neural): profiles, stories, transcripts and dubs",
+      "does": ["Voice gallery, Fish Audio & profiles", "Stories and audiobooks with many voices", "Transcripts, captions and dubs"],
       "glyph": "mic", "color": "#9d8ec7", "native": "voice",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "VoiceStudio's own GUI and backend, installed natively (webui/deployment/assimilis-real-apps/voicestudio)", "real_app": "voicestudio", "real_path": "/" },
-      "licence_note": "VoiceStudio's full source is in components/voicestudio/ with its own licence files (AGPL-3.0). webui/deployment/assimilis-real-apps/voicestudio/install.sh builds and runs it natively as its own program, and this object opens its real GUI at :8455."
-    },
-    {
-      "id": "open-seo", "software": "Open SEO", "name": "Open SEO · assimilated", "repo": "https://github.com/wearecyberrock/openseo",
-      "licence": "MIT", "comes_in": "code", "replaces": "Semrush", "runs": "either",
-      "tagline": "Full OpenSEO GUI: site audits, page analyser, Lighthouse, AI visibility & exports",
-      "does": ["Site audit with health & AI discoverability scores", "One-page analyser with top words & headings", "Lighthouse Core Web Vitals speed checks", "How often AI answers name you"],
-      "glyph": "search", "color": "#2350e6", "native": "seo",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../openseo", "hint": "OpenSEO's own Next.js + Fastify GUI, installed natively (webui/deployment/assimilis-real-apps/openseo)", "real_app": "openseo", "real_path": "/" },
-      "licence_note": "Assimilated from wearecyberrock/openseo (MIT, Copyright (c) 2026 OpenSEO contributors) with its exact stylesheet, 117-check crawler, catalog, tool UI and standalone /openseo workspace. Paid YepAPI research tools (keyword volumes, backlinks, SERP/local rank) remain documented in the SEO tools catalog."
-    },
-    {
-      "id": "appflowy", "software": "AppFlowy", "name": "AppFlowy · assimilated", "repo": "https://github.com/AppFlowy-IO/AppFlowy",
-      "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "Notion", "runs": "either",
-      "tagline": "Docs, wikis and projects in one workspace, with local AI",
-      "does": ["Pages of blocks with sub-pages, links and backlinks", "Databases with grid, board and calendar views", "Comments, history, trash, templates and AI"],
-      "glyph": "note", "color": "#8fb3d9", "native": "workspace",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "AppFlowy's own GUI and backend, installed natively (webui/deployment/assimilis-real-apps/appflowy)", "real_app": "appflowy", "real_path": "/app" },
-      "licence_note": "AppFlowy is AGPL-3.0, so none of its code is in Assimilis. Its Assimilis version (pages of blocks, databases with views, comments, history, trash, templates, Markdown and CSV, and the World's model) is our own code; live co-editing, publishing to the web and the mobile apps are in the original."
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Built-in Assimilis VoiceStudio (Fish Audio + Edge Neural)" },
+      "licence_note": "VoiceStudio is AGPL-3.0, so none of its code is copied here; Assimilis's native voice studio (server/api/world_voice.py) is written fresh."
     },
     {
       "id": "openwhispr", "software": "OpenWhispr", "name": "OpenWhispr · assimilated", "repo": "https://github.com/OpenWhispr/openwhispr",
@@ -59,35 +41,8 @@
       "tagline": "Voice typing in any app, with local or cloud speech models",
       "does": ["Voice typing in any app, cleaned up in each app's tone", "A dictionary for names the speech model gets wrong", "Translate or edit the selected text by voice", "History and insights"],
       "glyph": "mic", "color": "#5fb08f", "native": "dictation",
-      "licence_note": "OpenWhispr is MIT. Its real desktop app runs on your PC (microphone + global hotkeys + typing into any window); its Assimilis card launches it on this PC and keeps its dictionary, tones, history and insights.",
-      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "desktop_uri": "openwhispr://", "desktop_app": "OpenWhispr", "hint": "Desktop app on your PC: click 'Open OpenWhispr on this PC' or use Assimilis Desktop Tray > Voice typing" }
-    },
-    {
-      "id": "openproject", "software": "OpenProject", "name": "OpenProject · assimilated", "repo": "https://github.com/opf/openproject",
-      "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "Asana", "runs": "either",
-      "tagline": "Tasks, projects, boards, Gantt charts and time tracking",
-      "does": ["Gantt charts with links and the critical path", "Sprints, backlog and burndown", "Time against a budget"],
-      "glyph": "board", "color": "#e0a43a", "native": "projects",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "proxy_path": "/openproject/", "standalone_gui": "../projects", "default_local": "http://127.0.0.1:8080", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "", "real_path": "/openproject/" },
-      "licence_note": "OpenProject's full source is in components/openproject, unchanged, with its own licence files (GPL-3.0). webui/deployment/assimilis-real-apps/openproject/install.sh builds and runs it natively as its own program, and this object opens its real GUI at /openproject/. The Assimilis-written version is there only on request."
-    },
-    {
-      "id": "calcom", "software": "Cal.com", "name": "Cal.com · assimilated", "repo": "https://github.com/calcom/cal.com",
-      "licence": "MIT", "comes_in": "code", "replaces": "Calendly", "runs": "either",
-      "tagline": "Booking pages and scheduling",
-      "does": ["Booking pages with your own hours", "Limits, buffers and group events", "Bookers cancel or move from their link"],
-      "glyph": "history", "color": "#d4b483", "native": "booking",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Cal.com's own Next.js GUI, installed natively (webui/deployment/assimilis-real-apps/calcom)", "real_app": "calcom", "real_path": "/" },
-      "licence_note": "calcom/cal.com and calcom/cal.diy are the same repo; its full source is in components/calcom/ with its own licence files. webui/deployment/assimilis-real-apps/calcom/install.sh builds and runs it natively as its own program at :8454."
-    },
-    {
-      "id": "chatwoot", "software": "Chatwoot", "name": "Chatwoot · assimilated", "repo": "https://github.com/wearecyberrock/chatwoot",
-      "licence": "MIT", "comes_in": "code", "replaces": "Intercom", "runs": "either", "native": "helpdesk",
-      "tagline": "Full Chatwoot Next UI: omnichannel inbox, private notes, saved replies, rules, reports & Hermes AI",
-      "does": ["Omnichannel conversations with labels, @mentions & private notes", "Saved replies, custom attributes & Hermes AI reply drafts", "Business hours, automation rules, KPI reports & Website SDK"],
-      "glyph": "chat", "color": "#2781F6",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../chatwoot", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "chatwoot", "real_path": "/" },
-      "licence_note": "Assimilated from wearecyberrock/chatwoot (MIT, Copyright (c) 2017-2026 Chatwoot Inc.) with its Next Design System tokens, helpers, constants, website SDK, brand SVGs, canvas card, and standalone /chatwoot workspace; excluding enterprise/, which has its own licence."
+      "licence_note": "OpenWhispr is MIT. Runs on your PC for global voice typing and keeps dictionary, tones, history and insights in Assimilis.",
+      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "desktop_uri": "openwhispr://", "desktop_app": "OpenWhispr", "hint": "Desktop app on your PC or built-in browser dictation" }
     },
     {
       "id": "cap", "software": "Cap", "name": "Cap · assimilated", "repo": "https://github.com/CapSoftware/Cap",
@@ -95,125 +50,8 @@
       "tagline": "Screen and webcam recording with shareable links",
       "does": ["Record the screen, the camera, or both", "A watch link the moment you stop", "Trim, cut, crop, zoom and export"],
       "glyph": "video", "color": "#e5534b", "native": "recorder",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "desktop_uri": "cap://", "desktop_app": "Cap", "hint": "Desktop app on your PC: click 'Open Cap on this PC' or enter your self-hosted Cap web address" },
-      "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). Cap's desktop source is in components/cap/ with its own licence files; because screen and camera recording runs on your PC, this card launches Cap on this PC (cap://) and keeps the built-in Assimilis browser recorder as a fallback."
-    },
-    {
-      "id": "superset", "software": "Apache Superset", "name": "Apache Superset · assimilated", "repo": "https://github.com/apache/superset",
-      "licence": "Apache-2.0", "comes_in": "code", "replaces": "Tableau / Looker", "runs": "either", "native": "superset",
-      "tagline": "Live BI Dashboards, Explore Chart Builder & SQL Lab synced across Assimilis",
-      "does": ["Live SQLite analytics auto-synced to Sales, Expenses, Chatwoot, OpenSEO, Projects & AI Spend", "Interactive Dashboards & Chart Builder with 18 Superset categorical palettes", "SQL Lab read-only query workbench, CSV upload/export & Hermes BI AI"],
-      "glyph": "chart", "color": "#2893B3",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../superset", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "superset", "real_path": "/" },
-      "licence_note": "Assimilated from apache/superset (Apache-2.0, Copyright 2016-2024 The Apache Software Foundation; NOTICE.md) with its AntD-v6 theme tokens, GlobalStyles, 18 categorical + 55 sequential palettes, number/currency/time formatters, SQL keywords, SVG branding, canvas card, standalone /superset GUI, and local SQLite analytics engine."
-    },
-    {
-      "id": "erpnext", "software": "ERPNext", "name": "ERPNext · assimilated", "repo": "https://github.com/frappe/erpnext",
-      "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "Odoo / QuickBooks / SAP", "runs": "either", "native": "erp",
-      "tagline": "Accounting, Invoices, Inventory & Purchase Orders — one-click Open to full workspace",
-      "does": ["General Ledger, Sales Invoices, Suppliers & Stock Inventory", "Purchase Order & Composio / Stripe / Browser Buying queue gated by Owner Approval", "Optional ERPNext REST bridge + instant Open Full GUI (/erp & optional Docker /erpnext/)"],
-      "glyph": "layers", "color": "#0089FF",
-      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/app", "standalone_gui": "../erp", "default_local": "http://127.0.0.1:8000", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "frappe", "real_path": "/app" },
-      "licence_note": "ERPNext's full source is in components/erpnext (with the Frappe framework in components/frappe), unchanged, with its own licence files (GPL-3.0). webui/deployment/assimilis-real-apps/frappe/install.sh builds and runs it natively as its own program, and this object opens its real GUI at :8444/app. The Assimilis-written version is there only on request."
-    },
-    {
-      "id": "frappe-hrms", "software": "Frappe HRMS", "name": "Frappe HRMS · assimilated", "repo": "https://github.com/frappe/hrms",
-      "licence": "GPL-3.0", "comes_in": "plugin", "replaces": "BambooHR / Rippling", "runs": "either", "native": "hrms",
-      "tagline": "Team Directory, Attendance, Leave, Expenses & Hiring — one-click Open to full workspace",
-      "does": ["Employee directory, attendance check-ins & leave approvals", "Expense claims & pay run schedules gated by Owner Approval", "Open roles & Frappe HRMS REST bridge + instant Open Full GUI (/hrms & optional Docker /hrms/)"],
-      "glyph": "user", "color": "#10B981",
-      "connect": { "protocol": "page", "url": "", "health": "/api/method/ping", "gui": "/app/hr", "standalone_gui": "../hrms", "default_local": "http://127.0.0.1:8000", "hint": "The real app's own GUI, installed natively (webui/deployment/assimilis-real-apps); the built-in version only on request.", "real_app": "frappe", "real_path": "/app/hr" },
-      "licence_note": "Frappe HRMS's full source is in components/frappe-hrms, unchanged, with its own licence files (GPL-3.0). webui/deployment/assimilis-real-apps/frappe/install.sh builds and runs it natively with ERPNext, and this object opens its real HR desk at :8444/app/hr (employees sign in to its own self-service app at /hrms). The Assimilis-written version is there only on request."
-    },
-    {
-      "id": "open-notebook", "software": "Open Notebook", "name": "Open Notebook · assimilated", "repo": "https://github.com/lfnovo/open-notebook",
-      "licence": "MIT", "comes_in": "code", "replaces": "NotebookLM", "runs": "either",
-      "tagline": "Research notebooks: sources, notes, chat, ask and podcast transcripts",
-      "does": ["Sources from web pages or pasted text, and notes", "Transformations: summaries, key insights, reflection questions", "Chat with the context you choose, and Ask across the notebook", "Podcast transcripts for one to three speakers"],
-      "glyph": "book", "color": "#b98aa2", "native": "notebook",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Open Notebook's own Next.js + FastAPI GUI, installed natively (webui/deployment/assimilis-real-apps/open-notebook)", "real_app": "open_notebook", "real_path": "/" },
-      "licence_note": "MIT. Its own prompts, chunker, text helpers, default transformations and podcast profiles run on this server as they are (api/open_notebook/, with Jinja2 and LangChain's text splitters under them), and the whole repository is in components/open-notebook/. webui/deployment/assimilis-real-apps/open-notebook/install.sh builds and runs its real GUI natively at :8449."
-    },
-    {
-      "id": "omniroute", "software": "OmniRoute", "name": "OmniRoute · assimilated", "repo": "https://github.com/diegosouzapw/OmniRoute",
-      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "Model routing: one endpoint for many providers, with fallbacks and spend limits",
-      "does": ["Falls back through your providers, top first", "Rests a provider that keeps failing", "Cheapest or fastest first", "Monthly spend caps, per provider and in all", "Shortens prompts first (Caveman)"],
-      "glyph": "split", "color": "#7fb8a4", "native": "omniroute",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "OmniRoute's own Next.js GUI, installed natively (webui/deployment/assimilis-real-apps/omniroute)", "real_app": "omniroute", "real_path": "/" },
-      "licence_note": "MIT. Its own self-hosted gateway, routing engine, price table and Caveman compression run on this server (api/omniroute/, made from its TypeScript with the types erased, and js-yaml under them); the full repository is in components/omniroute/ and webui/deployment/assimilis-real-apps/omniroute/install.sh builds and runs its real GUI natively at :8450."
-    },
-    {
-      "id": "strix", "software": "Strix", "name": "Strix · assimilated", "repo": "https://github.com/usestrix/strix",
-      "licence": "Apache-2.0", "comes_in": "code", "replaces": "", "runs": "computer", "owner_only": true,
-      "tagline": "AI penetration testing, only against your own apps",
-      "does": ["Finds holes in your own apps", "Proves each finding", "Suggests fixes"],
-      "glyph": "shield", "color": "#e5534b",
-      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "A command-line tool with no address to check" },
-      "licence_note": "Apache-2.0. The whole repository is in components/strix/ as files only: Strix attacks the apps it is pointed at, from tools it runs in a Docker sandbox, so nothing here runs it. Only the owner may use it, and only against systems the owner runs."
-    },
-    {
-      "id": "open-generative-ai", "software": "Open Generative AI", "name": "Open Generative AI · assimilated", "repo": "https://github.com/Anil-matcha/Open-Generative-AI",
-      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "AI image and video studio with many models",
-      "does": ["91 image and 121 video models from its catalog, on MuAPI", "Each model's own settings, as its studio shows them", "Every run in the studio's gallery, placed on the canvas in one click"],
-      "glyph": "image", "color": "#c48b7c", "native": "studio",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Open Generative AI's own Next.js GUI, installed natively (webui/deployment/assimilis-real-apps/open-generative-ai)", "real_app": "open_generative_ai", "real_path": "/" },
-      "licence_note": "MIT. It and Open Higgsfield share the Assimilis studio. Its own MuAPI client and model catalog run on this server (api/open_generative_ai/, copied unchanged from its studio package), with the owner's MuAPI key in the server's MUAPI_API_KEY setting; the whole repository is in components/open-generative-ai/ and webui/deployment/assimilis-real-apps/open-generative-ai/install.sh builds and runs its real GUI natively at :8453."
-    },
-    {
-      "id": "astryx", "software": "astryx", "name": "astryx · assimilated", "repo": "https://github.com/wearecyberrock/astryx",
-      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "A design system ready for agents",
-      "does": ["342 documented components, hooks and blocks, searchable", "Each one's guidance, props and example, with a short form for agents", "Seven themes' colour palettes, copied as CSS variables"],
-      "glyph": "palette", "color": "#b98aa2", "native": "astryx",
-      "connect": { "protocol": "page", "url": "", "health": "/api/health", "gui": "/", "hint": "Astryx's own component & theme explorer, installed natively (webui/deployment/assimilis-real-apps/astryx)", "real_app": "astryx", "real_path": "/" },
-      "licence_note": "MIT (Copyright Meta Platforms, Inc.). Its packages are in components/astryx/. webui/deployment/assimilis-real-apps/astryx/install.sh serves its own live theme & package explorer natively at :8457 directly from components/astryx/packages/."
-    },
-    {
-      "id": "parallax", "software": "parallax", "name": "parallax · assimilated", "repo": "https://github.com/wearecyberrock/parallax",
-      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "AI image, video and audio studio with an agent chat",
-      "does": ["39 image, video, voice and music models, each with its own controls", "The provider's exact price before anything is spent", "The request it would send, for an agent or a check"],
-      "glyph": "layers", "color": "#9d8ec7", "native": "parallax",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Parallax's own Next.js GUI, installed natively (webui/deployment/assimilis-real-apps/parallax)", "real_app": "parallax", "real_path": "/" },
-      "licence_note": "MIT (Copyright Nick Vasilescu). The whole repository is in components/parallax/. webui/deployment/assimilis-real-apps/parallax/install.sh builds and runs its real Next.js GUI natively at :8452."
-    },
-    {
-      "id": "nod", "software": "nod", "name": "nod · assimilated", "repo": "https://github.com/wearecyberrock/nod",
-      "licence": "Apache-2.0", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "A personal agent with its own computer that asks before it acts",
-      "does": ["25 errand skills: bills, travel, inbox, calendar, finance and more", "A plan drafted from a skill: what to check, the steps, a draft message", "Marks each step that needs your yes; nothing is acted on"],
-      "glyph": "user", "color": "#5fb08f", "native": "nod",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "hint": "Nod's own GUI, installed natively (webui/deployment/assimilis-real-apps/nod)", "real_app": "nod", "real_path": "/" },
-      "licence_note": "Apache-2.0 (Copyright n8n GmbH; its LICENSE and NOTICE are kept). The repository is in components/nod/, without one GPL file (its local phoneme worker). webui/deployment/assimilis-real-apps/nod/install.sh builds and runs Nod natively at :8451."
-    },
-    {
-      "id": "private-agent", "software": "PrivateAgent", "name": "PrivateAgent · assimilated", "repo": "https://github.com/wearecyberrock/private-agent",
-      "licence": "none", "comes_in": "code", "replaces": "", "runs": "phone",
-      "tagline": "Android automation agent using the phone's accessibility services",
-      "does": ["Works your Android apps", "Runs on the phone"],
-      "glyph": "cursor", "color": "#7fa3c4",
-      "connect": { "protocol": "none", "url": "", "health": "", "gui": "", "hint": "An Android app with no address to check" },
-      "licence_note": "No licence file; its README says it is open-source and available for modification, and points at orailnoor/private-agent, which it looks to be forked from. The whole repository is in components/private-agent/ as files only, under the owner's copy-first order (NOTICE.md): it is an Android app that works the phone through the accessibility service, and nothing here builds or runs it."
-    },
-    {
-      "id": "blender-mcp", "software": "Blender MCP", "name": "Blender MCP · assimilated", "repo": "https://github.com/ahujasid/blender-mcp",
-      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "Blender 3D, driven by your AI over MCP",
-      "does": ["Checks that Blender's add-on is answering on this machine", "Shows the scene: its objects and materials", "Offers the add-on file; the agent works in Blender over MCP"],
-      "glyph": "galaxy", "color": "#e0a43a", "native": "blender",
-      "connect": { "protocol": "mcp", "url": "", "health": "", "gui": "/", "hint": "Blender MCP's own viewport GUI, installed natively (webui/deployment/assimilis-real-apps/blender-mcp)", "real_app": "blender_mcp", "real_path": "/" },
-      "licence_note": "MIT (Copyright Siddharth Ahuja). The whole repository is in components/blender-mcp/. webui/deployment/assimilis-real-apps/blender-mcp/install.sh serves Blender MCP's own viewport GUI (src/blender_mcp/apps/viewport.html) and add-on bridge natively at :8456."
-    },
-    {
-      "id": "book-to-skill", "software": "book-to-skill", "name": "book-to-skill · assimilated", "repo": "https://github.com/wearecyberrock/book-to-skill",
-      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either", "native": "book_to_skill",
-      "tagline": "Turn books, PDFs, EPUBs & docs into structured agent skills on demand",
-      "does": ["Extracts & sanitizes PDF, EPUB, DOCX, HTML, Markdown, TXT & RTF chapters", "Extracts frameworks, principles, techniques & anti-patterns into SKILL.md", "Validates across Hermes, Claude, Copilot, Amp, OpenClaw & OpenCode + security scan"],
-      "glyph": "book", "color": "#673ab7",
-      "connect": { "protocol": "page", "url": "", "health": "/api/health", "gui": "../book-to-skill", "standalone_gui": "../book-to-skill", "hint": "book-to-skill's own studio, installed natively (webui/deployment/assimilis-real-apps/book-to-skill)", "real_app": "book_to_skill", "real_path": "/" },
-      "licence_note": "MIT (Copyright (c) 2025 virgiliojr94). The whole repository from wearecyberrock/book-to-skill is copied into components/book-to-skill/ and its Python extractor, Unicode sanitizer, 6-lens validator, and injection scanner run directly inside Assimilis (webui/api/book_to_skill/upstream/) and as a native service at :8458."
+      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "desktop_uri": "cap://", "desktop_app": "Cap", "hint": "Desktop app on your PC or built-in Assimilis browser recorder" },
+      "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). Launches Cap on your PC (cap://) with the built-in Assimilis browser recorder as a fallback."
     },
     {
       "id": "hermes-bot-kit", "software": "Hermes Bot Kit", "name": "Hermes Bot Kit · assimilated", "repo": "https://github.com/thomasbek3/hermes-bot-kit",

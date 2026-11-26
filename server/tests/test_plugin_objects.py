@@ -24,8 +24,10 @@ SECRET = "plugin-page-text-that-must-not-leak"
 def test_the_catalog_keeps_the_licence_rules():
     ids = [p["id"] for p in CATALOG["plugins"]]
     assert ids[0] == "roamies" and len(ids) == len(set(ids))                       # Roamies first (DAOP correction)
-    swaps = {"open-higgsfield", "voicestudio", "open-seo", "appflowy", "openwhispr", "openproject", "calcom", "chatwoot", "cap"}
-    assert swaps <= set(ids[1:10])                                                  # then the 9 free swaps
+    active = {"open-higgsfield", "voicestudio", "openwhispr", "cap", "hermes-bot-kit"}
+    assert active <= set(ids[1:])
+    for retired in ("open-seo", "appflowy", "openproject", "calcom", "chatwoot", "superset", "erpnext", "frappe-hrms", "book-to-skill"):
+        assert retired not in ids
     for p in CATALOG["plugins"]:
         assert po.ID_RE.match(p["id"]) and p["name"] == p["software"] + " · assimilated", p["id"]
         assert p["licence"] in LICENCES and p["repo"].startswith("https://github.com/"), p["id"]
@@ -39,9 +41,7 @@ def test_the_catalog_keeps_the_licence_rules():
         assert c["url"] == "" or c["url"].startswith("http://127.0.0.1:"), p["id"]  # defaults only on this machine
     assert BY_ID["cap"]["licence"] == "AGPL-3.0" and "scap-" in BY_ID["cap"]["licence_note"]   # the LICENSE file, not the table
     assert BY_ID["roamies"]["licence"] == "AGPL-3.0" and BY_ID["roamies"]["connect"]["protocol"] == "assimilis"
-    assert BY_ID["strix"]["owner_only"] is True and sum(1 for p in CATALOG["plugins"] if p.get("owner_only")) == 1
     assert "licence" in BY_ID["open-higgsfield"]["licence_note"] and BY_ID["open-higgsfield"]["licence"] == "none"
-    assert "enterprise/" in BY_ID["chatwoot"]["licence_note"]
 
 
 @pytest.mark.parametrize("url, ok", [
@@ -113,8 +113,8 @@ def test_health_says_up_or_down_and_never_passes_on_the_page(plugin):
 
 
 def test_plugins_with_nothing_to_check_are_off(plugin):
-    assert po.health("appflowy")["state"] == "off" and "say where it runs" in po.health("appflowy")["why"]
-    assert po.health("strix")["why"] == BY_ID["strix"]["connect"]["hint"]
+    assert po.health("voicestudio")["state"] == "off" and "say where it runs" in po.health("voicestudio")["why"]
+    assert po.health("openwhispr")["why"] == BY_ID["openwhispr"]["connect"]["hint"]
     po.set_url("openwhispr", plugin)                             # a desktop app with no address: still nothing to ask
     assert po.health("openwhispr", force=True)["state"] == "off"
     reset = po.set_url("roamies", "")
@@ -126,7 +126,7 @@ def test_protocol_plugins_run_from_the_canvas_and_others_refuse(plugin):
     out, status = po.handle({"op": "run", "id": "roamies", "port": "in", "input": "remind me at 5"})
     assert status == 200 and out == {"id": "roamies", "output": "got remind me at 5 on in"}
     assert po.handle({"op": "run", "id": "roamies", "port": "BAD PORT", "input": "x"})[0]["output"].endswith("on in")
-    err, status = po.handle({"op": "run", "id": "appflowy", "input": "x"})
+    err, status = po.handle({"op": "run", "id": "voicestudio", "input": "x"})
     assert status == 400 and "does not take input" in err["error"]
     assert po.handle({"op": "run", "id": "roamies", "input": "x" * 20_001})[1] == 400
 
@@ -136,7 +136,7 @@ def test_unknown_plugins_and_ops_are_refused(plugin):
                  {"op": "explode"}, "not json"):
         assert po.handle(body)[1] == 400, body
     listed = po.handle({"op": "list"})[0]
-    assert [p["id"] for p in listed["plugins"]] == [p["id"] for p in CATALOG["plugins"]] and listed["checked"] == "2026-11-16"
+    assert [p["id"] for p in listed["plugins"]] == [p["id"] for p in CATALOG["plugins"]] and listed["checked"] == "2026-11-26"
 
 
 def test_the_route_is_wired():

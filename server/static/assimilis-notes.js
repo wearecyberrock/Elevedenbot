@@ -18818,6 +18818,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
                     does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null, category: 'agent' },
     opencode:     { name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)', glyph: 'code', color: '#7fb8a4',
                     does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true, category: 'agent' },
+    t3code:       { name: 'T3 Code · assimilated', tagline: 'Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)', glyph: 'code', color: '#22d3ee',
+                    does: ['Unified threads for Claude Code, Codex, OpenCode & Cursor', 'Live diffs, approvals & terminals from desktop or phone', 'Proxied behind Assimilis login (/t3code/) with zero second sign-in'], url: '../t3code/', embed: '../t3code/', category: 'agent', agentType: 'coding' },
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
                     does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent' },
     'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Full Hermes v0.23.3 dashboard & native Plugins view behind Assimilis login', glyph: 'terminal', color: '#00e5ff',
@@ -18827,8 +18829,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
     openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
                     does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
   };
-  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 'hermes-ui', 'opendesign'];
-  const APP_ORDER = ['openmausbot', 'botkit', 'hes', 'uwi', 'opencode', 'all-agents-in-one', 'hermes-ui', 'opendesign', 'carmic', 'wahgwan', 'agent-reach', 'quantgent', 'chappa'];
+  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'hermes-ui', 'opendesign'];
+  const APP_ORDER = ['openmausbot', 'botkit', 'hes', 'uwi', 'opencode', 't3code', 'all-agents-in-one', 'hermes-ui', 'opendesign', 'carmic', 'wahgwan', 'agent-reach', 'quantgent', 'chappa'];
   // Words for the prompt bar: "open quantgent", "show the system".
   const APP_WORDS = [
     [/^(open ?maus ?bot|maus ?bot|open ?maus|maus)$/, 'openmausbot'],
@@ -32835,7 +32837,6 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session that delegates and interacts across wired objects</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('delegation')"><span class="ico">${typeIcon('delegation', 16)}</span><div><strong>Delegation Hub (Manager · Live Thoughts · All Agents)</strong><span class="sub">See every agent with icons, choose 1 as Manager, prompt directly &amp; watch live thoughts and work summaries from any chat</span></div></button>
         ${AGENT_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
-        <button onclick="AssimilisWorld.spawnObject('crew')"><span class="ico">${typeIcon('crew', 16)}</span><div><strong>Business agents</strong><span class="sub">Hire a Salesperson, Accountant, Money agent and more, each with a personality, skills, KPIs and guardrails</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('agents')"><span class="ico">${typeIcon('agents', 16)}</span><div><strong>Agent Profiles</strong><span class="sub">Agent profiles and which one is active</span></div></button>
         <hr>
         <div class="aw-menu-label">Processing &amp; Compute Units</div>
@@ -32875,23 +32876,13 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">${typeIcon('mcp', 16)}</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">${typeIcon('api', 16)}</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch with live status &amp; wire pipe</span></div></button>
         <hr>
-        <div class="aw-menu-label">Business &amp; Operations</div>
-        <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Where every canvas starts: AI spend, agents and jobs, today's plan, alerts, connections, business figures</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('hq')"><span class="ico">${typeIcon('hq', 16)}</span><div><strong>Business HQ</strong><span class="sub">Today's figures from every record, alerts, people</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (inbox)</strong><span class="sub">Every customer conversation: take over, reply, hunt, funnel, AI drafts</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('setup')"><span class="ico">${typeIcon('setup', 16)}</span><div><strong>Easy Setup</strong><span class="sub">One questionnaire that builds your company canvas: business, people, models, connections, permissions</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('people')"><span class="ico">${typeIcon('people', 16)}</span><div><strong>People &amp; positions</strong><span class="sub">Staff, what each position may do, invites, directory listing</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">A list for anything else; the agent can shape it for any job</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect your business</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft, website and payments: one checklist (Wha Gwan is the hub)</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('website')"><span class="ico">${typeIcon('website', 16)}</span><div><strong>Website</strong><span class="sub">Chat and WhatsApp on your site, events from it, a daily check, or a landing page we host</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Microsoft (Excel, Word, Access)</strong><span class="sub">Open files, turn sheets into records, export to Excel</span></div></button>
+        <div class="aw-menu-label">Operations &amp; Communication</div>
+        <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Command overview: AI spend, agents and jobs, today's plan, alerts &amp; connections</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (Wha Gwan Inbox)</strong><span class="sub">Assimilis communication center: take over, reply, hunt, funnel &amp; AI drafts</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect Channels &amp; Services</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft &amp; webhooks (Wha Gwan is the hub)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">Flexible structured table / CRM; agents can shape and query it for any job</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Spreadsheets &amp; Docs (Excel, Word)</strong><span class="sub">Open business files, turn sheets into records, export to Excel</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('manager')"><span class="ico">${typeIcon('manager', 16)}</span><div><strong>World manager</strong><span class="sub">What is running, what it costs, sleep and wake services, linked devices</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('engine')"><span class="ico">${typeIcon('engine', 16)}</span><div><strong>Assimilis Engine</strong><span class="sub">Assimilate a repository, package or website: licence, risks, plan</span></div></button>
-        ${bizKits && bizKits.kits ? Object.entries(bizKits.kits).map(([id, k]) => `<button onclick="AssimilisWorld.spawnKit('${jsStr(id)}')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>${escHtml(k.name)} (kit)</strong><span class="sub">${escHtml(k.objects.map((o) => o.title).join(', '))} and a ${escHtml(k.brain.title.toLowerCase())}</span></div></button>`).join('') : ''}
-        <hr>
-        <div class="aw-menu-label">Education</div>
-        <button onclick="AssimilisWorld.spawnKit('student')"><span class="ico">${svgIcon('cap', 16)}</span><div><strong>Student</strong><span class="sub">Courses, assignments, timetable, study log and a study coach</span></div></button>
-        <button onclick="AssimilisWorld.spawnKit('teacher')"><span class="ico">${svgIcon('board', 16)}</span><div><strong>Teacher</strong><span class="sub">Classes, students, lessons, attendance, marks and an assistant</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('quiz')"><span class="ico">${typeIcon('quiz', 16)}</span><div><strong>Quiz</strong><span class="sub">Practice questions with scores and explanations</span></div></button>
         <hr>
         <div class="aw-menu-label">Automation &amp; Workspace</div>
