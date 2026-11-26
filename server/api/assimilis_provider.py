@@ -610,7 +610,26 @@ def _run_hermes_inprocess(model_ref: str, messages: list[dict], system_prompt: s
             raise ProviderError(503, f"Upstream model '{want or main_model}' did not complete (provider overloaded or unavailable). Try another model.", "upstream_error")
         if isinstance(result, dict) and result.get("failed") and not text:
             raise ProviderError(503, f"Upstream model '{want or main_model}' failed (provider unavailable). Try another model.", "upstream_error")
-        return {"text": text, "model": want or main_model, "provider": bundle["provider"], "via": "hermes"}
+        reasoning, clean_text = _extract_think_blocks(text)
+        if not reasoning and isinstance(result, dict) and result.get("reasoning"):
+            reasoning = str(result.get("reasoning") or "").strip()
+        return {
+            "text": clean_text or text,
+            "reasoning": reasoning,
+            "model": want or main_model,
+            "provider": bundle["provider"],
+            "via": "hermes",
+        }
+
+
+def _extract_think_blocks(text: str) -> tuple[str, str]:
+    """Split inline <think>...</think> blocks into (reasoning, clean_text)."""
+    raw = str(text or "")
+    parts = [m.group(1).strip() for m in re.finditer(r"<think>([\s\S]*?)</think>", raw, flags=re.IGNORECASE) if m.group(1).strip()]
+    if not parts:
+        return "", raw
+    clean = re.sub(r"<think>[\s\S]*?</think>", "", raw, flags=re.IGNORECASE).strip()
+    return "\n\n".join(parts), clean
 
 
 def _run_openmausbot(omb_ref: str, prompt: str, system_prompt: str = "") -> dict:
@@ -624,14 +643,7 @@ def _run_openmausbot(omb_ref: str, prompt: str, system_prompt: str = "") -> dict
         raise ProviderError(502, str(exc)[:300], "upstream_error") from None
 
 
-def _run_antigravity_inprocess(model_ref: str, messages: list[dict], system_prompt: str = "") -> dict:
-    """Execute an Antigravity model turn via the Antigravity CLI (`agy`) so EVERY agent
-    (OpenMausBot, OpenCode, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity."""
-    import subprocess
-    sys_msg, history, user_msg = _split_messages(messages, system_prompt=system_prompt)
-    if not user_msg:
-        raise ProviderError(400, "At least one user message is required")
-
+def _antigravity_cli_ready(model_ref: str) -> tuple[str, str | None, Path]:
     try:
         from api import antigravity_stream as ags
         target_model = ags._resolve_antigravity_model(model_ref)
@@ -639,65 +651,212 @@ def _run_antigravity_inprocess(model_ref: str, messages: list[dict], system_prom
     except Exception:
         target_model = str(model_ref or "").replace("@antigravity:", "") or "gemini-3.8-flash-high"
         agy_bin = None
-
     token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
-    if agy_bin and token_file.exists():
+    return target_model, agy_bin, token_file
+
+
+def _format_antigravity_prompt(messages: list[dict], system_prompt: str = "") -> str:
+    sys_msg, history, user_msg = _split_messages(messages, system_prompt=system_prompt)
+    if not user_msg:
+        raise ProviderError(400, "At least one user message is required")
+    blocks: list[str] = []
+    if sys_msg:
+        blocks.append(f"System:\n{sys_msg}")
+    for h in history[-20:]:
+        role = "Assistant" if h.get("role") == "assistant" else "User"
+        blocks.append(f"{role}: {h.get('content', '')}")
+    blocks.append(f"User: {user_msg}")
+    return "\n\n".join(blocks)
+
+
+def _run_antigravity_cli_turn(
+    target_model: str,
+    agy_bin: str,
+    formatted: str,
+    *,
+    on_reasoning=None,
+    on_text=None,
+) -> dict:
+    """Run one `agy --output-format stream-json` turn, emitting live reasoning + text deltas."""
+    import subprocess
+    try:
+        from api.oauth import refresh_antigravity_token_if_needed
+        refresh_antigravity_token_if_needed()
+    except Exception:
+        pass
+
+    cmd = [
+        agy_bin,
+        "--model", target_model,
+        "--input-format", "stream-json",
+        "--output-format", "stream-json",
+        "--dangerously-skip-permissions",
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+    assert proc.stdin is not None and proc.stdout is not None
+    proc.stdin.write(json.dumps({"event": "user", "message": {"content": formatted}}) + "\n")
+    proc.stdin.flush()
+    proc.stdin.close()
+
+    conv_id_holder: list[str | None] = [None]
+    stop_watch = threading.Event()
+    reasoning_chunks: list[str] = []
+    text_chunks: list[str] = []
+    seen_thoughts: set[str] = set()
+    emit_lock = threading.Lock()
+    usage_out: dict[str, int] = {"input_tokens": 0, "output_tokens": 0, "thinking_tokens": 0}
+
+    def _emit_reasoning(chunk: str) -> None:
+        clean = str(chunk or "").strip()
+        if not clean:
+            return
+        with emit_lock:
+            if clean in seen_thoughts:
+                return
+            seen_thoughts.add(clean)
+            piece = clean + "\n\n"
+            reasoning_chunks.append(piece)
+            if callable(on_reasoning):
+                on_reasoning(piece)
+
+    def _emit_text(chunk: str) -> None:
+        if not chunk:
+            return
+        with emit_lock:
+            text_chunks.append(chunk)
+            if callable(on_text):
+                on_text(chunk)
+
+    def _scan_transcript(t_file: Path, seen_steps: set[Any]) -> bool:
+        found_new = False
+        if not t_file.exists():
+            return False
         try:
-            from api.oauth import refresh_antigravity_token_if_needed
-            refresh_antigravity_token_if_needed()
+            with open(t_file, "r", encoding="utf-8") as tf:
+                for tline in tf:
+                    tline = tline.strip()
+                    if not tline:
+                        continue
+                    try:
+                        tdata = json.loads(tline)
+                    except ValueError:
+                        continue
+                    s_idx = tdata.get("step_index")
+                    th = tdata.get("thinking")
+                    if th and (s_idx is None or s_idx not in seen_steps):
+                        if s_idx is not None:
+                            seen_steps.add(s_idx)
+                        _emit_reasoning(str(th))
+                        found_new = True
+        except OSError:
+            pass
+        return found_new
+
+    seen_steps: set[Any] = set()
+
+    def _watch_transcript() -> None:
+        for _ in range(160):
+            if conv_id_holder[0] or stop_watch.is_set():
+                break
+            time.sleep(0.05)
+        cid = conv_id_holder[0]
+        if not cid:
+            return
+        t_file = Path.home() / ".gemini" / "antigravity-cli" / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl"
+        while not stop_watch.is_set():
+            _scan_transcript(t_file, seen_steps)
+            time.sleep(0.12)
+
+    watcher = threading.Thread(target=_watch_transcript, daemon=True)
+    watcher.start()
+
+    try:
+        for line in proc.stdout:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            et = ev.get("event")
+            if et == "init":
+                conv_id_holder[0] = ev.get("conversation_id")
+            elif et == "step_update":
+                step = ev.get("step_update") or {}
+                st = step.get("step_type")
+                if st in ("thinking", "reasoning"):
+                    td = step.get("text_delta") or step.get("thinking") or step.get("thought")
+                    if td:
+                        _emit_reasoning(str(td))
+                elif st == "agent_response":
+                    if step.get("thinking"):
+                        _emit_reasoning(str(step["thinking"]))
+                    if step.get("text_delta"):
+                        _emit_text(str(step["text_delta"]))
+                elif st == "tool":
+                    tinfo = step.get("tool_info") or {}
+                    tname = tinfo.get("name") or step.get("tool_name") or ""
+                    if tname and step.get("state") == "ACTIVE":
+                        _emit_reasoning(f"Using tool: {tname}")
+            elif et == "result":
+                res = ev.get("result") or {}
+                raw_u = res.get("usage") or {}
+                if isinstance(raw_u, dict):
+                    usage_out["input_tokens"] = int(raw_u.get("input_tokens") or 0)
+                    usage_out["output_tokens"] = int(raw_u.get("output_tokens") or 0)
+                    usage_out["thinking_tokens"] = int(raw_u.get("thinking_tokens") or 0)
+                if not text_chunks and res.get("response"):
+                    _emit_text(str(res["response"]))
+                break
+        # Drain transcript.jsonl briefly so step thinking flushed at result time is always emitted
+        cid = conv_id_holder[0]
+        if cid:
+            t_file = Path.home() / ".gemini" / "antigravity-cli" / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl"
+            for _ in range(10):
+                if _scan_transcript(t_file, seen_steps):
+                    break
+                time.sleep(0.05)
+    finally:
+        stop_watch.set()
+        watcher.join(timeout=0.5)
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except Exception:
+                    proc.kill()
         except Exception:
             pass
-        blocks: list[str] = []
-        if sys_msg:
-            blocks.append(f"System:\n{sys_msg}")
-        for h in history[-20:]:
-            role = "Assistant" if h.get("role") == "assistant" else "User"
-            blocks.append(f"{role}: {h.get('content', '')}")
-        blocks.append(f"User: {user_msg}")
-        formatted = "\n\n".join(blocks)
 
-        cmd = [
-            agy_bin,
-            "--model", target_model,
-            "--input-format", "stream-json",
-            "--output-format", "stream-json",
-            "--dangerously-skip-permissions",
-        ]
+    return {
+        "text": "".join(text_chunks).strip(),
+        "reasoning": "".join(reasoning_chunks).strip(),
+        "usage": usage_out,
+        "model": f"@antigravity:{target_model}",
+        "provider": "antigravity",
+        "via": "antigravity",
+    }
+
+
+def _run_antigravity_inprocess(model_ref: str, messages: list[dict], system_prompt: str = "") -> dict:
+    """Execute an Antigravity model turn via the Antigravity CLI (`agy`) so EVERY agent
+    (OpenMausBot, OpenCode, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity."""
+    formatted = _format_antigravity_prompt(messages, system_prompt=system_prompt)
+    target_model, agy_bin, token_file = _antigravity_cli_ready(model_ref)
+    if agy_bin and token_file.exists():
         try:
-            proc = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-            )
-            assert proc.stdin is not None and proc.stdout is not None
-            proc.stdin.write(json.dumps({"event": "user", "message": {"content": formatted}}) + "\n")
-            proc.stdin.flush()
-            proc.stdin.close()
-            chunks: list[str] = []
-            for line in proc.stdout:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    ev = json.loads(line)
-                except ValueError:
-                    continue
-                et = ev.get("event")
-                if et == "step_update":
-                    step = ev.get("step_update") or {}
-                    if step.get("step_type") == "agent_response" and step.get("text_delta"):
-                        chunks.append(str(step["text_delta"]))
-                elif et == "result":
-                    res = ev.get("result") or {}
-                    if not chunks and res.get("response"):
-                        chunks.append(str(res["response"]))
-            proc.wait(timeout=15)
-            text = "".join(chunks).strip()
-            if text:
-                return {"text": text, "model": f"@antigravity:{target_model}", "provider": "antigravity", "via": "antigravity"}
+            res = _run_antigravity_cli_turn(target_model, agy_bin, formatted)
+            if res.get("text") or res.get("reasoning"):
+                return res
         except Exception as exc:
             logger.debug("Direct Antigravity CLI turn failed (%s); falling back to Hermes runtime", exc)
 
@@ -729,7 +888,10 @@ def complete_text(model_id: str, messages: list[dict], system_prompt: str = "") 
     return res
 
 
-def _openai_completion_payload(model_id: str, text: str, routed: dict | None = None) -> dict:
+def _openai_completion_payload(model_id: str, text: str, routed: dict | None = None, reasoning: str = "") -> dict:
+    msg: dict[str, Any] = {"role": "assistant", "content": text}
+    if reasoning:
+        msg["reasoning_content"] = reasoning
     return {
         **({"assimilis_routed": routed} if routed else {}),
         "id": "chatcmpl-" + uuid.uuid4().hex[:20],
@@ -738,7 +900,7 @@ def _openai_completion_payload(model_id: str, text: str, routed: dict | None = N
         "model": str(model_id or "default"),
         "choices": [{
             "index": 0,
-            "message": {"role": "assistant", "content": text},
+            "message": msg,
             "finish_reason": "stop",
         }],
         "usage": {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0},
@@ -757,7 +919,13 @@ def _send_json(handler, status: int, payload: dict) -> bool:
     return True
 
 
-def _send_sse_completion(handler, model_id: str, text: str, include_usage: bool = False) -> bool:
+def _send_sse_completion(
+    handler,
+    model_id: str,
+    text: str,
+    include_usage: bool = False,
+    reasoning: str = "",
+) -> bool:
     cid = "chatcmpl-" + uuid.uuid4().hex[:20]
     created = int(time.time())
     mid = str(model_id or "default")
@@ -780,20 +948,131 @@ def _send_sse_completion(handler, model_id: str, text: str, include_usage: bool 
         handler.wfile.write(f"data: {json.dumps(frame)}\n\n".encode("utf-8"))
 
     write_chunk({"role": "assistant", "content": ""})
-    # Emit in readable chunks so streaming OpenAI SDK clients render progressively.
     step = 256
+    if reasoning:
+        for i in range(0, len(reasoning), step):
+            write_chunk({"reasoning_content": reasoning[i:i + step]})
     for i in range(0, len(text), step):
         write_chunk({"content": text[i:i + step]})
-    write_chunk(
-        {},
-        finish_reason="stop",
-        usage={"prompt_tokens": 0, "completion_tokens": max(1, len(text) // 4), "total_tokens": max(1, len(text) // 4)} if include_usage else None,
-    )
+    r_tok = max(1, len(reasoning) // 4) if reasoning else 0
+    c_tok = max(1, len(text) // 4) if text else 0
+    usage_obj = {
+        "prompt_tokens": 0,
+        "completion_tokens": c_tok + r_tok,
+        "total_tokens": c_tok + r_tok,
+        **({"completion_tokens_details": {"reasoning_tokens": r_tok}} if r_tok else {}),
+    } if include_usage else None
+    write_chunk({}, finish_reason="stop", usage=usage_obj)
     handler.wfile.write(b"data: [DONE]\n\n")
     try:
         handler.wfile.flush()
     except OSError:
         pass
+    return True
+
+
+def _stream_antigravity_sse(
+    handler,
+    model_id: str,
+    target_model_ref: str,
+    messages: list[dict],
+    include_usage: bool = False,
+) -> bool:
+    """True live SSE streaming for Antigravity: emits reasoning_content + content chunks as `agy` produces them."""
+    formatted = _format_antigravity_prompt(messages)
+    target_model, agy_bin, token_file = _antigravity_cli_ready(target_model_ref)
+    if not agy_bin or not token_file.exists():
+        res = _run_hermes_inprocess(target_model_ref, messages)
+        return _send_sse_completion(
+            handler,
+            model_id or res.get("model") or "default",
+            str(res.get("text") or ""),
+            include_usage=include_usage,
+            reasoning=str(res.get("reasoning") or ""),
+        )
+
+    cid = "chatcmpl-" + uuid.uuid4().hex[:20]
+    created = int(time.time())
+    mid = str(model_id or f"@antigravity:{target_model}")
+    write_lock = threading.Lock()
+
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+
+    def write_chunk(delta: dict, finish_reason: str | None = None, usage: dict | None = None):
+        frame: dict[str, Any] = {
+            "id": cid,
+            "object": "chat.completion.chunk",
+            "created": created,
+            "model": mid,
+            "choices": [{"index": 0, "delta": delta, "finish_reason": finish_reason}],
+        }
+        if usage is not None:
+            frame["usage"] = usage
+        payload = f"data: {json.dumps(frame)}\n\n".encode("utf-8")
+        with write_lock:
+            try:
+                handler.wfile.write(payload)
+                handler.wfile.flush()
+            except OSError:
+                pass
+
+    write_chunk({"role": "assistant", "content": ""})
+    emitted = {"any": False}
+
+    def _on_r(r: str) -> None:
+        emitted["any"] = True
+        write_chunk({"reasoning_content": r})
+
+    def _on_t(t: str) -> None:
+        emitted["any"] = True
+        write_chunk({"content": t})
+
+    res: dict[str, Any] = {}
+    try:
+        res = _run_antigravity_cli_turn(
+            target_model,
+            agy_bin,
+            formatted,
+            on_reasoning=_on_r,
+            on_text=_on_t,
+        )
+    except Exception as exc:
+        logger.debug("Live Antigravity CLI stream failed (%s); falling back to Hermes runtime", exc)
+
+    if not emitted["any"]:
+        fb = _run_hermes_inprocess(target_model_ref, messages)
+        fb_r = str(fb.get("reasoning") or "")
+        fb_t = str(fb.get("text") or "")
+        step = 256
+        if fb_r:
+            for i in range(0, len(fb_r), step):
+                write_chunk({"reasoning_content": fb_r[i:i + step]})
+        if fb_t:
+            for i in range(0, len(fb_t), step):
+                write_chunk({"content": fb_t[i:i + step]})
+        res = fb
+
+    u = res.get("usage") or {}
+    r_tok = int(u.get("thinking_tokens") or 0) or (max(1, len(res.get("reasoning") or "") // 4) if res.get("reasoning") else 0)
+    c_tok = int(u.get("output_tokens") or 0) or (max(1, len(res.get("text") or "") // 4) if res.get("text") else 0)
+    p_tok = int(u.get("input_tokens") or 0)
+    usage_obj = {
+        "prompt_tokens": p_tok,
+        "completion_tokens": c_tok + r_tok,
+        "total_tokens": p_tok + c_tok + r_tok,
+        **({"completion_tokens_details": {"reasoning_tokens": r_tok}} if r_tok else {}),
+    } if include_usage else None
+    write_chunk({}, finish_reason="stop", usage=usage_obj)
+    with write_lock:
+        try:
+            handler.wfile.write(b"data: [DONE]\n\n")
+            handler.wfile.flush()
+        except OSError:
+            pass
     return True
 
 
@@ -816,17 +1095,32 @@ def handle_http(method: str, subpath: str, handler, body: dict | None = None, sp
                 raise ProviderError(400, "messages must be a non-empty list")
             stream = bool(body.get("stream"))
             s_opts = body.get("stream_options") if isinstance(body.get("stream_options"), dict) else {}
+            if stream:
+                _, _, user_msg = _split_messages(messages)
+                target = resolve_target(model_id, prompt=user_msg, has_image=_has_image(messages))
+                if target["kind"] == "antigravity":
+                    _, agy_bin, token_file = _antigravity_cli_ready(target["model"])
+                    if agy_bin and token_file.exists():
+                        return _stream_antigravity_sse(
+                            handler,
+                            model_id or target["model"],
+                            target["model"],
+                            messages,
+                            include_usage=bool(s_opts.get("include_usage")),
+                        )
             res = complete_text(model_id, messages)
             text = str(res.get("text") or "")
+            reasoning = str(res.get("reasoning") or "")
             if stream:
                 return _send_sse_completion(
                     handler,
                     model_id or res.get("model") or "default",
                     text,
                     include_usage=bool(s_opts.get("include_usage")),
+                    reasoning=reasoning,
                 )
             return _send_json(handler, 200, _openai_completion_payload(model_id or res.get("model") or "default", text,
-                                                                       res.get("routed")))
+                                                                       res.get("routed"), reasoning=reasoning))
         if method == "POST" and clean == "/audio/speech":
             # OpenAI's speech request, answered by this server's own engine (api/world_speech_api.py makes the sound).
             from api import local_tts, world_speech_api

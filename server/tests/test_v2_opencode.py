@@ -289,6 +289,8 @@ def test_opencode_excludes_embedding_provider_and_defaults_to_auto(tmp_path, mon
     provs = opencode_proxy.build_assimilis_providers(base_url="http://127.0.0.1:8790/api/public/assimilis/v1", api_key="k")
     assert "assimilis-text" in provs
     assert "assimilis-embedding" not in provs
+    assert provs["assimilis-text"]["models"]["@antigravity:gemini-3.8-flash-high"]["reasoning"] is True
+    assert provs["assimilis-text"]["models"]["@antigravity:gemini-3.8-flash-high"]["interleaved"] == {"field": "reasoning_content"}
     written = opencode_proxy.write_runtime_opencode_config(provs, default_model="")
     cfg = json.loads(Path(written).read_text(encoding="utf-8"))
     assert cfg["model"] == "assimilis-text/auto"

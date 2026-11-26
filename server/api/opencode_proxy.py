@@ -231,7 +231,15 @@ def build_assimilis_providers(base_url: str | None = None, api_key: str | None =
     cat = model_catalog.catalog()
     type_labels = {t["id"]: t["label"] for t in (cat.get("types") or [])}
     # "auto" first in the text block: Assimilis picks the model for the task of each request (api/model_router.py).
-    grouped: dict[str, dict[str, dict]] = {"assimilis-text": {"auto": {"name": "Auto · Assimilis picks by task"}}}
+    grouped: dict[str, dict[str, dict]] = {
+        "assimilis-text": {
+            "auto": {
+                "name": "Auto · Assimilis picks by task",
+                "reasoning": True,
+                "interleaved": {"field": "reasoning_content"},
+            }
+        }
+    }
     for m in cat.get("models") or []:
         t = str(m.get("type") or "text")
         mid = assimilis_provider.canonical_model_id(m)
@@ -241,7 +249,11 @@ def build_assimilis_providers(base_url: str | None = None, api_key: str | None =
         label = str(m.get("label") or mid)
         prov = str(m.get("provider") or "").strip()
         display = f"{label} · {prov}" if prov and prov.lower() not in label.lower() else label
-        grouped.setdefault(pid, {})[mid] = {"name": display}
+        entry: dict[str, Any] = {"name": display}
+        if t in ("text", "code"):
+            entry["reasoning"] = True
+            entry["interleaved"] = {"field": "reasoning_content"}
+        grouped.setdefault(pid, {})[mid] = entry
 
     providers: dict[str, dict] = {}
     for t_entry in cat.get("types") or []:

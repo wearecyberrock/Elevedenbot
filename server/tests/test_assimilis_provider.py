@@ -153,6 +153,24 @@ def test_provider_completions_json_and_sse_and_routing(patched_catalog, monkeypa
     assert res4["text"] == "OpenCode answer for opencode/big-pickle"
     assert seen["opencode"] == ("opencode/big-pickle", "test")
 
+    # 5. Inline <think> blocks / reasoning stream as OpenAI reasoning_content SSE chunks
+    monkeypatch.setattr(ap, "_run_hermes_inprocess", lambda m, msgs, system_prompt="": {
+        "text": "The answer is 391.",
+        "reasoning": "17 * 20 = 340, 17 * 3 = 51, 340 + 51 = 391.",
+        "model": m,
+        "via": "hermes",
+    })
+    h5 = _FakeHandler(headers={"Authorization": f"Bearer {k}"})
+    ap.handle_http("POST", "/chat/completions", h5, {
+        "model": "assimilis-code/@openai-codex:gpt-5.3-codex",
+        "stream": True,
+        "messages": [{"role": "user", "content": "17 * 23"}],
+    })
+    assert h5.status == 200
+    sse5 = h5.wfile.getvalue().decode("utf-8")
+    assert '"reasoning_content": "17 * 20 = 340' in sse5
+    assert '"content": "The answer is 391."' in sse5
+
 
 def test_opencode_assimilis_providers_grouped_by_type_with_subscriptions(patched_catalog, monkeypatch, tmp_path):
     cfg_path = tmp_path / "opencode.json"
