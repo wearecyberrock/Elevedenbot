@@ -2826,12 +2826,15 @@ html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's d
 }
 .aw-cmd-hint:empty { display: none; }
 .aw-cmd-hint.show { opacity: 1; transform: none; }
-/* Keep the other floating controls clear of the bar. */
+/* Keep the other floating controls clear of the bar and bottom-right HUD. */
 .aw-flowbar { bottom: 84px; }
 .aw-command.panel-open ~ .aw-flowbar { display: none; }
 body.has-maximized-obj .aw-command { display: none; }
-@media (max-width: 1100px) {
-  .aw-hud { bottom: 84px; }
+/* Prevent .aw-command (center) from colliding with .aw-hud (bottom-right) on laptop & standard desktop widths. */
+@media (max-width: 1560px) {
+  body:not(.core-on):not(.has-maximized-obj) .aw-hud { bottom: 76px; right: 14px; }
+  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock { bottom: 130px; }
+  body:not(.core-on):not(.has-maximized-obj) .rec-dock { bottom: 130px; }
 }
 @media (max-width: 1024px) {
   .aw-viewport:not(.sidebar-closed) ~ .aw-command { left: 50%; width: min(760px, calc(100vw - 32px)); }
@@ -2839,7 +2842,9 @@ body.has-maximized-obj .aw-command { display: none; }
 @media (max-width: 680px) {
   .aw-command { bottom: 8px; width: calc(100vw - 16px); }
   .aw-cmd-panel { max-height: 62vh; }
-  .aw-hud { bottom: 72px; }
+  .aw-hud { bottom: 70px; right: 8px; }
+  .aw-roamie-dock { bottom: 122px; }
+  .rec-dock { bottom: 122px; }
   .aw-flowbar { bottom: 72px; }
 }
 @media print { .aw-command { display: none !important; } }
@@ -3141,7 +3146,7 @@ label.aw-cmd-icon { cursor: pointer; }
 .rec-ai p { margin: 0; }
 .rec-comments { display: flex; flex-direction: column; gap: 4px; }
 .rec-comment { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.rec-dock { position: fixed; right: 16px; bottom: 16px; z-index: 99990; width: min(300px, calc(100vw - 32px)); display: flex;
+.rec-dock { position: fixed; right: 16px; bottom: 72px; z-index: 99990; width: min(300px, calc(100vw - 32px)); display: flex;
   flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius, 12px);
   background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
 .rec-dock-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -4596,8 +4601,8 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .core-read[data-k="memory"] { right: 20px; top: calc(20% + 92px); }
 /* A node, opened. */
 .core-card {
-  /* the free slot under the right-hand readouts, so a card never covers spend or memories */
-  position: absolute; top: min(calc(20% + 184px), calc(100% - 300px)); right: 20px; width: min(300px, calc(100vw - 32px)); display: grid; gap: 6px;
+  /* the free slot under the right-hand readouts, bounded so it never overlaps bottom-right controls */
+  position: absolute; top: min(calc(20% + 184px), calc(100% - 300px)); right: 20px; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 300px); overflow-y: auto; display: grid; gap: 6px;
   padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--core-glow) 55%, transparent); background: rgba(8, 6, 16, 0.86);
   box-shadow: 0 0 24px color-mix(in srgb, var(--core-glow) 25%, transparent);
 }
@@ -5138,12 +5143,12 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
 
 #awCoreSay.hud-visible {
   position: fixed;
-  width: min(320px, calc(100vw - 32px));
+  width: min(280px, calc(100vw - 32px));
   height: auto;
   overflow: visible;
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   right: 20px;
-  bottom: 92px;
+  bottom: 132px;
   padding: 8px 12px;
   background: rgba(9, 7, 20, 0.9);
   border: 1px solid color-mix(in srgb, var(--core-glow, #e61478) 55%, transparent);
@@ -5184,7 +5189,7 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 .aw-roamie-dock {
   position: fixed;
   right: 16px;
-  bottom: 16px;
+  bottom: 68px;
   z-index: 957;
   display: inline-flex;
   align-items: center;

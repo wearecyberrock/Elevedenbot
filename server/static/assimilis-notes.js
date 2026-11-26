@@ -11664,7 +11664,7 @@
   const PLUG_STATE = { ok: 'Running', down: 'Down', off: 'Not checked', unknown: 'Not checked yet' };
   function loadPlugins() {
     if (!plugCatReady) {
-      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=0.50.62', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=0.50.63', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
         .then((d) => {
           const list = d && Array.isArray(d.plugins) ? d.plugins.filter((x) => x && !RETIRED_PLUGINS.has(x.id)) : [];
           plugCat = Object.assign({}, d || {}, { plugins: list });
