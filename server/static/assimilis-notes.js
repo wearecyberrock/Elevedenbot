@@ -114,7 +114,8 @@
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
     output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 },
     holo_morph:  { icon: '✦',  label: 'Holo Studio (3D Particles · Chat · Image · Labels)', group: 'grp-media', w: 780, h: 560 },
-    delegation:  { icon: '🔀', label: 'Delegation Hub (Manager · Live Thoughts · All Agents)', group: 'grp-ai', w: 720, h: 640 }
+    delegation:  { icon: '🔀', label: 'Delegation Hub (Manager · Live Thoughts · All Agents)', group: 'grp-ai', w: 720, h: 640 },
+    external:    { icon: '🌐', label: 'External App / Service',               group: 'grp-integrations', w: 480, h: 440 }
   };
 
   // --------------------------------------------------------------------------
@@ -209,7 +210,7 @@
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
     vault: 'lock', memory: 'memory', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
-    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy', holo_morph: 'radar', delegation: 'nodes'
+    subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy', holo_morph: 'radar', delegation: 'nodes', external: 'globe'
   };
 
   // The brand's small indicators, all made from the logo's eye (AGENTS.md section 6):
@@ -2918,6 +2919,22 @@
       return Object.assign(base, defaults, extra || {});
     }
 
+    if (type === 'external') {
+      return Object.assign(base, {
+        title: (extra && extra.title) || (extra && extra.extName) || 'External App / Service',
+        extId: (extra && extra.extId) || '',
+        extName: (extra && extra.extName) || '',
+        extUrl: (extra && extra.extUrl) || '',
+        extHealthPath: (extra && extra.extHealthPath) || '/health',
+        extApiUrl: (extra && extra.extApiUrl) || '',
+        extMcpUrl: (extra && extra.extMcpUrl) || '',
+        extTag: (extra && extra.extTag) || 'app',
+        extNotes: (extra && extra.extNotes) || '',
+        extHealth: (extra && extra.extHealth) || null,
+        extError: ''
+      }, extra || {});
+    }
+
     if (type === 'ai') {
       return Object.assign(base, {
         sessionId: null,
@@ -3617,6 +3634,7 @@
       case 'setup': { return setupReport(obj); }
       case 'crew': { return crewReport(obj); }
       case 'plugin': { return pluginReport(obj); }
+      case 'external': { return externalReport(obj); }
       case 'main': {
         return mainReport(obj);
       }
@@ -9527,7 +9545,8 @@
     [/^(ai|brain|ai brain|assistant)$/, 'ai'],
     [/^(tasks|scheduled tasks|jobs|schedules?|crons?)$/, 'tasks'], [/^(board|workboard|kanban)$/, 'board'],
     [/^(skills)$/, 'skills'], [/^(agents|profiles)$/, 'agents'], [/^(logs?|log file)$/, 'logs'],
-    [/^(main|main object|home base)$/, 'main'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms']
+    [/^(main|main object|home base)$/, 'main'], [/^(quiz|test|practice quiz)$/, 'quiz'], [/^(inbox|messages|communication|comms|whatsapp inbox|customers inbox|chats with customers)$/, 'comms'],
+    [/^(external|external app|external service|connector|quantgent|vigil)$/, 'external']
   ];
 
   function conversationObjects() {
@@ -9616,7 +9635,8 @@
     if (quickOpenM && typeof window !== 'undefined' && window.AssimilisCommand && Array.isArray(window.AssimilisCommand.AGENTS)) {
       const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const needle = norm(quickOpenM[1]);
-      const hit = needle && window.AssimilisCommand.AGENTS.find((a) => !a.stage && (norm(a.id) === needle || norm(a.label) === needle));
+      const allObjs = window.AssimilisCommand.AGENTS.concat(window.AssimilisCommand.TOOLS || [], window.AssimilisCommand.SYSTEMS || []);
+      const hit = needle && allObjs.find((a) => !a.stage && (norm(a.id) === needle || norm(a.label) === needle));
       if (hit && typeof window.AssimilisCommand.openAgent === 'function') {
         window.AssimilisCommand.openAgent(hit.id);
         return 'Opened ' + hit.label;
@@ -11593,7 +11613,7 @@
   const PLUG_STATE = { ok: 'Running', down: 'Down', off: 'Not checked', unknown: 'Not checked yet' };
   function loadPlugins() {
     if (!plugCatReady) {
-      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=0.50.60', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=0.50.61', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
         .then((d) => {
           const list = d && Array.isArray(d.plugins) ? d.plugins.filter((x) => x && !RETIRED_PLUGINS.has(x.id)) : [];
           plugCat = Object.assign({}, d || {}, { plugins: list });
@@ -11734,11 +11754,11 @@
     if (!(opts && opts.quiet)) flyToObject(o.id);
     return o;
   }
-  function pluginMenuHtml() {
-    const list = ((plugCat && plugCat.plugins) || []).filter((p) => pluginAllowed(p.id));
-    if (!plugCat) return '<div class="o-muted aw-menu-note">Loading the plugins…</div>';
-    return list.map((p) => `<button onclick="AssimilisWorld.addPlugin('${jsStr(p.id)}')"><span class="ico">${svgIcon(p.glyph, 16)}</span><div><strong>${escHtml(p.name)}</strong><span class="sub">${escHtml(p.tagline)}${p.replaces ? ' · replaces ' + escHtml(p.replaces) : ''}</span></div></button>`).join('')
-      || '<div class="o-muted aw-menu-note">Your role has no plugins yet. Ask the owner.</div>';
+  function pluginMenuHtml(filterIds) {
+    const allowed = Array.isArray(filterIds) ? new Set(filterIds) : null;
+    const list = ((plugCat && plugCat.plugins) || []).filter((p) => pluginAllowed(p.id) && (!allowed || allowed.has(p.id)));
+    if (!plugCat) return '<div class="o-muted aw-menu-note">Loading…</div>';
+    return list.map((p) => `<button onclick="AssimilisWorld.addPlugin('${jsStr(p.id)}')"><span class="ico">${svgIcon(p.glyph, 16)}</span><div><strong>${escHtml(p.name)}</strong><span class="sub">${escHtml(p.tagline)}${p.replaces ? ' · replaces ' + escHtml(p.replaces) : ''}</span></div></button>`).join('');
   }
   async function pluginRefresh(obj, force) {
     if (!plugSpec(obj.pluginId)) return;
@@ -13462,6 +13482,123 @@
         <a class="o-btn" href="${escHtml(url)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
         <iframe class="app-frame" src="${escHtml(url)}" title="${escHtml(spec.software)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
   }
+  function externalReport(obj) {
+    const h = obj.extHealth || {};
+    const parts = [
+      `External Object: ${obj.extName || obj.title || 'External App'}`,
+      obj.extTag ? `Tag: ${obj.extTag}` : '',
+      obj.extUrl ? `URL: ${obj.extUrl}` : 'URL: not set',
+      obj.extApiUrl ? `API: ${obj.extApiUrl}` : '',
+      obj.extMcpUrl ? `MCP: ${obj.extMcpUrl}` : '',
+      h.state ? `Health: ${h.state}${h.why ? ' (' + h.why + ')' : ''}${h.ms ? ' · ' + h.ms + ' ms' : ''}` : 'Health: not checked yet',
+      obj.extNotes ? `Notes: ${obj.extNotes}` : ''
+    ].filter(Boolean);
+    return parts.join('\n');
+  }
+
+  function buildExternalBodyHtml(obj) {
+    const isMax = obj.id === maximizedObjId;
+    const url = String(obj.extUrl || '').trim();
+    const safeHttp = /^https?:\/\//i.test(url);
+    if (isMax && safeHttp) {
+      return `<div class="plug-full"><div class="plug-full-bar"><b>${escHtml(obj.extName || obj.title || 'External App')}</b><span class="o-muted">${escHtml(url)}</span><span class="aw-spacer"></span><a class="o-btn" href="${escHtml(url)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a></div>
+        <iframe class="app-frame" src="${escHtml(url)}" title="${escHtml(obj.extName || obj.title || 'External App')}" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals"></iframe>
+        <div class="o-muted plug-frame-note">Blank? Many standalone apps forbid framing: use Own window.</div></div>`;
+    }
+    const h = obj.extHealth || { state: url ? 'unknown' : 'off', why: url ? 'Not checked yet' : 'Enter a URL and save to connect' };
+    const stateColor = STATE_COLORS[h.state] || STATE_COLORS.unknown;
+    const stateText = h.state === 'ok' ? 'Online' : (h.state === 'down' ? 'Offline' : (h.state === 'off' ? 'Not configured' : 'Unchecked'));
+    const tags = ['app', 'trading', 'soc', 'crm', 'erp', 'analytics', 'mcp', 'api', 'other'];
+    return `<div class="app-card plug-card" style="--app:#38bdf8">
+      <div class="app-hero"><span class="app-tile">${svgIcon('globe', 26)}</span>
+        <div class="app-names"><div class="app-name">${escHtml(obj.extName || obj.title || 'External App / Service')}</div><div class="app-tag">Standalone external app · connected from outside Assimilis</div></div>
+        <span class="app-state" style="--st:${stateColor}"><i></i>${escHtml(stateText)}</span></div>
+      <div class="app-doing">${escHtml(h.why || '')}${h.state === 'ok' && h.ms != null ? ` · ${escHtml(h.ms)} ms` : ''}</div>
+      ${obj.extError ? `<div class="plug-err">${escHtml(obj.extError)}</div>` : ''}
+      <div class="o-grid" style="display:grid;grid-template-columns:1fr 120px;gap:8px;margin:8px 0">
+        <label class="plug-addr" style="margin:0">Name <input class="o-input" id="ext-name-${obj.id}" value="${escHtml(obj.extName || '')}" placeholder="e.g. Quantgent, Vigil AI SOC, ERPNext"></label>
+        <label class="plug-addr" style="margin:0">Type <select class="o-input" id="ext-tag-${obj.id}">${tags.map((t) => `<option value="${t}" ${(obj.extTag || 'app') === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}</select></label>
+      </div>
+      <div class="o-grid" style="display:grid;grid-template-columns:1fr 110px;gap:8px;margin:8px 0">
+        <label class="plug-addr" style="margin:0">Base URL <input class="o-input" id="ext-url-${obj.id}" value="${escHtml(url)}" placeholder="https://quantgent.example or http://127.0.0.1:8000"></label>
+        <label class="plug-addr" style="margin:0">Health path <input class="o-input" id="ext-hpath-${obj.id}" value="${escHtml(obj.extHealthPath || '/health')}" placeholder="/health"></label>
+      </div>
+      <div class="o-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
+        <label class="plug-addr" style="margin:0">API URL (optional) <input class="o-input" id="ext-api-${obj.id}" value="${escHtml(obj.extApiUrl || '')}" placeholder="https://.../api"></label>
+        <label class="plug-addr" style="margin:0">MCP URL (optional) <input class="o-input" id="ext-mcp-${obj.id}" value="${escHtml(obj.extMcpUrl || '')}" placeholder="https://.../mcp"></label>
+      </div>
+      <label class="plug-addr" style="margin:6px 0">Notes <input class="o-input" id="ext-notes-${obj.id}" value="${escHtml(obj.extNotes || '')}" placeholder="What agents use this external service for…"></label>
+      <div class="app-actions" style="margin-top:10px">
+        <button type="button" class="o-btn go" onclick="AssimilisWorld.externalSave('${jsStr(obj.id)}')">${svgIcon('check', 13)}Save &amp; Register</button>
+        <button type="button" class="o-btn" onclick="AssimilisWorld.externalCheck('${jsStr(obj.id)}')">${svgIcon('redo', 13)}Check now</button>
+        ${safeHttp ? `<button type="button" class="o-btn" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}')">${svgIcon('expand', 13)}Open panel</button><a class="o-btn" href="${escHtml(url)}" target="_blank" rel="noopener">${svgIcon('right', 13)}Own window</a>` : ''}
+      </div>
+    </div>`;
+  }
+
+  async function externalSave(objId) {
+    const o = getObject(objId);
+    if (!o) return;
+    const val = (prefix) => { const el = document.getElementById(prefix + objId); return el ? el.value.trim() : ''; };
+    o.extName = val('ext-name-') || o.extName || o.title;
+    o.extTag = val('ext-tag-') || 'app';
+    o.extUrl = val('ext-url-');
+    o.extHealthPath = val('ext-hpath-') || '/health';
+    o.extApiUrl = val('ext-api-');
+    o.extMcpUrl = val('ext-mcp-');
+    o.extNotes = val('ext-notes-');
+    o.extError = '';
+    if (o.extName) o.title = o.extName;
+    try {
+      const r = await assimilisApi('/api/world/external', {
+        op: 'save',
+        id: o.extId || '',
+        name: o.extName,
+        url: o.extUrl,
+        health_path: o.extHealthPath,
+        api_url: o.extApiUrl,
+        mcp_url: o.extMcpUrl,
+        tag: o.extTag,
+        notes: o.extNotes
+      });
+      if (r && r.item && r.item.id) o.extId = r.item.id;
+      toast(`Saved External Object "${o.extName}"`);
+      saveWorld();
+      if (window.AssimilisCommand && window.AssimilisCommand.refresh) window.AssimilisCommand.refresh();
+      await externalCheck(objId);
+    } catch (e) {
+      o.extError = e.message || String(e);
+      refreshObjectBody(objId);
+    }
+  }
+
+  async function externalCheck(objId) {
+    const o = getObject(objId);
+    if (!o) return;
+    const urlEl = document.getElementById('ext-url-' + objId);
+    const hpEl = document.getElementById('ext-hpath-' + objId);
+    const url = (urlEl ? urlEl.value.trim() : '') || o.extUrl || '';
+    const hpath = (hpEl ? hpEl.value.trim() : '') || o.extHealthPath || '/health';
+    o.extUrl = url;
+    o.extHealthPath = hpath;
+    o.extError = '';
+    try {
+      const r = await assimilisApi('/api/world/external', {
+        op: 'health',
+        id: o.extId || '',
+        url,
+        health_path: hpath,
+        force: true
+      });
+      o.extHealth = r.health || { state: 'unknown', why: '' };
+    } catch (e) {
+      o.extHealth = { state: 'down', why: e.message || String(e), at: Date.now() / 1000 };
+    }
+    refreshObjectBody(objId);
+    propagateDownstreamFrom(objId);
+    saveWorld();
+  }
+
   function buildPluginBodyHtml(obj) {
     const spec = plugSpec(obj.pluginId);
     if (!spec) return `<div class="o-pad">${plugCat ? 'This plugin is not in the catalog.' : 'Loading the plugin…'}</div>`;
@@ -15332,35 +15469,37 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // (same origin), or null when the tool's own page forbids framing; it then
   // opens in its own tab. live: its node on the server's live map (status).
   const APP_SPECS = {
-    wahgwan:      { name: 'Wha Gwan', tagline: 'WhatsApp for your business', glyph: 'chat', color: '#5fb08f',
-                    does: ['Client chats', 'AI replies', 'Hunt mode', 'Follow-ups'], url: '/wahgwan', embed: null, live: 'wahgwan' },
-    hes:          { name: 'HES', tagline: 'Human Efficiency System', glyph: 'pulse', color: '#d4b483',
-                    does: ['Stats', 'Quests', 'Abilities', 'Calendar and money'], url: '/hes', embed: null, live: 'hes' },
+    wahgwan:      { name: 'Wha Gwan', tagline: 'Assimilis Communication Center (WhatsApp, client inbox & follow-ups)', glyph: 'chat', color: '#5fb08f',
+                    does: ['Client chats', 'AI replies', 'Hunt mode', 'Follow-ups'], url: '/wahgwan', embed: null, live: 'wahgwan', category: 'system' },
+    hes:          { name: 'HES', tagline: 'Human Efficiency System (stats, quests, habits)', glyph: 'pulse', color: '#d4b483',
+                    does: ['Stats', 'Quests', 'Abilities', 'Calendar and money'], url: '/hes', embed: null, live: 'hes', category: 'system' },
     uwi:          { name: 'UWI Academic', tagline: 'Study desk for UWI Mona', glyph: 'cap', color: '#7fa3c4',
-                    does: ['Courses', 'Coursework and deadlines', 'Timetable', 'Study planner'], url: '../uwi', embed: '../uwi' },
-    carmic:       { name: 'Carmic Studio', tagline: 'Scenes, images and video', glyph: 'film', color: '#c48b7c',
-                    does: ['Scene editing', 'Design Library images', 'Proof sheets', 'MP4 export'], url: '', embed: null, native: true },
-    chappa:       { name: 'Chappa', tagline: 'Security mode', glyph: 'shield', color: '#e5534b',
-                    does: ["OSINT: God's Red Eye", 'Blue team: Sekki', 'Red team: Malgent (not built yet)'], url: '../chappa', embed: '../chappa', live: 'security' },
-    'agent-reach': { name: 'Agent Reach', tagline: 'Reads the web for your agent', glyph: 'radar', color: '#9d8ec7',
-                    does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true },
-    opendesign:   { name: 'Open Design · assimilated', tagline: 'Design workspace for agents (Open Design, Apache-2.0)', glyph: 'brush', color: '#b98aa2',
-                    does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null, category: 'agent' },
+                    does: ['Courses', 'Coursework and deadlines', 'Timetable', 'Study planner'], url: '../uwi', embed: '../uwi', category: 'system' },
+    carmic:       { name: 'Carmic Studio', tagline: 'Video & comic editor, proof sheets & clips (Tool Object)', glyph: 'film', color: '#c48b7c',
+                    does: ['Scene editing', 'Design Library images', 'Proof sheets', 'MP4 export'], url: '', embed: null, native: true, category: 'tool' },
+    chappa:       { name: 'Chappa', tagline: 'Security & OSINT system mode (NOT an agent)', glyph: 'shield', color: '#e5534b',
+                    does: ["OSINT: God's Red Eye", 'Blue team: Sekki', 'Red team: Malgent (not built yet)'], url: '../chappa', embed: '../chappa', live: 'security', category: 'system' },
+    'agent-reach': { name: 'Agent Reach', tagline: 'Multi-platform web & social reader (Tool Object)', glyph: 'radar', color: '#9d8ec7',
+                    does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true, category: 'tool' },
+    opendesign:   { name: 'Open Design · assimilated', tagline: 'Design agent workspace (Open Design, Apache-2.0)', glyph: 'brush', color: '#b98aa2',
+                    does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null, category: 'agent', agentType: 'design' },
     opencode:     { name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)', glyph: 'code', color: '#7fb8a4',
-                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true, category: 'agent' },
+                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true, category: 'agent', agentType: 'coding' },
     t3code:       { name: 'T3 Code · assimilated', tagline: 'Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)', glyph: 'code', color: '#22d3ee',
                     does: ['Unified threads for Claude Code, Codex, OpenCode & Cursor', 'Live diffs, approvals & terminals from desktop or phone', 'Proxied behind Assimilis login (/t3code/) with zero second sign-in'], url: '../t3code/', embed: '../t3code/', category: 'agent', agentType: 'coding' },
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
-                    does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent' },
-    'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Full Hermes v0.23.3 dashboard & native Plugins view behind Assimilis login', glyph: 'terminal', color: '#00e5ff',
-                    does: ['Full Hermes v0.23.3 dashboard, sessions, skills & memory', 'Native Plugins view with Bot Kit dashboard plugins (Remote CUA, Slack Check, Slack Connect)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'agent', agentType: 'coding' },
-    botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack plugins (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
+                    does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent', agentType: 'coding' },
+    'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Hermes v0.23.3 admin dashboard & native Plugins view (System Object)', glyph: 'terminal', color: '#00e5ff',
+                    does: ['Full Hermes v0.23.3 dashboard, sessions, skills & memory', 'Native Plugins view with Bot Kit dashboard plugins (Remote CUA, Slack Check, Slack Connect)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'system' },
+    botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack agent (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
                     does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent', agentType: 'personal' },
-    openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
+    openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team agent workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
                     does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
   };
-  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'hermes-ui', 'opendesign'];
-  const APP_ORDER = ['openmausbot', 'botkit', 'hes', 'uwi', 'opencode', 't3code', 'all-agents-in-one', 'hermes-ui', 'opendesign', 'carmic', 'wahgwan', 'agent-reach', 'chappa'];
+  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign'];
+  const TOOL_APP_ORDER = ['carmic', 'agent-reach'];
+  const SYSTEM_APP_ORDER = ['wahgwan', 'chappa', 'hes', 'uwi', 'hermes-ui'];
+  const APP_ORDER = [...AGENT_APP_ORDER, ...TOOL_APP_ORDER, ...SYSTEM_APP_ORDER];
   // Words for the prompt bar: "open quantgent", "show the system".
   const APP_WORDS = [
     [/^(open ?maus ?bot|maus ?bot|open ?maus|maus)$/, 'openmausbot'],
@@ -20202,7 +20341,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   // has a sub-group (a server part, a canvas group, a kind of record, a promise's day: its own thinner orbit), and the
   // system view's links between them come too.
   function coreGraph(sm) {
-    const rings = { promises: [], brains: [], memory: [], tools: [], records: [], canvas: [], server: [] };
+    const rings = { promises: [], brains: [], memory: [], tools: [], records: [], canvas: [], server: [], external: [] };
     let links = [];
     if (sm) {
       const rt = smRt(sm);
@@ -20223,6 +20362,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
           const o = n.objId && getObject(n.objId);
           if (!o) return;
           if (o.type === 'ai') push('brains', { busy: !!o.busy, sub: 'On this canvas' });
+          else if (o.type === 'external') push('external', { sub: (o.extTag || 'External').toUpperCase() });
           else if (CORE_RECORDS.has(o.type)) push('records', { sub: typeLabel(o.type) });
           else push('canvas', { sub: parentLabel(n) || typeLabel(o.type) });
         }
@@ -20232,12 +20372,29 @@ Combine it into one answer for the owner: what the team found, the one decision 
     corePromises.filter((p) => !p.done).forEach((p) => rings.promises.push({
       id: 'promise:' + p.id, label: p.text, info: p.due ? 'Due ' + coreWhen(p.due) : 'No time set', due: p.due, sub: coreDueSub(p.due) }));
     const memories = memStoresCache.map((m) => ({ store: m.store, label: m.name || m.store, count: Number(m.count) || 0 }));
-    // Assimilis V2: the agents and the skills get rings of their own, and the Core filter decides what is shown
-    // (static/assimilis-command.js).
+    // Assimilis V2 4-pillar taxonomy on the Core: Agents, Tools, System, External (+ Skills & Memory).
     const cmd = typeof window !== 'undefined' ? window.AssimilisCommand : null;
     if (cmd) {
       rings.agents = cmd.agentNodes();
       rings.skills = cmd.skillNodes();
+      if (typeof cmd.toolNodes === 'function') {
+        const seenTools = new Set(rings.tools.map((x) => String(x.label || '').toLowerCase()));
+        cmd.toolNodes().forEach((n) => {
+          if (!seenTools.has(String(n.label || '').toLowerCase())) rings.tools.push(n);
+        });
+      }
+      if (typeof cmd.systemNodes === 'function') {
+        const seenSys = new Set(rings.server.map((x) => String(x.label || '').toLowerCase()));
+        cmd.systemNodes().forEach((n) => {
+          if (!seenSys.has(String(n.label || '').toLowerCase())) rings.server.push(n);
+        });
+      }
+      if (typeof cmd.externalNodes === 'function') {
+        const seenExt = new Set(rings.external.map((x) => String(x.label || '').toLowerCase()));
+        cmd.externalNodes().forEach((n) => {
+          if (!seenExt.has(String(n.label || '').toLowerCase())) rings.external.push(n);
+        });
+      }
       (cmd.memoryFileNodes() || []).forEach((n) => rings.memory.push(n));
       return cmd.filterGraph({ rings, memories, links });
     }
@@ -24353,6 +24510,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       case 'setup':       return buildSetupBodyHtml(obj);
       case 'crew':        return buildCrewBodyHtml(obj);
       case 'plugin':      return buildPluginBodyHtml(obj);
+      case 'external':    return buildExternalBodyHtml(obj);
       case 'frame':       return buildFrameBodyHtml(obj);
       default:            return `<div class="o-pad">Unknown object type</div>`;
     }
@@ -29358,87 +29516,81 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     openSpawnMenu(ev) {
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
-      const toolAppOrder = APP_ORDER.filter((id) => !AGENT_APP_ORDER.includes(id));
+      const agentPlugins = pluginMenuHtml(['roamies', 'hermes-bot-kit']);
+      const toolPlugins = pluginMenuHtml(['open-higgsfield', 'voicestudio', 'openwhispr', 'cap']);
       openFixedMenu(btn, `
-        <div class="aw-menu-search"><input id="spawnSearch" data-autofocus type="search" placeholder="Search objects, agents and tools…" autocomplete="off"
+        <div class="aw-menu-search"><input id="spawnSearch" data-autofocus type="search" placeholder="Search agents, tools, system &amp; external objects…" autocomplete="off"
           oninput="AssimilisWorld.filterSpawn(this.value)" onkeydown="if(event.key==='Enter'){const b=[...document.querySelectorAll('.aw-menu button')].find(x=>x.offsetParent);if(b)b.click();}"></div>
         <div class="aw-menu-empty" id="spawnEmpty" hidden>Nothing matches. Try another word.</div>
-        <div class="aw-menu-label">Agents &amp; Agent Teams</div>
-        <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session that delegates and interacts across wired objects</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('delegation')"><span class="ico">${typeIcon('delegation', 16)}</span><div><strong>Delegation Hub (Manager · Live Thoughts · All Agents)</strong><span class="sub">See every agent with icons, choose 1 as Manager, prompt directly &amp; watch live thoughts and work summaries from any chat</span></div></button>
+
+        <div class="aw-menu-label">1 · Agent Objects (Autonomous Agents &amp; Squads)</div>
+        <button onclick="AssimilisWorld.spawnObject('ai')"><span class="ico">${typeIcon('ai', 16)}</span><div><strong>AI Brain (Assimilis Chat)</strong><span class="sub">Live Assimilis agent session that delegates and operates wired objects</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('delegation')"><span class="ico">${typeIcon('delegation', 16)}</span><div><strong>Delegation Hub (Manager · Live Thoughts · Real Agents)</strong><span class="sub">Pick 1 Manager agent, prompt directly &amp; watch live thoughts and summaries across your real agents</span></div></button>
         ${AGENT_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        ${agentPlugins}
         <button onclick="AssimilisWorld.spawnObject('agents')"><span class="ico">${typeIcon('agents', 16)}</span><div><strong>Agent Profiles</strong><span class="sub">Agent profiles and which one is active</span></div></button>
+
         <hr>
-        <div class="aw-menu-label">Processing &amp; Compute Units</div>
-        <button onclick="AssimilisWorld.spawnObject('tpu')"><span class="ico">${typeIcon('tpu', 16)}</span><div><strong>TPU (Token Processing Unit)</strong><span class="sub">Sends an AI only the relevant context, within a budget; shows tokens saved</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('mpu')"><span class="ico">${typeIcon('mpu', 16)}</span><div><strong>MPU (Memory Processing Unit)</strong><span class="sub">Memory you can wire: search, remember, pin, forget</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">${typeIcon('ppu', 16)}</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('arci')"><span class="ico">${typeIcon('arci', 16)}</span><div><strong>ARCI (Real compiler &amp; interpreter)</strong><span class="sub">Runs code for real in the server sandbox; parameters as inputs; save as a workflow</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Learn code)</strong><span class="sub">The AI explains and simulates code in any language, for learning</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Tools of Assimilis</div>
-        <button onclick="AssimilisWorld.openMemory()"><span class="ico">${typeIcon('memory', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">Your notes vault (the same as Obsidian), what the agent remembers, memory stores and the agents' board</span></div></button>
-        <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>System Map</strong><span class="sub">The server, this canvas and the tools as one live galaxy: what is running and what is down</span></div></button>
-        ${toolAppOrder.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
-        <button onclick="AssimilisWorld.spawnAllTools()"><span class="ico">${svgIcon('grid', 16)}</span><div><strong>All tools</strong><span class="sub">Every tool, laid out in one frame</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Plugins · assimilated</div>
-        ${pluginMenuHtml()}
-        <hr>
-        <div class="aw-menu-label">Documents, Math &amp; Data</div>
-        <button onclick="AssimilisWorld.spawnObject('note')"><span class="ico">${typeIcon('note', 16)}</span><div><strong>Note Document</strong><span class="sub">Book &gt; Section &gt; Page + Letter to Cartridge</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('table')"><span class="ico">${typeIcon('table', 16)}</span><div><strong>Data Table</strong><span class="sub">Spreadsheet rows piped to Graph &amp; AI Brain</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('graph')"><span class="ico">${typeIcon('graph', 16)}</span><div><strong>Algebraic Graph Plotter</strong><span class="sub">Plot f(x) equations, roots &amp; piped data</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">${typeIcon('math', 16)}</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">${typeIcon('circuit', 16)}</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">${typeIcon('frame', 16)}</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Media &amp; Creative</div>
-        <button onclick="AssimilisWorld.spawnObject('output')"><span class="ico">${typeIcon('output', 16)}</span><div><strong>Holo Output (Iron Man 3D · Code · Media)</strong><span class="sub">Manipulable hologram stage: 3D car parts CAD, live code, charts, video, audio &amp; multi-slot vault</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Studio (3D Particle Morph · Chat · Image · Labels)</strong><span class="sub">Ultimate hologram workbench: 1,200–2,400 particle 3D morphs, AI shape chat, Image→3D Hologram &amp; text/number/line/shape callouts</span></div></button>
+        <div class="aw-menu-label">2 · Tool Objects — Studios, Media &amp; Research</div>
+        ${TOOL_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        ${toolPlugins}
+        <button onclick="AssimilisWorld.spawnObject('output')"><span class="ico">${typeIcon('output', 16)}</span><div><strong>Holo Output (3D · Code · Media)</strong><span class="sub">Manipulable hologram stage: 3D CAD, live code, charts, video, audio &amp; multi-slot vault</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Studio (3D Particle Morph Lab)</strong><span class="sub">1,200–2,400 particle 3D morphs, AI shape chat, Image→3D Hologram &amp; callouts</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('video')"><span class="ico">${typeIcon('video', 16)}</span><div><strong>Motion &amp; Video Player</strong><span class="sub">60FPS Canvas Compositor &amp; Camera Orbit</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('doc')"><span class="ico">${typeIcon('doc', 16)}</span><div><strong>Document &amp; Pitch Compiler</strong><span class="sub">Pitch Deck, Whitepaper &amp; Markdown Exporter</span></div></button>
+
         <hr>
-        <div class="aw-menu-label">Integrations (MCP &amp; API)</div>
-        <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">${typeIcon('mcp', 16)}</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across Hermes MCP servers (GitHub, DB, etc.)</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">${typeIcon('api', 16)}</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch with live status &amp; wire pipe</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Operations &amp; Communication</div>
-        <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Command overview: AI spend, agents and jobs, today's plan, alerts &amp; connections</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Communication (Wha Gwan Inbox)</strong><span class="sub">Assimilis communication center: take over, reply, hunt, funnel &amp; AI drafts</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect Channels &amp; Services</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft &amp; webhooks (Wha Gwan is the hub)</span></div></button>
+        <div class="aw-menu-label">2 · Tool Objects — Compute, Data &amp; Documents</div>
+        <button onclick="AssimilisWorld.spawnObject('tpu')"><span class="ico">${typeIcon('tpu', 16)}</span><div><strong>TPU (Token Processing Unit)</strong><span class="sub">Sends an AI only the relevant context, within a budget; shows tokens saved</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('mpu')"><span class="ico">${typeIcon('mpu', 16)}</span><div><strong>MPU (Memory Processing Unit)</strong><span class="sub">Memory you can wire: search, remember, pin, forget</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('ppu')"><span class="ico">${typeIcon('ppu', 16)}</span><div><strong>PPU (Prompt Processing Unit)</strong><span class="sub">Registers, Fast Logic Gates &amp; ALU Switching</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('arci')"><span class="ico">${typeIcon('arci', 16)}</span><div><strong>ARCI (Real compiler &amp; interpreter)</strong><span class="sub">Runs code for real in the server sandbox; parameters as inputs; save as a workflow</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('code')"><span class="ico">${typeIcon('code', 16)}</span><div><strong>ASCI (Learn code)</strong><span class="sub">The AI explains and simulates code in any language, for learning</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('records', undefined, undefined, { template: 'custom', title: 'Records' })"><span class="ico">${svgIcon('table', 16)}</span><div><strong>Records</strong><span class="sub">Flexible structured table / CRM; agents can shape and query it for any job</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('office')"><span class="ico">${typeIcon('office', 16)}</span><div><strong>Spreadsheets &amp; Docs (Excel, Word)</strong><span class="sub">Open business files, turn sheets into records, export to Excel</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('manager')"><span class="ico">${typeIcon('manager', 16)}</span><div><strong>World manager</strong><span class="sub">What is running, what it costs, sleep and wake services, linked devices</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('note')"><span class="ico">${typeIcon('note', 16)}</span><div><strong>Note Document</strong><span class="sub">Book &gt; Section &gt; Page + Letter to Cartridge</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('table')"><span class="ico">${typeIcon('table', 16)}</span><div><strong>Data Table</strong><span class="sub">Spreadsheet rows piped to Graph &amp; AI Brain</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('report')"><span class="ico">${typeIcon('report', 16)}</span><div><strong>PDF Report</strong><span class="sub">A professional PDF from what you wire in, emailed or sent on WhatsApp</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('graph')"><span class="ico">${typeIcon('graph', 16)}</span><div><strong>Algebraic Graph Plotter</strong><span class="sub">Plot f(x) equations, roots &amp; piped data</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('math')"><span class="ico">${typeIcon('math', 16)}</span><div><strong>Math Formula &amp; Pipe</strong><span class="sub">KaTeX + f(x), f'(x), ∫f(x)dx evaluator</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('circuit')"><span class="ico">${typeIcon('circuit', 16)}</span><div><strong>Logic Circuit Simulator</strong><span class="sub">Multi-gate switches, probes &amp; truth tables</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('quiz')"><span class="ico">${typeIcon('quiz', 16)}</span><div><strong>Quiz</strong><span class="sub">Practice questions with scores and explanations</span></div></button>
+
         <hr>
-        <div class="aw-menu-label">Automation &amp; Workspace</div>
-        <button onclick="AssimilisWorld.spawnObject('automation')"><span class="ico">${typeIcon('automation', 16)}</span><div><strong>Automation</strong><span class="sub">Runs on the server on a schedule, from your website's events, or on demand</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('report')"><span class="ico">${typeIcon('report', 16)}</span><div><strong>PDF report</strong><span class="sub">A professional PDF from what you wire in, emailed and sent on WhatsApp every month</span></div></button>
-        <button onclick="AssimilisWorld.addSelfReview()"><span class="ico">${svgIcon('spark', 16)}</span><div><strong>Weekly self-review</strong><span class="sub">Assimilis reviews how this canvas is used and proposes improvements</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('tasks')"><span class="ico">${typeIcon('tasks', 16)}</span><div><strong>Scheduled Tasks</strong><span class="sub">Jobs Assimilis runs on a schedule: run, pause, create</span></div></button>
+        <div class="aw-menu-label">3 · System Objects (OS Centers, Modes &amp; Substrate)</div>
+        <button onclick="AssimilisWorld.spawnObject('comms')"><span class="ico">${typeIcon('comms', 16)}</span><div><strong>Wha Gwan · Communication Center</strong><span class="sub">Assimilis communication hub: WhatsApp, client inbox, hunt mode, funnel &amp; AI drafts</span></div></button>
+        <button onclick="AssimilisWorld.openMemory()"><span class="ico">${typeIcon('memory', 16)}</span><div><strong>Assimilis Memory</strong><span class="sub">Unified notes vault (Obsidian), agent memory stores, Graphify &amp; board</span></div></button>
+        ${SYSTEM_APP_ORDER.filter((id) => id !== 'wahgwan').map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
+        <button onclick="AssimilisWorld.spawnApp('sysmap')"><span class="ico">${typeIcon('sysmap', 16)}</span><div><strong>System Map</strong><span class="sub">The server, this canvas and all objects as one live galaxy</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('main')"><span class="ico">${typeIcon('main', 16)}</span><div><strong>Main Object</strong><span class="sub">Command overview: AI spend, agents and jobs, today's plan, alerts &amp; connections</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('manager')"><span class="ico">${typeIcon('manager', 16)}</span><div><strong>World Manager</strong><span class="sub">What is running, what it costs, sleep and wake services, linked devices</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('board')"><span class="ico">${typeIcon('board', 16)}</span><div><strong>Workboard</strong><span class="sub">Cards by stage: triage, to do, running, done</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('skills')"><span class="ico">${typeIcon('skills', 16)}</span><div><strong>Skills</strong><span class="sub">What the agent knows how to do; turn skills on or off</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('tasks')"><span class="ico">${typeIcon('tasks', 16)}</span><div><strong>Scheduled Tasks</strong><span class="sub">Jobs Assimilis runs on a schedule: run, pause, create</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('automation')"><span class="ico">${typeIcon('automation', 16)}</span><div><strong>Automation</strong><span class="sub">Runs on the server on a schedule, from events, or on demand</span></div></button>
+        <button onclick="AssimilisWorld.addSelfReview()"><span class="ico">${svgIcon('spark', 16)}</span><div><strong>Weekly Self-Review</strong><span class="sub">Assimilis reviews how this canvas is used and proposes improvements</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('skills')"><span class="ico">${typeIcon('skills', 16)}</span><div><strong>Skills</strong><span class="sub">What agents know how to do; turn skills on or off</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('logs')"><span class="ico">${typeIcon('logs', 16)}</span><div><strong>Logs</strong><span class="sub">The agent, error and gateway logs</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Build Systems &amp; Recipes</div>
+        <button onclick="AssimilisWorld.spawnObject('frame')"><span class="ico">${typeIcon('frame', 16)}</span><div><strong>Container Frame (Subgraph)</strong><span class="sub">Visual frame to group &amp; move objects together</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('subcanvas')"><span class="ico">${typeIcon('subcanvas', 16)}</span><div><strong>Sub-canvas</strong><span class="sub">A canvas inside this canvas, with inputs and outputs like a function</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('port_in')"><span class="ico">${typeIcon('port_in', 16)}</span><div><strong>Input</strong><span class="sub">Inside a sub-canvas: receives what is wired into it</span></div></button>
-        <button onclick="AssimilisWorld.spawnObject('port_out')"><span class="ico">${typeIcon('port_out', 16)}</span><div><strong>Output</strong><span class="sub">Inside a sub-canvas: sends its value out</span></div></button>
-        ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${jsStr(r.id)}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
-        <hr>
-        <div class="aw-menu-label">Internal &amp; Custom Objects</div>
-        ${internalMenuHtml()}
-        ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${jsStr(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
-        <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
-        <hr>
-        <div class="aw-menu-label">Agent OS &amp; System Substrate</div>
+        <button onclick="AssimilisWorld.spawnObject('port_in')"><span class="ico">${typeIcon('port_in', 16)}</span><div><strong>Input Port</strong><span class="sub">Inside a sub-canvas: receives what is wired into it</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('port_out')"><span class="ico">${typeIcon('port_out', 16)}</span><div><strong>Output Port</strong><span class="sub">Inside a sub-canvas: sends its value out</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('eden_graph')"><span class="ico">${typeIcon('eden_graph', 16)}</span><div><strong>Eden Knowledge Graph</strong><span class="sub">Installed Skills, Memory &amp; Click-to-Spawn</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('process_bus')"><span class="ico">${typeIcon('process_bus', 16)}</span><div><strong>Process &amp; Task Bus</strong><span class="sub">Live Hermes Daemons (:8790/:8792) &amp; Telemetry</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('vault')"><span class="ico">${typeIcon('vault', 16)}</span><div><strong>Tenant Scope Vault</strong><span class="sub">Prime vs Burmonte vs Jahtaria Isolation</span></div></button>
+        ${RECIPES.map((r) => `<button onclick="AssimilisWorld.buildRecipe('${jsStr(r.id)}')"><span class="ico">${svgIcon('layers', 16)}</span><div><strong>${escHtml(r.name)}</strong><span class="sub">${escHtml(r.description)}</span></div></button>`).join('')}
+        ${internalMenuHtml()}
+        ${loadObjectTypes().slice(-12).reverse().map((d) => `<button onclick="AssimilisWorld.spawnObject('custom', undefined, undefined, { defId: '${jsStr(d.id)}' })"><span class="ico">${svgIcon(d.glyph || 'chip', 16)}</span><div><strong>${escHtml(d.name)}</strong><span class="sub">${escHtml(d.description || 'Made by ' + (d.author === 'you' ? 'you' : 'Assimilis'))}</span></div></button>`).join('')}
+        <button onclick="AssimilisWorld.openObjectMaker()"><span class="ico">${svgIcon('plus', 16)}</span><div><strong>Make an object…</strong><span class="sub">Describe a new kind of object and Assimilis writes it, or write it yourself</span></div></button>
+
+        <hr>
+        <div class="aw-menu-label">4 · External Objects (Outside Apps, MCP &amp; APIs)</div>
+        <button onclick="AssimilisWorld.spawnObject('external')"><span class="ico">${typeIcon('external', 16)}</span><div><strong>External App / Service</strong><span class="sub">Connect standalone apps from outside Assimilis (Quantgent, Vigil AI SOC, ERPNext, Chatwoot, custom HTTP/MCP)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('mcp')"><span class="ico">${typeIcon('mcp', 16)}</span><div><strong>MCP Tool Runner (Client)</strong><span class="sub">Execute tools across external MCP servers (GitHub, DB, external apps)</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('api')"><span class="ico">${typeIcon('api', 16)}</span><div><strong>REST API &amp; Webhook Client</strong><span class="sub">HTTP GET/POST/JSON fetch to outside services with live status &amp; wire pipe</span></div></button>
+        <button onclick="AssimilisWorld.spawnObject('bizhub')"><span class="ico">${typeIcon('bizhub', 16)}</span><div><strong>Connect Channels &amp; Services</strong><span class="sub">WhatsApp, Gmail, Google Workspace, Microsoft &amp; webhooks (routed into Wha Gwan)</span></div></button>
       `);
     },
 
@@ -29950,6 +30102,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     pluginCheck(objId) { const o = getObject(objId); if (o) pluginRefresh(o, true); },
     pluginSetUrl(objId, url) { return pluginSetUrl(objId, url); },
+    externalSave(objId) { return externalSave(objId); },
+    externalCheck(objId) { return externalCheck(objId); },
     // The studio (Open Higgsfield · assimilated)
     studioKind(objId, k) {
       const o = getObject(objId); if (!o || !['image', 'video'].includes(k)) return;

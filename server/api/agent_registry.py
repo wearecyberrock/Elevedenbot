@@ -1,60 +1,93 @@
-"""Canonical Assimilis V2 Agent Registry — every agent separated cleanly by type.
+"""Canonical Assimilis V2 4-Pillar Object Taxonomy & Agent Registry.
 
 Single source of truth for:
-* The Core (server/static/assimilis-command.js) — sub-orbit bundles, type filter pills, directory drawer
-* Universal Delegation (server/api/agent_delegation.py & server/hermes-plugins/agent_delegation)
+* The Core (server/static/assimilis-command.js) — separate rings & directory for Agents, Tools, Systems, External
+* Universal Delegation (server/api/agent_delegation.py & server/hermes-plugins/agent_delegation) — ONLY real Agents
 * Unified Model Assignment (server/api/agent_models.py & GET /api/agents/registry)
 
-Categories (in display order):
-  1. personal — Personal & Team Bots (OpenMausBot, Companion, Bot Kit, HES)
-  2. coding   — Coding & Engineering (Hermes, OpenCode, Bot HQ, Hermes WebUI)
-  3. image    — Image, Video & Design (Open Design, Higgsfield, Carmic, Holo Studio, Holo Output)
-  4. ops      — Messaging, Research & Ops (Wha Gwan, Agent Reach, Quantgent, Chappa)
+4 Pillars (owner-defined 2026-11-26):
+  1. agent    — Real autonomous Agents & multi-agent workspaces (ONLY these 8 are delegatable)
+                  • personal: OpenMausBot, Bot Kit, Companion (Roamies)
+                  • coding:   Hermes, OpenCode, T3 Code, Bot HQ
+                  • design:   Open Design
+  2. tool     — Tool Objects used by humans AND agents (NOT agents):
+                Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
+  3. system   — System Objects / Assimilis OS centers & modes (NOT agents):
+                Wha Gwan (Communication Center), Assimilis Memory, Chappa (Security & OSINT mode),
+                HES, UWI Academic, Hermes WebUI
+  4. external — External Objects / standalone apps & outside services connected from outside:
+                Saved external connectors (Quantgent, Vigil AI SOC, external CRM/ERP/MCP services)
 """
 from __future__ import annotations
 
 from typing import Any
+
+PILLARS: list[dict[str, Any]] = [
+    {
+        "id": "agent",
+        "label": "Agent Objects",
+        "short": "Agents",
+        "description": "Autonomous AI agents and multi-agent workspaces that plan, use tools, and take delegated tasks.",
+        "order": 0,
+    },
+    {
+        "id": "tool",
+        "label": "Tool Objects",
+        "short": "Tools",
+        "description": "Creative studios, editors, voice/capture utilities, and research tools used by humans and agents.",
+        "order": 1,
+    },
+    {
+        "id": "system",
+        "label": "System Objects",
+        "short": "System",
+        "description": "Assimilis OS centers, modes, and administration surfaces (Communication Center, Memory, Chappa, HES).",
+        "order": 2,
+    },
+    {
+        "id": "external",
+        "label": "External Objects",
+        "short": "External",
+        "description": "Standalone products and outside services Assimilis connects to from the outside via HTTP, API, or MCP.",
+        "order": 3,
+    },
+]
 
 AGENT_CATEGORIES: list[dict[str, Any]] = [
     {
         "id": "personal",
         "label": "Personal & Bots",
         "short": "Personal",
-        "description": "Personal assistants, multi-bot workspaces, desktop companion, and life/productivity systems.",
+        "description": "Multi-bot personal/team workspaces, Bot Mode/email/Mac automation, and desktop companion.",
         "order": 0,
     },
     {
         "id": "coding",
         "label": "Coding & Engine",
         "short": "Coding",
-        "description": "Core AI engine, coding agents, specialist dev squads, and plugin dashboards.",
+        "description": "Core Hermes orchestrator, coding agents, coding control planes, and specialist dev squads.",
         "order": 1,
     },
     {
-        "id": "image",
-        "label": "Image, Video & Design",
-        "short": "Image & Design",
-        "description": "Visual design briefs, AI image/video generation, motion comics, and 3D hologram studios.",
+        "id": "design",
+        "label": "Design",
+        "short": "Design",
+        "description": "UI/UX, design systems, layout, and brand direction agent.",
         "order": 2,
-    },
-    {
-        "id": "ops",
-        "label": "Messaging, Research & Ops",
-        "short": "Messaging & Ops",
-        "description": "Client messaging, web intelligence, trading desk, and security/OSINT operations.",
-        "order": 3,
     },
 ]
 
 CATEGORY_BY_ID: dict[str, dict[str, Any]] = {c["id"]: c for c in AGENT_CATEGORIES}
 
+# ── Pillar 1: REAL AGENTS ONLY (8) ───────────────────────────────────────────
 AGENTS: list[dict[str, Any]] = [
-    # ── Personal & Bots ─────────────────────────────────────────────────────
+    # Personal & Bots
     {
         "id": "openmausbot",
         "label": "OpenMausBot",
         "icon": "mausbot",
         "accent": "#c084fc",
+        "kind": "agent",
         "category": "personal",
         "category_label": "Personal",
         "info": "Multi-bot personal & team workspace with built-in browser, routines & shared models",
@@ -68,30 +101,14 @@ AGENTS: list[dict[str, Any]] = [
         "aliases": ["mausbot", "openmaus", "maus", "open-mausbot", "open_mausbot", "personal-bots"],
     },
     {
-        "id": "companion",
-        "label": "Companion",
-        "icon": "companion",
-        "accent": "#f472b6",
-        "category": "personal",
-        "category_label": "Personal",
-        "info": "Roamies, the Assimilis Companion on your desktop",
-        "url": "",
-        "engine": False,
-        "app_id": "",
-        "multi_agent": False,
-        "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["text", "audio"],
-        "aliases": ["roamies", "roamie", "desktop-companion", "pet"],
-    },
-    {
         "id": "botkit",
         "label": "Bot Kit",
         "icon": "botkit",
         "accent": "#fb923c",
+        "kind": "agent",
         "category": "personal",
         "category_label": "Personal",
-        "info": "Bot Mode chat, Email Drafts, Remote Mac CUA & Slack plugins",
+        "info": "Bot Mode chat, Email Drafts, Remote Mac CUA & Slack agent",
         "url": "../botkit",
         "engine": True,
         "app_id": "botkit",
@@ -102,31 +119,33 @@ AGENTS: list[dict[str, Any]] = [
         "aliases": ["bot-kit", "grokbot", "email-drafts", "remote-mac", "remote-cua"],
     },
     {
-        "id": "hes",
-        "label": "HES",
-        "icon": "hes",
-        "accent": "#34d399",
+        "id": "companion",
+        "label": "Companion",
+        "icon": "companion",
+        "accent": "#f472b6",
+        "kind": "agent",
         "category": "personal",
         "category_label": "Personal",
-        "info": "Human Efficiency System — stats, quests, habits & life ops",
-        "url": "/hes",
+        "info": "Roamies, the Assimilis Companion agent on your desktop",
+        "url": "",
         "engine": False,
-        "app_id": "hes",
+        "app_id": "",
         "multi_agent": False,
         "tool": False,
         "delegatable": True,
-        "preferred_model_types": ["text"],
-        "aliases": ["human-efficiency", "human-efficiency-system", "quests", "habits"],
+        "preferred_model_types": ["text", "audio"],
+        "aliases": ["roamies", "roamie", "desktop-companion", "pet"],
     },
-    # ── Coding & Engine ─────────────────────────────────────────────────────
+    # Coding & Engine
     {
         "id": "hermes",
         "label": "Hermes",
         "icon": "hermes",
         "accent": "#a855f7",
+        "kind": "agent",
         "category": "coding",
         "category_label": "Coding",
-        "info": "The core engine: runs every agent, skills, memory & Antigravity",
+        "info": "The core agent engine: orchestrates agents, tools, skills, memory & Antigravity",
         "url": "../sessions",
         "engine": True,
         "app_id": "",
@@ -141,6 +160,7 @@ AGENTS: list[dict[str, Any]] = [
         "label": "OpenCode",
         "icon": "opencode",
         "accent": "#38bdf8",
+        "kind": "agent",
         "category": "coding",
         "category_label": "Coding",
         "info": "Full coding, debugging & refactoring agent with diffs and approvals",
@@ -158,6 +178,7 @@ AGENTS: list[dict[str, Any]] = [
         "label": "T3 Code",
         "icon": "t3code",
         "accent": "#22d3ee",
+        "kind": "agent",
         "category": "coding",
         "category_label": "Coding",
         "info": "Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)",
@@ -175,6 +196,7 @@ AGENTS: list[dict[str, Any]] = [
         "label": "Bot HQ",
         "icon": "bothq",
         "accent": "#818cf8",
+        "kind": "agent",
         "category": "coding",
         "category_label": "Coding",
         "info": "All Agents in One: multi-agent specialist squad (Lead, Coder, Researcher, Reviewer)",
@@ -187,31 +209,15 @@ AGENTS: list[dict[str, Any]] = [
         "preferred_model_types": ["text", "code"],
         "aliases": ["bot-hq", "all-agents-in-one", "aaio", "team", "swarm", "squad"],
     },
-    {
-        "id": "hermes-ui",
-        "label": "Hermes WebUI",
-        "icon": "hermes-ui",
-        "accent": "#94a3b8",
-        "category": "coding",
-        "category_label": "Coding",
-        "info": "Full Hermes v0.23.3 dashboard & native Plugins view (Remote Mac, Slack)",
-        "url": "../hermes-ui/",
-        "engine": True,
-        "app_id": "hermes-ui",
-        "multi_agent": False,
-        "tool": True,
-        "delegatable": False,
-        "preferred_model_types": ["text", "code"],
-        "aliases": ["hermes-webui", "hermesui", "plugins"],
-    },
-    # ── Image, Video & Design ───────────────────────────────────────────────
+    # Design
     {
         "id": "opendesign",
         "label": "Open Design",
         "icon": "opendesign",
         "accent": "#ec4899",
-        "category": "image",
-        "category_label": "Image & Design",
+        "kind": "agent",
+        "category": "design",
+        "category_label": "Design",
         "info": "Design agent: UI briefs, design systems, layouts & brand kits",
         "url": "../design/",
         "engine": True,
@@ -222,55 +228,127 @@ AGENTS: list[dict[str, Any]] = [
         "preferred_model_types": ["image", "text", "code"],
         "aliases": ["open-design", "design", "assimilis-design", "ui-design", "designer"],
     },
-    {
-        "id": "higgsfield",
-        "label": "Higgsfield",
-        "icon": "higgsfield",
-        "accent": "#f59e0b",
-        "category": "image",
-        "category_label": "Image & Design",
-        "info": "AI image & video generation studio (Flux, Kling, Wan, ComfyUI)",
-        "url": "../higgsfield",
-        "engine": True,
-        "app_id": "",
-        "multi_agent": False,
-        "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["image", "video"],
-        "aliases": ["open-higgsfield", "studio", "image", "images", "video", "media"],
-    },
+]
+
+# ── Pillar 2: TOOL OBJECTS (Studios, editors & utilities — NOT agents) ───────
+TOOLS: list[dict[str, Any]] = [
     {
         "id": "carmic",
         "label": "Carmic",
         "icon": "carmic",
         "accent": "#60a5fa",
-        "category": "image",
-        "category_label": "Image & Design",
-        "info": "Motion comics, video editor, proof sheets & clips",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "Creative Studio",
+        "info": "Motion comics, video editor, proof sheets & clips (for human + agent use)",
         "url": "../world?solo=carmic",
         "engine": True,
         "app_id": "carmic",
-        "multi_agent": False,
         "tool": True,
-        "delegatable": True,
-        "preferred_model_types": ["image", "video"],
+        "delegatable": False,
         "aliases": ["carmic-studio", "comics", "clips", "video-editor"],
+    },
+    {
+        "id": "higgsfield",
+        "label": "Open Higgsfield",
+        "icon": "higgsfield",
+        "accent": "#f59e0b",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "Creative Studio",
+        "info": "AI image & video generation studio (Flux, Kling, Wan, ComfyUI)",
+        "url": "../higgsfield",
+        "engine": True,
+        "app_id": "",
+        "tool": True,
+        "delegatable": False,
+        "aliases": ["open-higgsfield", "studio", "image-studio", "video-studio"],
+    },
+    {
+        "id": "voicestudio",
+        "label": "VoiceStudio",
+        "icon": "voicestudio",
+        "accent": "#a78bfa",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "Audio & Capture",
+        "info": "AI voice studio (Fish Audio + Edge Neural): profiles, stories, transcripts & dubs",
+        "url": "../world?solo=voicestudio",
+        "engine": True,
+        "app_id": "",
+        "tool": True,
+        "delegatable": False,
+        "aliases": ["voice-studio", "tts", "dubbing"],
+    },
+    {
+        "id": "openwhispr",
+        "label": "OpenWhispr",
+        "icon": "openwhispr",
+        "accent": "#34d399",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "Audio & Capture",
+        "info": "Voice typing & dictation across apps with local or cloud speech models",
+        "url": "../world?solo=openwhispr",
+        "engine": True,
+        "app_id": "",
+        "tool": True,
+        "delegatable": False,
+        "aliases": ["dictation", "whisper-flow"],
+    },
+    {
+        "id": "cap",
+        "label": "Cap",
+        "icon": "cap",
+        "accent": "#f87171",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "Audio & Capture",
+        "info": "Screen & webcam recorder with shareable clips",
+        "url": "../world?solo=cap",
+        "engine": True,
+        "app_id": "",
+        "tool": True,
+        "delegatable": False,
+        "aliases": ["screen-recorder", "recorder"],
+    },
+    {
+        "id": "agent-reach",
+        "label": "Agent Reach",
+        "icon": "agent-reach",
+        "accent": "#67e8f9",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "Web & Research",
+        "info": "Multi-platform web & social reader (GitHub, YouTube, Reddit, X, jobs, stocks)",
+        "url": "../world?solo=agent-reach",
+        "engine": True,
+        "app_id": "agent-reach",
+        "tool": True,
+        "delegatable": False,
+        "aliases": ["reach", "web-reader", "intel"],
     },
     {
         "id": "holo-studio",
         "label": "Holo Studio",
         "icon": "holo-studio",
         "accent": "#22d3ee",
-        "category": "image",
-        "category_label": "Image & Design",
-        "info": "Interactive 3D particle morph lab: AI shape chat, Image-to-Hologram & 3D CAD",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "3D & Hologram",
+        "info": "Interactive 3D particle morph lab: AI shape chat, Image-to-Hologram & CAD",
         "url": "../world?solo=holo_morph",
         "engine": True,
         "app_id": "holo-studio",
-        "multi_agent": False,
         "tool": True,
-        "delegatable": True,
-        "preferred_model_types": ["image", "text"],
+        "delegatable": False,
         "aliases": ["holo", "hologram", "holo-morph", "3d", "cad"],
     },
     {
@@ -278,73 +356,131 @@ AGENTS: list[dict[str, Any]] = [
         "label": "Holo Output",
         "icon": "holo-output",
         "accent": "#2dd4bf",
-        "category": "image",
-        "category_label": "Image & Design",
+        "kind": "tool",
+        "category": "tool",
+        "category_label": "Tool",
+        "sub": "3D & Hologram",
         "info": "Iron Man 3D hologram stage: car parts CAD, live code, charts, video & audio",
         "url": "../world?solo=output",
         "engine": True,
         "app_id": "holo-output",
-        "multi_agent": False,
         "tool": True,
-        "delegatable": True,
-        "preferred_model_types": ["image", "video", "audio"],
+        "delegatable": False,
         "aliases": ["output", "holo-stage", "hud"],
     },
-    # ── Messaging, Research & Ops ───────────────────────────────────────────
+]
+
+# ── Pillar 3: SYSTEM OBJECTS (OS centers, modes & admin — NOT agents) ────────
+SYSTEMS: list[dict[str, Any]] = [
     {
         "id": "wahgwan",
         "label": "Wha Gwan",
         "icon": "wahgwan",
         "accent": "#4ade80",
-        "category": "ops",
-        "category_label": "Messaging & Ops",
-        "info": "Business WhatsApp, client inbox, AI replies & follow-ups",
+        "kind": "system",
+        "category": "system",
+        "category_label": "System",
+        "sub": "Communication Center",
+        "info": "Assimilis Communication Center: business WhatsApp, client inbox, hunt mode & follow-ups",
         "url": "/wahgwan",
         "engine": False,
         "app_id": "wahgwan",
-        "multi_agent": False,
         "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["text"],
-        "aliases": ["wha-gwan", "whatsapp", "inbox", "messaging"],
+        "delegatable": False,
+        "aliases": ["wha-gwan", "whatsapp", "inbox", "messaging", "comms"],
     },
     {
-        "id": "agent-reach",
-        "label": "Agent Reach",
-        "icon": "agent-reach",
-        "accent": "#67e8f9",
-        "category": "ops",
-        "category_label": "Messaging & Ops",
-        "info": "Multi-platform web & social intelligence (GitHub, YouTube, Reddit, X)",
-        "url": "../world?solo=agent-reach",
+        "id": "memory",
+        "label": "Assimilis Memory",
+        "icon": "memory",
+        "accent": "#a3b8d6",
+        "kind": "system",
+        "category": "system",
+        "category_label": "System",
+        "sub": "Knowledge & Vault",
+        "info": "Unified Assimilis Memory, Obsidian Markdown vault, Graphify & Supermemory",
+        "url": "../world?solo=memory",
         "engine": True,
-        "app_id": "agent-reach",
-        "multi_agent": False,
+        "app_id": "memory",
         "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["text"],
-        "aliases": ["reach", "research", "web-reader", "intel"],
+        "delegatable": False,
+        "aliases": ["vault", "obsidian", "graphify", "supermemory"],
     },
     {
         "id": "chappa",
         "label": "Chappa",
         "icon": "chappa",
         "accent": "#f87171",
-        "category": "ops",
-        "category_label": "Messaging & Ops",
-        "info": "Security & OSINT mode (God's Red Eye, Blue Team Sekki)",
+        "kind": "system",
+        "category": "system",
+        "category_label": "System",
+        "sub": "Security Mode",
+        "info": "Security & OSINT system mode (God's Red Eye, Blue Team Sekki) — NOT an agent",
         "url": "../chappa",
         "engine": True,
         "app_id": "chappa",
-        "multi_agent": False,
         "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["text", "code"],
-        "aliases": ["security", "osint", "sekki", "soc"],
+        "delegatable": False,
+        "aliases": ["security", "osint", "sekki"],
+    },
+    {
+        "id": "hes",
+        "label": "HES",
+        "icon": "hes",
+        "accent": "#34d399",
+        "kind": "system",
+        "category": "system",
+        "category_label": "System",
+        "sub": "Personal OS",
+        "info": "Human Efficiency System — stats, quests, habits & life operations",
+        "url": "/hes",
+        "engine": False,
+        "app_id": "hes",
+        "tool": False,
+        "delegatable": False,
+        "aliases": ["human-efficiency", "human-efficiency-system", "quests", "habits"],
+    },
+    {
+        "id": "uwi",
+        "label": "UWI Academic",
+        "icon": "uwi",
+        "accent": "#7fa3c4",
+        "kind": "system",
+        "category": "system",
+        "category_label": "System",
+        "sub": "Personal OS",
+        "info": "UWI Mona Academic Intelligence — courses, coursework, timetable & study planner",
+        "url": "../uwi",
+        "engine": True,
+        "app_id": "uwi",
+        "tool": False,
+        "delegatable": False,
+        "aliases": ["uwi-academic", "academics", "study-desk"],
+    },
+    {
+        "id": "hermes-ui",
+        "label": "Hermes WebUI",
+        "icon": "hermes-ui",
+        "accent": "#94a3b8",
+        "kind": "system",
+        "category": "system",
+        "category_label": "System",
+        "sub": "Engine Admin",
+        "info": "Full Hermes v0.23.3 admin dashboard & native Plugins view",
+        "url": "../hermes-ui/",
+        "engine": True,
+        "app_id": "hermes-ui",
+        "tool": False,
+        "delegatable": False,
+        "aliases": ["hermes-webui", "hermesui", "plugins"],
     },
 ]
 
 AGENT_BY_ID: dict[str, dict[str, Any]] = {a["id"]: a for a in AGENTS}
+TOOL_BY_ID: dict[str, dict[str, Any]] = {t["id"]: t for t in TOOLS}
+SYSTEM_BY_ID: dict[str, dict[str, Any]] = {s["id"]: s for s in SYSTEMS}
+OBJECT_BY_ID: dict[str, dict[str, Any]] = {**AGENT_BY_ID, **TOOL_BY_ID, **SYSTEM_BY_ID}
+
 _ALIAS_MAP: dict[str, str] = {}
 for _a in AGENTS:
     _ALIAS_MAP[_a["id"].lower()] = _a["id"]
@@ -354,22 +490,40 @@ for _a in AGENTS:
     for _al in _a.get("aliases") or []:
         _ALIAS_MAP[str(_al).lower()] = _a["id"]
 
+_OBJECT_ALIAS_MAP: dict[str, str] = {}
+for _obj in (*AGENTS, *TOOLS, *SYSTEMS):
+    _OBJECT_ALIAS_MAP[_obj["id"].lower()] = _obj["id"]
+    _OBJECT_ALIAS_MAP[_obj["label"].lower()] = _obj["id"]
+    if _obj.get("app_id"):
+        _OBJECT_ALIAS_MAP[str(_obj["app_id"]).lower()] = _obj["id"]
+    for _al in _obj.get("aliases") or []:
+        _OBJECT_ALIAS_MAP[str(_al).lower()] = _obj["id"]
 
-def resolve_agent_id(name: str) -> str | None:
-    """Resolve any canonical id, display name, appId, or alias to a canonical agent id."""
+
+def _resolve_from(mapping: dict[str, str], name: str) -> str | None:
     clean = str(name or "").strip().lower()
     if not clean:
         return None
-    if clean in _ALIAS_MAP:
-        return _ALIAS_MAP[clean]
+    if clean in mapping:
+        return mapping[clean]
     compact = clean.replace(" ", "-").replace("_", "-")
-    if compact in _ALIAS_MAP:
-        return _ALIAS_MAP[compact]
+    if compact in mapping:
+        return mapping[compact]
     squished = clean.replace(" ", "").replace("-", "").replace("_", "")
-    for key, aid in _ALIAS_MAP.items():
+    for key, oid in mapping.items():
         if key.replace(" ", "").replace("-", "").replace("_", "") == squished:
-            return aid
+            return oid
     return None
+
+
+def resolve_agent_id(name: str) -> str | None:
+    """Resolve any canonical id, display name, appId, or alias to a REAL Agent id only."""
+    return _resolve_from(_ALIAS_MAP, name)
+
+
+def resolve_object_id(name: str) -> str | None:
+    """Resolve an Agent, Tool, or System object id by name or alias."""
+    return _resolve_from(_OBJECT_ALIAS_MAP, name)
 
 
 def get_agent(name: str) -> dict[str, Any] | None:
@@ -377,8 +531,13 @@ def get_agent(name: str) -> dict[str, Any] | None:
     return dict(AGENT_BY_ID[aid]) if aid else None
 
 
+def get_object(name: str) -> dict[str, Any] | None:
+    oid = resolve_object_id(name)
+    return dict(OBJECT_BY_ID[oid]) if oid else None
+
+
 def list_registry(*, include_live: bool = True) -> dict[str, Any]:
-    """Return all categories and agents enriched with current assigned models & live status."""
+    """Return the canonical 4-pillar taxonomy enriched with assigned models, live status, and external apps."""
     assigned: dict[str, dict[str, str]] = {}
     try:
         from api import agent_models
@@ -421,12 +580,39 @@ def list_registry(*, include_live: bool = True) -> dict[str, Any]:
         agents_out.append(row)
         grouped.setdefault(a["category"], []).append(row)
 
+    tools_out = [dict(t) for t in TOOLS]
+    systems_out: list[dict[str, Any]] = []
+    for s in SYSTEMS:
+        row = dict(s)
+        if s["id"] in live_map:
+            row["running"] = live_map[s["id"]]
+        systems_out.append(row)
+
+    external_out: list[dict[str, Any]] = []
+    try:
+        from api import world_external
+        external_out = world_external.list_items()
+    except Exception:
+        external_out = []
+
     categories_out = [
         {**c, "count": len(grouped.get(c["id"], [])), "agents": grouped.get(c["id"], [])}
         for c in AGENT_CATEGORIES
     ]
+    pillar_counts = {
+        "agent": len(agents_out),
+        "tool": len(tools_out),
+        "system": len(systems_out),
+        "external": len(external_out),
+    }
+    pillars_out = [{**p, "count": pillar_counts.get(p["id"], 0)} for p in PILLARS]
+
     return {
+        "pillars": pillars_out,
         "categories": categories_out,
         "agents": agents_out,
+        "tools": tools_out,
+        "systems": systems_out,
+        "external": external_out,
         "total": len(agents_out),
     }

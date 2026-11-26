@@ -16563,9 +16563,14 @@ def handle_get(handler, parsed) -> bool:
         from api import world_booking
         return _booking_reply(handler, *world_booking.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query)))
     if parsed.path == "/api/agents/registry":
-        # Assimilis V2: canonical catalog of all agents separated by type + assigned models.
+        # Assimilis V2: canonical 4-pillar catalog (Agents, Tools, Systems, External) + assigned models.
         from api import agent_registry
         return j(handler, agent_registry.list_registry(include_live=True))
+    if parsed.path == "/api/world/external":
+        # Assimilis V2: list saved External Objects (standalone apps & outside services).
+        from api import world_external
+        payload, status = world_external.handle({"op": "list"})
+        return j(handler, payload, status=status)
     if parsed.path == "/api/agents/delegations":
         # Assimilis V2: recent cross-agent task delegations.
         from api import agent_delegation
@@ -19576,6 +19581,13 @@ def handle_post(handler, parsed) -> bool:
         from api import plugin_objects
 
         payload, status = plugin_objects.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/world/external":
+        # External Objects: standalone apps & outside services connected from outside Assimilis.
+        from api import world_external
+
+        payload, status = world_external.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/main":

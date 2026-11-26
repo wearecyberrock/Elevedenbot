@@ -25,6 +25,7 @@
     hes:           '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v4.5M16 12h4.5M12 16v4.5"/>',
     hermes:        '<path d="M12 3l7 4v10l-7 4-7-4V7z"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3v6.4M12 14.6V21M5 7l4.6 3.5M19 7l-4.6 3.5"/>',
     opencode:      '<path d="M8.5 7.5L3.5 12l5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5.5l-3 13"/>',
+    t3code:        '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
     bothq:         '<circle cx="12" cy="6" r="2.6"/><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M10.5 8.2L7.3 14.6M13.5 8.2l3.2 6.4M8.6 17h6.8"/>',
     'hermes-ui':   '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/>',
     opendesign:    '<path d="M12 19l7-7 2.5 2.5-7 7L10 22z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18"/><circle cx="11" cy="11" r="1.8"/>',
@@ -46,33 +47,23 @@
     return `<svg viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
   }
 
-  // Fallback roster used before first server snapshot arrives
+  // Fallback roster used before first server snapshot arrives (ONLY real autonomous Agents)
   const FALLBACK_AGENTS = [
-    { id: 'openmausbot', label: 'OpenMausBot', icon: 'mausbot', accent: '#c084fc', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../mausbot/' },
-    { id: 'companion',   label: 'Companion',   icon: 'companion', accent: '#f472b6', category: 'personal', category_label: 'Personal', multi_agent: false, delegatable: true, url: '' },
-    { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit', accent: '#fb923c', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../botkit' },
-    { id: 'hes',         label: 'HES',         icon: 'hes', accent: '#34d399', category: 'personal', category_label: 'Personal', multi_agent: false, delegatable: true, url: '/hes' },
-    { id: 'hermes',      label: 'Hermes',      icon: 'hermes', accent: '#a855f7', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../sessions' },
-    { id: 'opencode',    label: 'OpenCode',    icon: 'opencode', accent: '#38bdf8', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: true, url: '../opencode/' },
-    { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq', accent: '#818cf8', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../bothq' },
-    { id: 'hermes-ui',   label: 'Hermes WebUI',icon: 'hermes-ui', accent: '#94a3b8', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: false, url: '../hermes-ui/' },
-    { id: 'opendesign',  label: 'Open Design', icon: 'opendesign', accent: '#ec4899', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '/design/' },
-    { id: 'higgsfield',  label: 'Higgsfield',  icon: 'higgsfield', accent: '#f59e0b', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../higgsfield' },
-    { id: 'carmic',      label: 'Carmic',      icon: 'carmic', accent: '#60a5fa', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../world?solo=carmic' },
-    { id: 'holo-studio', label: 'Holo Studio', icon: 'holo-studio', accent: '#22d3ee', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../world?solo=holo_morph' },
-    { id: 'holo-output', label: 'Holo Output', icon: 'holo-output', accent: '#2dd4bf', category: 'image', category_label: 'Image & Design', multi_agent: false, delegatable: true, url: '../world?solo=output' },
-    { id: 'wahgwan',     label: 'Wha Gwan',    icon: 'wahgwan', accent: '#4ade80', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '/wahgwan' },
-    { id: 'agent-reach', label: 'Agent Reach', icon: 'agent-reach', accent: '#67e8f9', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '../world?solo=agent-reach' },
-    { id: 'quantgent',   label: 'Quantgent',   icon: 'quantgent', accent: '#fbbf24', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '/assimilis/quantgent/' },
-    { id: 'chappa',      label: 'Chappa',      icon: 'chappa', accent: '#f87171', category: 'ops', category_label: 'Messaging & Ops', multi_agent: false, delegatable: true, url: '../chappa' }
+    { id: 'openmausbot', label: 'OpenMausBot', icon: 'mausbot', accent: '#c084fc', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../mausbot/' },
+    { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit', accent: '#fb923c', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../botkit' },
+    { id: 'companion',   label: 'Companion',   icon: 'companion', accent: '#f472b6', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: false, delegatable: true, url: '' },
+    { id: 'hermes',      label: 'Hermes',      icon: 'hermes', accent: '#a855f7', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../sessions' },
+    { id: 'opencode',    label: 'OpenCode',    icon: 'opencode', accent: '#38bdf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: true, url: '../opencode/' },
+    { id: 't3code',      label: 'T3 Code',     icon: 't3code', accent: '#22d3ee', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../t3code/' },
+    { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq', accent: '#818cf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../bothq' },
+    { id: 'opendesign',  label: 'Open Design', icon: 'opendesign', accent: '#ec4899', kind: 'agent', category: 'design', category_label: 'Design', multi_agent: false, delegatable: true, url: '../design/' }
   ];
 
   const CAT_TABS = [
-    { id: 'all', label: 'All' },
+    { id: 'all', label: 'All Agents' },
     { id: 'personal', label: 'Personal' },
     { id: 'coding', label: 'Coding' },
-    { id: 'image', label: 'Image & Design' },
-    { id: 'ops', label: 'Messaging & Ops' }
+    { id: 'design', label: 'Design' }
   ];
 
   // ── API helpers ──────────────────────────────────────────────────────────

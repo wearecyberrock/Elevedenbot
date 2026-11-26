@@ -25,14 +25,15 @@
   // Inner to outer. r: radius (core radii); tilt: how far the orbit leans back; node: which way it leans; speed: rad/s.
   const RINGS = [
     { id: 'promises', label: 'Promises', r: 0.28, tilt: 1.12, node: 0.35, speed: 0.022 },
-    { id: 'brains', label: 'AI brains', r: 0.38, tilt: 1.02, node: 1.45, speed: -0.017 },
-    { id: 'agents', label: 'Agents', r: 0.47, tilt: 0.86, node: 3.10, speed: -0.019 },   // Assimilis V2: the agents
-    { id: 'memory', label: 'Memory', r: 0.53, tilt: 1.24, node: 2.55, speed: 0.013 },
-    { id: 'skills', label: 'Skills', r: 0.62, tilt: 1.36, node: 5.00, speed: 0.012 },    // Assimilis V2: Hermes skills
-    { id: 'tools', label: 'Tools', r: 0.70, tilt: 0.94, node: 3.70, speed: -0.011 },
-    { id: 'records', label: 'Business records', r: 0.78, tilt: 1.18, node: 4.60, speed: 0.009 },
-    { id: 'canvas', label: 'On this canvas', r: 0.87, tilt: 1.08, node: 5.45, speed: -0.007 },
-    { id: 'server', label: 'This server', r: 0.95, tilt: 1.30, node: 0.95, speed: 0.005 }
+    { id: 'brains', label: 'AI brains', r: 0.37, tilt: 1.02, node: 1.45, speed: -0.017 },
+    { id: 'agents', label: 'Agents', r: 0.45, tilt: 0.86, node: 3.10, speed: -0.019 },     // Pillar 1: Real Agents
+    { id: 'memory', label: 'Memory', r: 0.52, tilt: 1.24, node: 2.55, speed: 0.013 },
+    { id: 'skills', label: 'Skills', r: 0.60, tilt: 1.36, node: 5.00, speed: 0.012 },      // Hermes skills
+    { id: 'tools', label: 'Tools', r: 0.68, tilt: 0.94, node: 3.70, speed: -0.011 },       // Pillar 2: Tool Objects
+    { id: 'records', label: 'Records', r: 0.76, tilt: 1.18, node: 4.60, speed: 0.009 },
+    { id: 'canvas', label: 'On this canvas', r: 0.83, tilt: 1.08, node: 5.45, speed: -0.007 },
+    { id: 'server', label: 'System', r: 0.90, tilt: 1.30, node: 0.95, speed: 0.005 },      // Pillar 3: System Objects
+    { id: 'external', label: 'External', r: 0.97, tilt: 0.78, node: 2.05, speed: -0.006 }  // Pillar 4: External Objects
   ];
   RINGS.forEach((g, i) => { g.i = i; g.ct = Math.cos(g.tilt); g.st = Math.sin(g.tilt); g.cn = Math.cos(g.node); g.sn = Math.sin(g.node); });
   const RING_BY = new Map(RINGS.map((g) => [g.id, g]));

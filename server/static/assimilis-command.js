@@ -1,81 +1,109 @@
-/* Assimilis V2 command centre: what the Core adds on top of V1's Jarvis Core.
+/* Assimilis V2 command centre: the 4-pillar Object Taxonomy on the Core.
  *
- * - Agents ring, separated cleanly by type into 4 sub-orbits:
- *     1. Personal       (OpenMausBot, Companion, Bot Kit, HES)
- *     2. Coding         (Hermes, OpenCode, Bot HQ, Hermes WebUI)
- *     3. Image & Design (Open Design, Higgsfield, Carmic, Holo Studio, Holo Output)
- *     4. Messaging & Ops (Wha Gwan, Agent Reach, Quantgent, Chappa)
- * - Unified cross-agent Model Picker (GET /api/models/all) grouped by model type (Text, Code, Image,
- *   Video, Audio, Embedding) sharing Assimilis, Antigravity, OpenMausBot, OpenCode & Studio models.
- * - Direct Task Delegation from the Core (right-click any agent or open the Agents Directory) calling
- *   POST /api/agents/delegate.
- * - Core filter: Everything / Agents (+ type sub-filter) / Memory / Skills / System.
+ *   1. Agent Objects    (Agents ring)   — Real autonomous agents ONLY:
+ *        • Personal: OpenMausBot, Bot Kit, Companion
+ *        • Coding:   Hermes, OpenCode, T3 Code, Bot HQ
+ *        • Design:   Open Design
+ *   2. Tool Objects     (Tools ring)    — Studios & utilities humans + agents use:
+ *        Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
+ *   3. System Objects   (System ring)   — Assimilis OS centers & modes (NOT agents):
+ *        Wha Gwan (Communication Center), Assimilis Memory, Chappa (Security & OSINT mode),
+ *        HES, UWI Academic, Hermes WebUI
+ *   4. External Objects (External ring) — Standalone apps & outside services connected via HTTP/API/MCP
+ *        (Quantgent, Vigil AI SOC, external CRMs/ERPs, etc. from /api/world/external)
  *
- * Hooks used in assimilis-notes.js: coreGraph() asks agentNodes / skillNodes / memoryFileNodes / filterGraph;
- * corePick() asks pick(); the Core's right-click calls onContext(). Panels go through window.AssimilisHolo.
+ * Hooks used in assimilis-notes.js: coreGraph() asks agentNodes / toolNodes / systemNodes / externalNodes /
+ * skillNodes / memoryFileNodes / filterGraph; corePick() asks pick(); right-click calls onContext().
  */
 (function () {
   'use strict';
   if (typeof window === 'undefined' || window.AssimilisCommand) return;
 
   const AGENT_CATEGORIES = [
-    { id: 'all', label: 'All Types', short: 'All' },
+    { id: 'all', label: 'All Agents', short: 'All' },
     { id: 'personal', label: 'Personal & Bots', short: 'Personal' },
     { id: 'coding', label: 'Coding & Engine', short: 'Coding' },
-    { id: 'image', label: 'Image, Video & Design', short: 'Image & Design' },
-    { id: 'ops', label: 'Messaging, Research & Ops', short: 'Messaging & Ops' }
+    { id: 'design', label: 'Design', short: 'Design' }
   ];
   const CAT_SHORT = Object.fromEntries(AGENT_CATEGORIES.map((c) => [c.id, c.short]));
 
-  // Dashboards: engine pages are relative to the engine (works at / on a desktop and /assimilis/ on the VPS);
-  // gateway pages (HES, Wha Gwan) are at the site root in both.
+  // Pillar 1: REAL AGENTS ONLY (8)
   const AGENTS = [
     // Personal & Bots
-    { id: 'openmausbot', label: 'OpenMausBot', category: 'personal', multiAgent: true, delegatable: true,
+    { id: 'openmausbot', label: 'OpenMausBot', kind: 'agent', category: 'personal', multiAgent: true, delegatable: true,
       info: 'Multi-bot personal & team workspace with browser, routines & shared models', url: '../mausbot/', engine: true, preferredType: 'text' },
-    { id: 'companion', label: 'Companion', category: 'personal', delegatable: true,
-      info: 'Roamies, the Assimilis Companion on your desktop', url: '', preferredType: 'text' },
-    { id: 'botkit', label: 'Bot Kit', category: 'personal', multiAgent: true, delegatable: true,
-      info: 'Bot Mode chat, Email Drafts, Remote Mac CUA & Slack plugins', url: '../botkit', engine: true, preferredType: 'text' },
-    { id: 'hes', label: 'HES', category: 'personal', delegatable: true,
-      info: 'Human Efficiency System — stats, quests, habits & life ops', url: '/hes', preferredType: 'text' },
+    { id: 'botkit', label: 'Bot Kit', kind: 'agent', category: 'personal', multiAgent: true, delegatable: true,
+      info: 'Bot Mode chat, Email Drafts, Remote Mac CUA & Slack agent', url: '../botkit', engine: true, preferredType: 'text' },
+    { id: 'companion', label: 'Companion', kind: 'agent', category: 'personal', delegatable: true,
+      info: 'Roamies, the Assimilis Companion agent on your desktop', url: '', preferredType: 'text' },
     // Coding & Engine
-    { id: 'hermes', label: 'Hermes', category: 'coding', multiAgent: true, delegatable: true,
-      info: 'The core engine: runs every agent, skills, memory & Antigravity', url: '../sessions', engine: true, preferredType: 'text' },
-    { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true, category: 'coding', delegatable: true, preferredType: 'code' },
-    { id: 't3code', label: 'T3 Code', category: 'coding', multiAgent: true, delegatable: true,
+    { id: 'hermes', label: 'Hermes', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
+      info: 'The core engine: orchestrates agents, tools, skills, memory & Antigravity', url: '../sessions', engine: true, preferredType: 'text' },
+    { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true, kind: 'agent', category: 'coding', delegatable: true, preferredType: 'code' },
+    { id: 't3code', label: 'T3 Code', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
       info: 'Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)', url: '../t3code/', engine: true, preferredType: 'code' },
-    { id: 'bothq', label: 'Bot HQ', category: 'coding', multiAgent: true, delegatable: true,
+    { id: 'bothq', label: 'Bot HQ', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
       info: 'All Agents in One: specialist squad (Lead, Coder, Researcher, Reviewer)', url: '../bothq', engine: true, preferredType: 'code' },
-    { id: 'hermes-ui', label: 'Hermes WebUI', category: 'coding', tool: true, delegatable: false,
-      info: 'Full Hermes v0.23.3 dashboard & native Plugins view (Remote Mac, Slack)', url: '../hermes-ui/', engine: true, preferredType: 'text' },
-    // Image, Video & Design
-    { id: 'opendesign', label: 'Open Design', category: 'image', delegatable: true,
-      info: 'Design agent: UI briefs, design systems, layouts & brand kits', url: '../design/', engine: true, preferredType: 'image' },
-    { id: 'higgsfield', label: 'Higgsfield', category: 'image', delegatable: true,
-      info: 'AI image & video generation studio (Flux, Kling, Wan, ComfyUI)', url: '../higgsfield', engine: true, preferredType: 'image' },
-    { id: 'carmic', label: 'Carmic', category: 'image', tool: true, delegatable: true,
-      info: 'Motion comics, video editor, proof sheets & clips', url: '../world?solo=carmic', engine: true, preferredType: 'video' },
-    { id: 'holo-studio', label: 'Holo Studio', category: 'image', tool: true, delegatable: true,
-      info: 'Interactive 3D particle morph lab: AI shape chat, Image-to-Hologram & CAD', url: '../world?solo=holo_morph', engine: true, preferredType: 'image' },
-    { id: 'holo-output', label: 'Holo Output', category: 'image', tool: true, delegatable: true,
-      info: 'Iron Man 3D hologram stage: car parts CAD, live code, charts, video & audio', url: '../world?solo=output', engine: true, preferredType: 'image' },
-    // Messaging, Research & Ops
-    { id: 'wahgwan', label: 'Wha Gwan', category: 'ops', delegatable: true,
-      info: 'Business WhatsApp, client inbox, AI replies & follow-ups', url: '/wahgwan', preferredType: 'text' },
-    { id: 'agent-reach', label: 'Agent Reach', category: 'ops', delegatable: true,
-      info: 'Multi-platform web & social intelligence (GitHub, YouTube, Reddit, X)', url: '../world?solo=agent-reach', engine: true, preferredType: 'text' },
-    { id: 'chappa', label: 'Chappa', category: 'ops', delegatable: true,
-      info: 'Security & OSINT mode (God\'s Red Eye, Blue Team Sekki)', url: '../chappa', engine: true, preferredType: 'text' }
+    // Design
+    { id: 'opendesign', label: 'Open Design', kind: 'agent', category: 'design', delegatable: true,
+      info: 'Design agent: UI briefs, design systems, layouts & brand kits', url: '../design/', engine: true, preferredType: 'image' }
   ];
 
-  const FILTERS = [['all', 'Everything'], ['agents', 'Agents'], ['memory', 'Memory'], ['skills', 'Skills'], ['system', 'System']];
+  // Pillar 2: TOOL OBJECTS (Studios, editors & utilities — NOT agents)
+  const TOOLS = [
+    { id: 'carmic', label: 'Carmic', kind: 'tool', sub: 'Creative Studio',
+      info: 'Motion comics, video editor, proof sheets & clips (human + agent tool)', url: '../world?solo=carmic', engine: true },
+    { id: 'higgsfield', label: 'Open Higgsfield', kind: 'tool', sub: 'Creative Studio',
+      info: 'AI image & video generation studio (Flux, Kling, Wan, ComfyUI)', url: '../higgsfield', engine: true },
+    { id: 'voicestudio', label: 'VoiceStudio', kind: 'tool', sub: 'Audio & Capture',
+      info: 'Fish Audio + Edge Neural voice studio: profiles, stories & dubs', url: '../world?solo=voicestudio', engine: true },
+    { id: 'openwhispr', label: 'OpenWhispr', kind: 'tool', sub: 'Audio & Capture',
+      info: 'Voice typing & dictation across apps', url: '../world?solo=openwhispr', engine: true },
+    { id: 'cap', label: 'Cap', kind: 'tool', sub: 'Audio & Capture',
+      info: 'Screen & webcam recorder with shareable clips', url: '../world?solo=cap', engine: true },
+    { id: 'agent-reach', label: 'Agent Reach', kind: 'tool', sub: 'Web & Research',
+      info: 'Multi-platform web & social reader (GitHub, YouTube, Reddit, X)', url: '../world?solo=agent-reach', engine: true },
+    { id: 'holo-studio', label: 'Holo Studio', kind: 'tool', sub: '3D & Hologram',
+      info: 'Interactive 3D particle morph lab: AI shape chat, Image-to-Hologram & CAD', url: '../world?solo=holo_morph', engine: true },
+    { id: 'holo-output', label: 'Holo Output', kind: 'tool', sub: '3D & Hologram',
+      info: 'Iron Man 3D hologram stage: 3D CAD, live code, charts, video & audio', url: '../world?solo=output', engine: true }
+  ];
+
+  // Pillar 3: SYSTEM OBJECTS (OS centers, modes & admin — NOT agents)
+  const SYSTEMS = [
+    { id: 'wahgwan', label: 'Wha Gwan', kind: 'system', sub: 'Communication Center',
+      info: 'Assimilis Communication Center: business WhatsApp, client inbox & follow-ups', url: '/wahgwan', engine: false },
+    { id: 'memory', label: 'Assimilis Memory', kind: 'system', sub: 'Knowledge & Vault',
+      info: 'Unified memory, Obsidian Markdown vault, Graphify & Supermemory', url: '../world?solo=memory', engine: true },
+    { id: 'chappa', label: 'Chappa', kind: 'system', sub: 'Security Mode',
+      info: 'Security & OSINT system mode (God\'s Red Eye, Blue Team Sekki)', url: '../chappa', engine: true },
+    { id: 'hes', label: 'HES', kind: 'system', sub: 'Personal OS',
+      info: 'Human Efficiency System — stats, quests, habits & life ops', url: '/hes', engine: false },
+    { id: 'uwi', label: 'UWI Academic', kind: 'system', sub: 'Personal OS',
+      info: 'UWI Mona Academic Intelligence — courses, timetable & study desk', url: '../uwi', engine: true },
+    { id: 'hermes-ui', label: 'Hermes WebUI', kind: 'system', sub: 'Engine Admin',
+      info: 'Full Hermes v0.23.3 admin dashboard & native Plugins view', url: '../hermes-ui/', engine: true }
+  ];
+
+  const ALL_CATALOG = AGENTS.concat(TOOLS, SYSTEMS);
+
+  const FILTERS = [
+    ['all', 'Everything'],
+    ['agents', 'Agents'],
+    ['tools', 'Tools'],
+    ['system', 'System'],
+    ['external', 'External'],
+    ['memory', 'Memory'],
+    ['skills', 'Skills']
+  ];
   const FILTER_RINGS = {
     all: null,
     agents: ['agents', 'brains'],
+    tools: ['tools'],
+    system: ['server', 'canvas', 'records'],
+    external: ['external'],
     memory: ['memory', 'promises'],
-    skills: ['skills', 'tools'],
-    system: ['server', 'tools', 'canvas', 'records']
+    skills: ['skills']
   };
   const FILTER_KEY = 'assimilis_core_filter';
   const CAT_KEY = 'assimilis_core_agent_cat';
@@ -85,6 +113,7 @@
   const st = {
     skills: [],
     files: [],
+    external: [],
     unifiedCatalog: null,
     unifiedCatalogAt: 0,
     agentModels: {},
@@ -94,7 +123,11 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = (path) => new URL('../' + path.replace(/^\//, ''), document.baseURI).href;
   const csrf = () => ((window.__HERMES_CONFIG__ || {}).csrfToken || '');
-  function urlFor(a) { return a.engine ? new URL(a.url, document.baseURI).href : new URL(a.url, window.location.origin).href; }
+  function urlFor(a) {
+    if (!a || !a.url) return '';
+    if (/^https?:\/\//i.test(a.url)) return a.url;
+    return a.engine ? new URL(a.url, document.baseURI).href : new URL(a.url, window.location.origin).href;
+  }
   function store(key, val) { try { if (val === undefined) return localStorage.getItem(key); localStorage.setItem(key, val); } catch (_) {} return null; }
   function filterNow() { const f = store(FILTER_KEY); return FILTER_RINGS.hasOwnProperty(f) ? f : 'all'; }
   function catNow() { const c = store(CAT_KEY); return AGENT_CATEGORIES.some((x) => x.id === c) ? c : 'all'; }
@@ -116,7 +149,8 @@
     const jobs = [
       getJSON('api/skills').then((d) => { st.skills = (d.skills || []).slice(0, MAX_SKILLS); }).catch(() => { st.skills = []; }),
       postJSON('api/world/vault', { op: 'tree' }).then((d) => { st.files = (d.files || []).filter((f) => f.note).slice(0, MAX_FILES); }).catch(() => {}),
-      getJSON('api/agents/models').then((d) => { st.agentModels = (d && d.agents) || {}; }).catch(() => {})
+      getJSON('api/agents/models').then((d) => { st.agentModels = (d && d.agents) || {}; }).catch(() => {}),
+      getJSON('api/world/external').then((d) => { st.external = Array.isArray(d && d.items) ? d.items : []; }).catch(() => {})
     ];
     await Promise.all(jobs);
     st.loadedAt = Date.now();
@@ -136,18 +170,58 @@
     return list.map((a) => {
       const catTag = CAT_SHORT[a.category] || 'Agent';
       const multi = a.multiAgent ? ' · multi-agent' : '';
-      const infoText = a.tool ? `${a.info} · ${catTag}` : `${a.info}${multi} · model: ${modelLabel(a.id)}`;
       return {
         id: 'agent:' + a.id,
         label: a.label,
-        info: infoText,
-        sub: catTag, // Places each agent type on its own clean sub-orbit bundle on the Core
+        info: `${a.info}${multi} · model: ${modelLabel(a.id)}`,
+        sub: catTag,
         category: a.category,
+        kind: 'agent',
         state: st.busy[a.id] ? 'busy' : '',
         busy: !!st.busy[a.id],
         agent: a.id
       };
     });
+  }
+  function toolNodes() {
+    return TOOLS.map((t) => ({
+      id: 'tool:' + t.id,
+      label: t.label,
+      info: `${t.info} · Tool Object`,
+      sub: t.sub || 'Tool',
+      kind: 'tool',
+      toolId: t.id
+    }));
+  }
+  function systemNodes() {
+    return SYSTEMS.map((s) => ({
+      id: 'system:' + s.id,
+      label: s.label,
+      info: `${s.info} · System Object`,
+      sub: s.sub || 'System',
+      kind: 'system',
+      systemId: s.id
+    }));
+  }
+  function externalNodes() {
+    if (!st.external.length) {
+      return [{
+        id: 'external:__add__',
+        label: '+ Connect External App',
+        info: 'Connect standalone apps (Quantgent, Vigil AI SOC, ERPNext, MCP/API services) from outside Assimilis',
+        sub: 'External',
+        kind: 'external'
+      }];
+    }
+    return st.external.map((e) => ({
+      id: 'external:' + e.id,
+      label: e.name || e.id,
+      info: `${e.url}${e.notes ? ' · ' + e.notes : ''} · External Object`,
+      sub: e.tag ? String(e.tag).toUpperCase() : 'External',
+      state: (e.health && e.health.state) || '',
+      kind: 'external',
+      externalId: e.id
+    }));
   }
   function skillNodes() {
     return st.skills.map((s) => ({
@@ -180,31 +254,64 @@
 
   // ---- open things ----
   function agentById(id) { return AGENTS.find((a) => a.id === id) || null; }
-  async function openAgent(id) {
-    const a = agentById(id);
-    if (!a || !window.AssimilisHolo) return;
-    if (!a.url) {
+  function toolById(id) { return TOOLS.find((t) => t.id === id) || null; }
+  function systemById(id) { return SYSTEMS.find((s) => s.id === id) || null; }
+  function externalById(id) { return st.external.find((e) => e.id === id) || null; }
+  function objectById(id) { return ALL_CATALOG.find((x) => x.id === id) || null; }
+
+  async function openCatalogObject(item) {
+    if (!item || !window.AssimilisHolo) return;
+    if (!item.url) {
       window.AssimilisHolo.summon({
         media: 'text',
-        title: a.label,
-        body: `# ${a.label}\n${a.info}.\n\n- Type: ${CAT_SHORT[a.category] || a.category}\n- Model: \`${modelLabel(a.id)}\`\n- Right-click it on the Core to choose any shared model (Assimilis, Antigravity, OpenMausBot, OpenCode) or delegate a task.\n- Connect desktop Companion once: \`node roamies/showcase/tauri/sidecar/connect-assimilis.mjs\``
+        title: item.label,
+        body: `# ${item.label}\n${item.info}.\n\n- Kind: **${item.kind || 'agent'}**${item.kind === 'agent' ? `\n- Model: \`${modelLabel(item.id)}\`\n- Right-click it on the Core to choose any shared model or delegate a task.` : ''}\n- Connect desktop Companion once: \`node roamies/showcase/tauri/sidecar/connect-assimilis.mjs\``
       });
       return;
     }
-    const url = urlFor(a);
+    const url = urlFor(item);
     let ok = true;
     try { const r = await fetch(url, { credentials: 'same-origin', method: 'GET' }); ok = r.ok; } catch (_) { ok = false; }
     if (!ok) {
+      const hint = item.kind === 'agent'
+        ? `You can still **delegate tasks** to **${item.label}** from the Core right-click menu or Delegation Hub.`
+        : `Start **${item.label}** or open it directly when its service is up.`;
       window.AssimilisHolo.summon({
         media: 'text',
-        title: a.label,
-        body: `# ${a.label}\n${a.info}.\n\nIts dashboard did not answer at \`${a.url}\` yet. You can still **delegate tasks** to **${a.label}** from the Core right-click menu or chat.`
+        title: item.label,
+        body: `# ${item.label}\n${item.info}.\n\nIts surface did not answer at \`${item.url}\` yet. ${hint}`
       });
       return;
     }
-    const p = window.AssimilisHolo.summon({ media: 'iframe', src: url, title: a.tool ? a.label : a.label + ' // dashboard' });
+    const suffix = item.kind === 'agent' ? ' // agent' : (item.kind === 'system' ? ' // system' : ' // tool');
+    const p = window.AssimilisHolo.summon({ media: 'iframe', src: url, title: item.label + suffix });
     if (p) p.classList.add('full');
   }
+
+  async function openAgent(id) {
+    const item = agentById(id) || objectById(id);
+    if (item) return openCatalogObject(item);
+  }
+
+  function openExternal(id, ownWindow) {
+    if (id === '__add__') {
+      if (window.AssimilisWorld && window.AssimilisWorld.spawnObject) {
+        if (window.AssimilisWorld.depthGo) window.AssimilisWorld.depthGo('canvas');
+        window.AssimilisWorld.spawnObject('external');
+      }
+      return;
+    }
+    const ext = externalById(id);
+    if (!ext || !ext.url) return;
+    if (ownWindow) { window.open(ext.url, '_blank', 'noopener'); return; }
+    if (window.AssimilisHolo) {
+      const p = window.AssimilisHolo.summon({ media: 'iframe', src: ext.url, title: (ext.name || ext.id) + ' // external' });
+      if (p) p.classList.add('full');
+    } else {
+      window.open(ext.url, '_blank', 'noopener');
+    }
+  }
+
   async function openVault(path) {
     try {
       const d = await postJSON('api/world/vault', { op: 'read', path });
@@ -221,7 +328,10 @@
   function pick(n) {
     if (!n || !window.AssimilisHolo) return false;
     const id = String(n.id || '');
-    if (id.startsWith('agent:')) { openAgent(id.slice(6)); return true; }
+    if (id.startsWith('agent:')) { openCatalogObject(agentById(id.slice(6))); return true; }
+    if (id.startsWith('tool:')) { openCatalogObject(toolById(id.slice(5))); return true; }
+    if (id.startsWith('system:')) { openCatalogObject(systemById(id.slice(7))); return true; }
+    if (id.startsWith('external:')) { openExternal(id.slice(9), false); return true; }
     if (id.startsWith('vault:')) { openVault(id.slice(6)); return true; }
     if (id.startsWith('skill:')) { openSkill(id.slice(6)); return true; }
     return false;
@@ -238,7 +348,6 @@
         return d;
       }
     } catch (_) {}
-    // Fallback to /api/models if /api/models/all is unavailable
     try {
       const d = await getJSON('api/models');
       const models = [];
@@ -278,6 +387,7 @@
     el.style.left = Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, x)) + 'px';
     el.style.top = Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, y)) + 'px';
   }
+
   async function setModel(agent, model, provider) {
     try {
       const d = await postJSON('api/agents/models', { agent, model, provider });
@@ -368,17 +478,7 @@
   async function agentMenu(a, x, y) {
     if (!a) return;
     const catName = CAT_SHORT[a.category] || 'Agent';
-    const badges = `<span class="cmd-badge">${esc(catName)}</span>${a.multiAgent ? '<span class="cmd-badge cmd-badge-multi">Multi-Agent</span>' : ''}`;
-    if (a.tool) {
-      menuEl.innerHTML = `<div class="cmd-menu-head">${esc(a.label)} ${badges}<small>${esc(a.info)}</small></div>
-        <button type="button" data-act="open">Open</button>
-        ${a.delegatable ? '<button type="button" data-act="delegate">Delegate a task…</button>' : ''}`;
-      place(menuEl, x, y);
-      menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openAgent(a.id); };
-      const db = menuEl.querySelector('[data-act="delegate"]');
-      if (db) db.onclick = () => showDelegateBox(a, x, y);
-      return;
-    }
+    const badges = `<span class="cmd-badge">Agent · ${esc(catName)}</span>${a.multiAgent ? '<span class="cmd-badge cmd-badge-multi">Multi-Agent</span>' : ''}`;
 
     menuEl.innerHTML = `<div class="cmd-menu-head">${esc(a.label)} ${badges}<small>${esc(a.info)}</small></div>
       <div class="cmd-menu-quick">
@@ -390,7 +490,7 @@
       <input type="search" class="cmd-menu-search" placeholder="Search Assimilis, Antigravity, OpenMausBot, OpenCode…" aria-label="Search models">
       <div class="cmd-menu-models" role="listbox" aria-label="Models"><div class="cmd-menu-note">Loading unified model catalog…</div></div>`;
     place(menuEl, x, y);
-    menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openAgent(a.id); };
+    menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openCatalogObject(a); };
     const delBtn = menuEl.querySelector('[data-act="delegate"]');
     if (delBtn) delBtn.onclick = () => showDelegateBox(a, x, y);
 
@@ -429,7 +529,6 @@
         return hay.includes(q);
       });
 
-      // Group cleanly by Model Type -> Provider
       const byGroup = new Map();
       filtered.forEach((m) => {
         const tl = typeLabelMap[m.type || 'text'] || (m.type || 'Text');
@@ -462,41 +561,121 @@
     search.focus();
   }
 
-  // ---- Agents & Models Directory Drawer (grouped cleanly by Agent Type) ----
+  function objectMenu(item, kindLabel, x, y) {
+    if (!item) return;
+    menuEl.innerHTML = `<div class="cmd-menu-head">${esc(item.label)} <span class="cmd-badge">${esc(kindLabel)}</span><small>${esc(item.info)}</small></div>
+      <button type="button" data-act="open">Open ${esc(item.label)}</button>`;
+    place(menuEl, x, y);
+    menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openCatalogObject(item); };
+  }
+
+  function externalMenu(ext, x, y) {
+    if (!ext) return;
+    const h = ext.health || {};
+    const statusLine = h.state ? `Status: ${h.state}${h.why ? ' (' + h.why + ')' : ''}` : ext.url;
+    menuEl.innerHTML = `<div class="cmd-menu-head">${esc(ext.name || ext.id)} <span class="cmd-badge">External</span><small>${esc(statusLine)}</small></div>
+      <button type="button" data-act="open">Open in Panel</button>
+      <button type="button" data-act="win">Open in Own Window</button>
+      <button type="button" data-act="health">Check Health Now</button>`;
+    place(menuEl, x, y);
+    menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openExternal(ext.id, false); };
+    menuEl.querySelector('[data-act="win"]').onclick = () => { closeMenu(); openExternal(ext.id, true); };
+    menuEl.querySelector('[data-act="health"]').onclick = async () => {
+      closeMenu();
+      activity(`Checking ${ext.name || ext.id}…`);
+      try {
+        const res = await postJSON('api/world/external', { op: 'health', id: ext.id, force: true });
+        const stInfo = (res && res.health) || {};
+        activity(`${ext.name || ext.id}: ${stInfo.state || 'unknown'} (${stInfo.why || ''})`);
+        await refresh();
+      } catch (e) { activity('Health check failed: ' + e.message); }
+    };
+  }
+
+  // ---- 4-Pillar Directory Drawer (Agents, Tools, System, External) ----
   function openDirectory(anchorEl) {
     closeMenu();
     menuEl = document.createElement('div');
     menuEl.className = 'cmd-menu cmd-drawer';
     menuEl.setAttribute('role', 'dialog');
-    menuEl.setAttribute('aria-label', 'Agents by Type');
-    const sections = AGENT_CATEGORIES.filter((c) => c.id !== 'all').map((cat) => {
+    menuEl.setAttribute('aria-label', 'Assimilis Object Directory');
+
+    const agentSections = AGENT_CATEGORIES.filter((c) => c.id !== 'all').map((cat) => {
       const list = AGENTS.filter((a) => a.category === cat.id);
       const cards = list.map((a) => `
         <div class="cmd-dir-row" data-agent="${esc(a.id)}">
           <div class="cmd-dir-meta">
             <strong>${esc(a.label)}${a.multiAgent ? ' <span class="cmd-badge cmd-badge-multi">Multi-Agent</span>' : ''}</strong>
             <small>${esc(a.info)}</small>
-            ${a.tool ? '' : `<span class="cmd-dir-model">Model: <b>${esc(modelLabel(a.id))}</b></span>`}
+            <span class="cmd-dir-model">Model: <b>${esc(modelLabel(a.id))}</b></span>
           </div>
           <div class="cmd-dir-btns">
-            <button type="button" data-act="open" data-id="${esc(a.id)}">Open</button>
-            ${a.tool ? '' : `<button type="button" data-act="model" data-id="${esc(a.id)}">Model</button>`}
-            ${a.delegatable ? `<button type="button" data-act="delegate" data-id="${esc(a.id)}">Delegate</button>` : ''}
+            <button type="button" data-act="open" data-kind="agent" data-id="${esc(a.id)}">Open</button>
+            <button type="button" data-act="model" data-kind="agent" data-id="${esc(a.id)}">Model</button>
+            <button type="button" data-act="delegate" data-kind="agent" data-id="${esc(a.id)}">Delegate</button>
           </div>
         </div>`).join('');
-      return `<div class="cmd-menu-group">${esc(cat.label)} (${list.length})</div>${cards}`;
+      return `<div class="cmd-menu-group">Agent Objects · ${esc(cat.label)} (${list.length})</div>${cards}`;
     }).join('');
-    menuEl.innerHTML = `<div class="cmd-menu-head">Agents by Type<small>All agents share Assimilis, Antigravity, OpenMausBot &amp; OpenCode models.</small></div>
-      <div class="cmd-menu-models cmd-dir-list">${sections}</div>`;
+
+    const toolRows = TOOLS.map((t) => `
+      <div class="cmd-dir-row">
+        <div class="cmd-dir-meta">
+          <strong>${esc(t.label)} <span class="cmd-badge">${esc(t.sub || 'Tool')}</span></strong>
+          <small>${esc(t.info)}</small>
+        </div>
+        <div class="cmd-dir-btns">
+          <button type="button" data-act="open" data-kind="tool" data-id="${esc(t.id)}">Open</button>
+        </div>
+      </div>`).join('');
+
+    const systemRows = SYSTEMS.map((s) => `
+      <div class="cmd-dir-row">
+        <div class="cmd-dir-meta">
+          <strong>${esc(s.label)} <span class="cmd-badge">${esc(s.sub || 'System')}</span></strong>
+          <small>${esc(s.info)}</small>
+        </div>
+        <div class="cmd-dir-btns">
+          <button type="button" data-act="open" data-kind="system" data-id="${esc(s.id)}">Open</button>
+        </div>
+      </div>`).join('');
+
+    const extRows = st.external.length
+      ? st.external.map((e) => `
+        <div class="cmd-dir-row">
+          <div class="cmd-dir-meta">
+            <strong>${esc(e.name || e.id)} <span class="cmd-badge">${esc((e.tag || 'external').toUpperCase())}</span></strong>
+            <small>${esc(e.url)}${e.notes ? ' · ' + esc(e.notes) : ''}</small>
+          </div>
+          <div class="cmd-dir-btns">
+            <button type="button" data-act="open" data-kind="external" data-id="${esc(e.id)}">Open</button>
+          </div>
+        </div>`).join('')
+      : `<div class="cmd-menu-note">No external apps connected yet (e.g. Quantgent, Vigil AI SOC, ERPNext). Add an External Object on the Canvas to connect any outside app.</div>`;
+
+    menuEl.innerHTML = `<div class="cmd-menu-head">Assimilis Object Directory<small>Agents · Tools · System · External — cleanly separated.</small></div>
+      <div class="cmd-menu-models cmd-dir-list">
+        ${agentSections}
+        <div class="cmd-menu-group">Tool Objects (${TOOLS.length})</div>${toolRows}
+        <div class="cmd-menu-group">System Objects (${SYSTEMS.length})</div>${systemRows}
+        <div class="cmd-menu-group">External Objects (${st.external.length})</div>${extRows}
+        <div style="padding:8px 10px"><button type="button" class="cmd-btn-primary" data-act="add-external">+ Connect External App on Canvas</button></div>
+      </div>`;
     document.body.appendChild(menuEl);
     const rect = anchorEl ? anchorEl.getBoundingClientRect() : { left: 20, bottom: 56 };
     place(menuEl, rect.left, rect.bottom + 8);
     menuEl.querySelectorAll('button[data-act]').forEach((btn) => {
       btn.onclick = (ev) => {
-        const a = agentById(btn.dataset.id);
-        if (!a) return;
         const act = btn.dataset.act;
-        if (act === 'open') { closeMenu(); openAgent(a.id); }
+        if (act === 'add-external') { closeMenu(); openExternal('__add__', false); return; }
+        const kind = btn.dataset.kind;
+        const id = btn.dataset.id;
+        if (kind === 'tool') { closeMenu(); openCatalogObject(toolById(id)); return; }
+        if (kind === 'system') { closeMenu(); openCatalogObject(systemById(id)); return; }
+        if (kind === 'external') { closeMenu(); openExternal(id, false); return; }
+        const a = agentById(id);
+        if (!a) return;
+        if (act === 'open') { closeMenu(); openCatalogObject(a); }
         else if (act === 'delegate') { showDelegateBox(a, ev.clientX, ev.clientY); }
         else if (act === 'model') {
           closeMenu();
@@ -518,10 +697,18 @@
     document.body.appendChild(menuEl);
     const id = String((n && n.id) || '');
     if (id.startsWith('agent:')) { agentMenu(agentById(id.slice(6)), x, y); return; }
+    if (id.startsWith('tool:')) { objectMenu(toolById(id.slice(5)), 'Tool Object', x, y); return; }
+    if (id.startsWith('system:')) { objectMenu(systemById(id.slice(7)), 'System Object', x, y); return; }
+    if (id.startsWith('external:')) {
+      const eid = id.slice(9);
+      if (eid === '__add__') { closeMenu(); openExternal('__add__', false); return; }
+      externalMenu(externalById(eid), x, y);
+      return;
+    }
     if (!n) {
-      menuEl.innerHTML = '<div class="cmd-menu-head">The Core<small>Right-click any agent to pick its shared model or delegate a task.</small></div>'
+      menuEl.innerHTML = '<div class="cmd-menu-head">The Core<small>Agents, Tools, System &amp; External rings — right-click any Agent for models or delegation.</small></div>'
         + FILTERS.map(([k, l]) => `<button type="button" data-f="${k}" class="${filterNow() === k ? 'on' : ''}">Show: ${l}</button>`).join('')
-        + '<div class="cmd-menu-sec">Agents Directory</div><button type="button" data-act="dir">Browse agents by type…</button>';
+        + '<div class="cmd-menu-sec">Object Directory</div><button type="button" data-act="dir">Browse Agents, Tools, System &amp; External…</button>';
       menuEl.querySelectorAll('[data-f]').forEach((b) => { b.onclick = () => { closeMenu(); setFilter(b.dataset.f); }; });
       const dirBtn = menuEl.querySelector('[data-act="dir"]');
       if (dirBtn) dirBtn.onclick = () => openDirectory(null);
@@ -573,7 +760,7 @@
     g.setAttribute('role', 'group');
     g.setAttribute('aria-label', 'Show in the Core');
     g.innerHTML = FILTERS.map(([k, l]) => `<button type="button" class="core-pill" data-f="${k}" aria-pressed="false">${l}</button>`).join('')
-      + '<button type="button" class="core-pill cmd-dir-btn" data-act="dir" title="Browse all agents separated by type, models &amp; delegation">Directory</button>'
+      + '<button type="button" class="core-pill cmd-dir-btn" data-act="dir" title="Browse Agents, Tools, System &amp; External Objects">Directory</button>'
       + '<button type="button" class="core-pill cmd-deleg-btn" data-act="deleg" title="Delegation Hub — pick a Manager, delegate &amp; watch live agent thoughts">Delegation</button>';
 
     const catBar = document.createElement('span');
@@ -601,7 +788,6 @@
     return true;
   }
 
-  // A short line in the Core's speech strip (what the AI just put on screen, model changes, delegations).
   function activity(text) {
     const say = document.getElementById('awCoreSay');
     if (!say) return;
@@ -620,9 +806,10 @@
   }
 
   window.AssimilisCommand = {
-    agentNodes, skillNodes, memoryFileNodes, filterGraph, pick, onContext, openAgent,
+    agentNodes, toolNodes, systemNodes, externalNodes, skillNodes, memoryFileNodes,
+    filterGraph, pick, onContext, openAgent, openExternal,
     setFilter, setAgentCategory, openDirectory, delegateTask, activity, refresh,
-    AGENTS, AGENT_CATEGORIES
+    AGENTS, TOOLS, SYSTEMS, AGENT_CATEGORIES
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

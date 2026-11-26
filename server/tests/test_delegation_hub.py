@@ -28,8 +28,13 @@ def _drain_events(sub_q: queue.Queue) -> list[dict]:
 
 def test_every_agent_has_icon_and_accent_for_delegation_roster():
     reg = agent_registry.list_registry(include_live=False)
-    assert reg["total"] >= 17
+    assert reg["total"] == 8
+    agent_ids = {a["id"] for a in reg["agents"]}
+    assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
+    for non_agent in ("chappa", "wahgwan", "carmic", "higgsfield", "hes", "uwi", "hermes-ui", "agent-reach", "holo-studio", "holo-output"):
+        assert non_agent not in agent_ids
     for a in reg["agents"]:
+        assert a.get("kind") == "agent"
         assert a.get("icon"), f"missing icon for {a['id']}"
         assert str(a.get("accent", "")).startswith("#"), f"missing accent for {a['id']}"
 
@@ -160,17 +165,18 @@ def test_single_delegate_and_external_chat_events_stream_into_live_state(tmp_pat
     sub = agent_delegation.subscribe()
     try:
         with mock.patch.object(
-            world_studio,
-            "make_image",
-            return_value={"url": "/static/generated/test-hero.png", "label": "Flux 2"},
+            assimilis_provider,
+            "complete_text",
+            return_value={"text": "# Command Deck UI Brief\n\nClean holographic glass tokens.", "model": "auto"},
         ):
             res, status = agent_delegation.delegate(
-                "higgsfield",
-                "Generate an image of a holographic command deck",
+                "opendesign",
+                "Design a holographic command deck UI brief",
                 delegated_by="hermes",
             )
         assert status == 200
-        assert res["media_url"] == "/static/generated/test-hero.png"
+        assert res["agent"] == "opendesign"
+        assert Path(res["brief_path"]).is_file()
 
         # External chat bridge (e.g., Canvas AI -> OpenCode direct session)
         ext1, st1 = agent_delegation.record_external_event({
@@ -200,7 +206,7 @@ def test_single_delegate_and_external_chat_events_stream_into_live_state(tmp_pat
         assert "ext_test_1" in run_ids
 
         events = _drain_events(sub)
-        assert any(e["type"] == "agent.summary" and e["data"].get("agent") == "higgsfield" for e in events)
+        assert any(e["type"] == "agent.summary" and e["data"].get("agent") == "opendesign" for e in events)
         assert any(e["type"] == "run.completed" and e["data"].get("id") == "ext_test_1" for e in events)
     finally:
         agent_delegation.unsubscribe(sub)

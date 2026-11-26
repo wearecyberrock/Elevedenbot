@@ -33,7 +33,8 @@ def test_openmausbot_source_and_licenses_present():
 def test_agent_registry_separates_all_agents_by_type():
     reg = agent_registry.list_registry(include_live=False)
     cat_ids = [c["id"] for c in reg["categories"]]
-    assert cat_ids == ["personal", "coding", "image", "ops"]
+    assert cat_ids == ["personal", "coding", "design"]
+    assert [p["id"] for p in reg["pillars"]] == ["agent", "tool", "system", "external"]
 
     by_id = {a["id"]: a for a in reg["agents"]}
     assert by_id["openmausbot"]["category"] == "personal"
@@ -41,18 +42,26 @@ def test_agent_registry_separates_all_agents_by_type():
     assert by_id["companion"]["category"] == "personal"
     assert by_id["botkit"]["category"] == "personal"
     assert by_id["opencode"]["category"] == "coding"
+    assert by_id["t3code"]["category"] == "coding"
     assert by_id["bothq"]["category"] == "coding"
     assert by_id["bothq"]["multi_agent"] is True
-    assert by_id["opendesign"]["category"] == "image"
-    assert by_id["higgsfield"]["category"] == "image"
-    assert by_id["holo-studio"]["category"] == "image"
-    assert by_id["wahgwan"]["category"] == "ops"
+    assert by_id["opendesign"]["category"] == "design"
 
-    # Alias resolution covers natural names
+    # Tools & Systems are separated into their own pillars (NOT agents)
+    tool_ids = {t["id"] for t in reg["tools"]}
+    sys_ids = {s["id"] for s in reg["systems"]}
+    assert {"carmic", "higgsfield", "holo-studio", "holo-output", "agent-reach"}.issubset(tool_ids)
+    assert {"wahgwan", "chappa", "memory", "hes", "uwi", "hermes-ui"}.issubset(sys_ids)
+    assert "chappa" not in by_id
+    assert "wahgwan" not in by_id
+    assert "higgsfield" not in by_id
+
+    # Alias resolution covers natural names for REAL agents only
     assert agent_registry.resolve_agent_id("mausbot") == "openmausbot"
     assert agent_registry.resolve_agent_id("Open Design") == "opendesign"
     assert agent_registry.resolve_agent_id("all-agents-in-one") == "bothq"
     assert agent_registry.resolve_agent_id("coding") == "opencode"
+    assert agent_registry.resolve_agent_id("chappa") is None
 
 
 def test_openmausbot_config_preseed_preserves_default_fleet_and_completes_onboarding(tmp_path, monkeypatch):
@@ -184,10 +193,11 @@ def test_agent_delegation_auto_routing_and_execution(tmp_path, monkeypatch):
 
     assert agent_delegation.choose_agent_for_task("Refactor the Python API and fix unit test bugs")[0] == "opencode"
     assert agent_delegation.choose_agent_for_task("Create a dark glass UI design brief and brand kit")[0] == "opendesign"
-    assert agent_delegation.choose_agent_for_task("Generate an image of a holographic sports car")[0] == "higgsfield"
+    assert agent_delegation.choose_agent_for_task("Generate an image brief for a holographic sports car")[0] == "opendesign"
     assert agent_delegation.choose_agent_for_task("Have a multi-agent team of specialists plan and review this")[0] == "bothq"
     assert agent_delegation.choose_agent_for_task("Ask MausBot to run my morning routine")[0] == "openmausbot"
     assert agent_delegation.choose_agent_for_task("Draft email follow-up in Bot Kit")[0] == "botkit"
+    assert agent_delegation.choose_agent_for_task("Run an OSINT security audit in Chappa mode")[0] == "hermes"
 
     # Set a custom Antigravity model for Open Design and verify delegation uses it + saves brief
     agent_models.handle({"agent": "opendesign", "model": "@antigravity:gemini-4-argon-high", "provider": "antigravity"})
@@ -200,7 +210,7 @@ def test_agent_delegation_auto_routing_and_execution(tmp_path, monkeypatch):
     assert status == 200
     assert res["ok"] is True
     assert res["agent"] == "opendesign"
-    assert res["category"] == "image"
+    assert res["category"] == "design"
     assert res["model"] == "@antigravity:gemini-4-argon-high"
     assert Path(res["brief_path"]).is_file()
     assert m_complete.call_args[0][0] == "@antigravity:gemini-4-argon-high"

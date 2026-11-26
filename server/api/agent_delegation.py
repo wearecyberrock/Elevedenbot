@@ -49,16 +49,18 @@ _EVENT_SEQ = 0
 _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
     "hermes": (
         "You are Hermes (Assimilis Core Engine & Orchestrator). Synthesize complex goals, "
-        "coordinate specialist agents, and deliver clear, actionable answers."
+        "coordinate specialist agents, use Assimilis tools and system centers (Wha Gwan, Memory, "
+        "Chappa security mode, HES, Agent Reach) on the owner's behalf, and deliver clear, actionable answers."
     ),
     "openmausbot": (
         "You are OpenMausBot (Personal & Multi-Bot Workspace Agent). Handle personal workflows, "
-        "routines, browser/app tasks, and bot coordination concisely and reliably."
+        "routines, browser/app tasks, client reply drafts (for Wha Gwan), web research (using Agent Reach), "
+        "and bot coordination concisely and reliably. Never claim an external message was sent without owner approval."
     ),
     "opendesign": (
-        "You are Open Design (Assimilis Design Agent). Produce a crisp, actionable design deliverable "
-        "covering: visual direction, layout structure, typography & color tokens, component hierarchy, "
-        "and accessibility/responsive notes. Output clean Markdown ready for implementation."
+        "You are Open Design (Assimilis Design Agent). Produce crisp, actionable design deliverables "
+        "covering visual direction, layout structure, typography & color tokens, component hierarchy, "
+        "and creative briefs/prompts ready for Assimilis studios (Open Higgsfield, Carmic, Holo Studio)."
     ),
     "opencode": (
         "You are OpenCode (Assimilis Coding Agent). Provide concrete, production-ready code, diffs, "
@@ -74,38 +76,11 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
         "Reviewer). Synthesize each specialist's contribution into one clear, verified action plan."
     ),
     "botkit": (
-        "You are Bot Kit (Hermes Bot Mode, Email Drafts, Remote Mac & Slack Agent). Produce crisp, "
+        "You are Bot Kit (Hermes Bot Mode, Email Drafts, Remote Mac CUA & Slack Agent). Produce crisp, "
         "ready-to-use drafts or workflow actions."
-    ),
-    "wahgwan": (
-        "You are Wha Gwan (Business WhatsApp & Client Inbox Agent). Draft clear, warm, concise client "
-        "replies or follow-up plans. Never claim a message was already sent without owner approval."
-    ),
-    "hes": (
-        "You are HES (Human Efficiency System). Organize personal stats, quests, habits, schedules, "
-        "and next-step priorities cleanly and realistically."
-    ),
-    "agent-reach": (
-        "You are Agent Reach (Multi-Platform Research & Intelligence Agent). Synthesize structured "
-        "research findings, compare sources, and cite concrete angles to verify."
-    ),
-    "chappa": (
-        "You are Chappa (Defensive Security & OSINT Analyst). Provide lawful, defensive security "
-        "analysis, threat modeling, and concrete hardening steps."
     ),
     "companion": (
         "You are the Assimilis Companion (Roamies). Give a friendly, concise desktop-assistant reply."
-    ),
-    "carmic": (
-        "You are Carmic Studio Director. Break the request into an orderly scene/shot list, dialogue "
-        "beats, visual cues, and timing ready for Carmic's editor."
-    ),
-    "holo-studio": (
-        "You are Holo Studio 3D Lab. Describe the 3D hologram geometry, particle/wireframe structure, "
-        "and labeled callouts clearly."
-    ),
-    "holo-output": (
-        "You are Holo Output Stage Controller. Prepare clean visual/code/chart presentation output."
     ),
 }
 
@@ -376,34 +351,24 @@ def _summarize_text(text: str, max_len: int = 220) -> str:
 # ── Routing & Multi-Agent Decomposition ──────────────────────────────────────
 
 def choose_agent_for_task(task: str) -> tuple[str, str]:
-    """Classify a free-form task and return (canonical_agent_id, reason)."""
+    """Classify a free-form task and return (canonical_agent_id, reason) using ONLY real Agents."""
     s = f" {str(task or '').lower()} "
-    if re.search(r"\b(video|clip|reel|animation|animate|render\s+video|kling|wan|sora|veo)\b", s):
-        return "higgsfield", "Video generation task routed to Higgsfield"
-    if re.search(r"\b(image|picture|photo|logo|poster|illustration|artwork|draw|generate\s+an?\s+image|flux|imagen)\b", s):
-        return "higgsfield", "Image generation task routed to Higgsfield"
-    if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign)\b", s):
-        return "opendesign", "Design brief task routed to Open Design"
-    if re.search(r"\b(comic|storyboard|scene\s+edit|proof\s+sheet|carmic)\b", s):
-        return "carmic", "Scene/comic task routed to Carmic"
-    if re.search(r"\b(hologram|3d\s+model|cad|particle|stl|obj|glb|holo\s+studio)\b", s):
-        return "holo-studio", "3D hologram task routed to Holo Studio"
+    if re.search(r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b", s):
+        return "t3code", "Multi-CLI coding session routed to T3 Code"
+    if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign|image|video|comic|storyboard|hologram|3d\s+model)\b", s):
+        return "opendesign", "Design & creative studio task routed to Open Design"
     if re.search(r"\b(code|debug|refactor|fix\s+bug|unit\s+test|pull\s+request|typescript|python|rust|sql|api\s+endpoint|build\s+error|repo)\b", s):
         return "opencode", "Coding/engineering task routed to OpenCode"
     if re.search(r"\b(team\s+of\s+agents|multi[- ]?agent|swarm|squad|bot\s*hq|multiple\s+specialists|review\s+and\s+build)\b", s):
         return "bothq", "Multi-agent specialist task routed to Bot HQ"
-    if re.search(r"\b(mausbot|openmausbot|routine|browser\s+bot|personal\s+bot|team\s+bot)\b", s):
-        return "openmausbot", "Personal/multi-bot workspace task routed to OpenMausBot"
     if re.search(r"\b(email\s+draft|draft\s+email|remote\s+mac|slack|texting[- ]?style|bot\s*kit)\b", s):
         return "botkit", "Bot Kit workflow routed to Bot Kit"
-    if re.search(r"\b(whatsapp|wha\s*gwan|client\s+reply|follow[- ]?up\s+client)\b", s):
-        return "wahgwan", "WhatsApp/client inbox task routed to Wha Gwan"
-    if re.search(r"\b(quest|habit|hes|efficiency|daily\s+plan|workout|routine\s+score)\b", s):
-        return "hes", "Personal efficiency task routed to HES"
-    if re.search(r"\b(osint|security\s+audit|vulnerability|threat|chappa|sekki)\b", s):
-        return "chappa", "Security/OSINT task routed to Chappa"
-    if re.search(r"\b(reddit|youtube|twitter|x\.com|github\s+trending|web\s+research|scrape|agent\s+reach)\b", s):
-        return "agent-reach", "Web intelligence task routed to Agent Reach"
+    if re.search(r"\b(mausbot|openmausbot|routine|browser\s+bot|personal\s+bot|team\s+bot|whatsapp|wha\s*gwan|client\s+reply|habit|quest|hes|research|reddit|youtube)\b", s):
+        return "openmausbot", "Personal/workflow task routed to OpenMausBot"
+    if re.search(r"\b(companion|roamies|desktop\s+sidekick)\b", s):
+        return "companion", "Desktop companion task routed to Companion"
+    if re.search(r"\b(osint|security\s+audit|vulnerability|threat|chappa|sekki|orchestrate|system)\b", s):
+        return "hermes", "Core orchestration & system task routed to Hermes"
     return "openmausbot", "General personal agent task routed to OpenMausBot"
 
 
@@ -421,7 +386,7 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
         seen.add(aid)
         subtasks.append({"agent": aid, "task": task_text, "reason": reason})
 
-    # Explicit mentions of agents by name/alias
+    # Explicit mentions of real agents by name/alias
     for a in agent_registry.AGENTS:
         if not a.get("delegatable") or a["id"] == "hermes":
             continue
@@ -431,32 +396,22 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
                 _add(a["id"], f"Handle the {a['label']} portion of this request: {prompt}", f"Explicitly requested {a['label']}")
                 break
 
-    # Domain signal detection (supports multi-agent prompts like "design + code + image + research")
+    # Domain signal detection (always routes to REAL Agents, who use Tools & System objects)
     domain_rules = [
-        ("agent-reach", r"\b(research|competitor|market\s+analysis|reddit|youtube|github\s+trending|web\s+intel|compare\s+sources)\b",
-         f"Research background, competitors, and key references for: {prompt}", "Needs web & social intelligence"),
-        ("opendesign", r"\b(ui|ux|design|wireframe|mockup|layout|brand\s+kit|landing\s+page|typography|color\s+palette)\b",
-         f"Create the visual/UX design direction, layout, and component tokens for: {prompt}", "Needs UI/UX & visual design brief"),
-        ("higgsfield", r"\b(generate\s+an?\s+image|hero\s+image|artwork|illustration|poster|logo\s+image|render\s+video|generate\s+a?\s*video|clip|reel)\b",
-         f"Generate the visual/media asset requested in: {prompt}", "Needs AI image/video generation"),
+        ("opendesign", r"\b(ui|ux|design|wireframe|mockup|layout|brand\s+kit|landing\s+page|typography|color\s+palette|image|video|comic|storyboard|hologram|3d\s+model)\b",
+         f"Create the visual/UX design direction, tokens, or creative studio brief for: {prompt}", "Needs Open Design creative & UI direction"),
         ("opencode", r"\b(code|implement|build\s+the|react|python|typescript|api|endpoint|refactor|debug|fix\s+bug|unit\s+test|script)\b",
-         f"Implement the engineering/code solution with exact files & tests for: {prompt}", "Needs coding & implementation"),
-        ("carmic", r"\b(comic|storyboard|scene\s+list|proof\s+sheet|motion\s+comic)\b",
-         f"Create the scene/shot list and comic layout for: {prompt}", "Needs comic/scene direction"),
-        ("holo-studio", r"\b(hologram|3d\s+model|cad|particle\s+morph)\b",
-         f"Design the 3D hologram geometry and callouts for: {prompt}", "Needs 3D hologram lab"),
-        ("wahgwan", r"\b(whatsapp|client\s+message|client\s+reply|follow[- ]?up\s+client)\b",
-         f"Draft the WhatsApp/client communication for: {prompt}", "Needs WhatsApp client messaging"),
-        ("botkit", r"\b(email\s+draft|draft\s+email|slack\s+message|remote\s+mac)\b",
+         f"Implement the engineering/code solution with exact files & tests for: {prompt}", "Needs OpenCode implementation"),
+        ("t3code", r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b",
+         f"Coordinate the multi-CLI coding workflow for: {prompt}", "Needs T3 Code coding control plane"),
+        ("botkit", r"\b(email\s+draft|draft\s+email|slack\s+message|remote\s+mac|bot\s*kit)\b",
          f"Prepare the email/Slack/Bot Kit action for: {prompt}", "Needs Bot Kit workflow"),
-        ("hes", r"\b(habit|quest|schedule|daily\s+plan|productivity|workout)\b",
-         f"Build the personal efficiency plan & quests for: {prompt}", "Needs HES planning"),
-        ("chappa", r"\b(security|osint|threat\s+model|audit|harden|vulnerability)\b",
-         f"Perform a defensive security & threat review for: {prompt}", "Needs Chappa security analysis"),
         ("bothq", r"\b(squad|swarm|multi[- ]?agent\s+review|bot\s*hq)\b",
          f"Run a multi-specialist squad review for: {prompt}", "Needs Bot HQ specialist squad"),
-        ("openmausbot", r"\b(mausbot|openmausbot|browser\s+bot|personal\s+bot|routine)\b",
-         f"Execute the personal/multi-bot workflow for: {prompt}", "Needs OpenMausBot workspace"),
+        ("openmausbot", r"\b(mausbot|openmausbot|browser\s+bot|personal\s+bot|routine|whatsapp|wha\s*gwan|client\s+reply|research|competitor|reddit|youtube|habit|quest|hes)\b",
+         f"Execute the personal/research/communication workflow for: {prompt}", "Needs OpenMausBot workspace"),
+        ("hermes", r"\b(security|osint|threat\s+model|audit|harden|vulnerability|chappa|memory|system)\b",
+         f"Coordinate the system/security analysis using Assimilis tools for: {prompt}", "Needs Hermes core orchestration"),
     ]
     for aid, pattern, subtask_text, reason in domain_rules:
         if len(subtasks) >= 4:
@@ -762,35 +717,7 @@ def _execute_single_agent(
         brief_path = _save_opendesign_brief(clean_task, text, used_model)
         out.update({"via": "opendesign", "model": used_model, "text": text, "brief_path": brief_path})
 
-    # 4. Higgsfield (AI image & video generation studio)
-    elif agent_id == "higgsfield":
-        from api import world_studio
-        is_video = bool(re.search(r"\b(video|clip|animate|animation|motion|kling|wan|sora|veo)\b", clean_task.lower()))
-        studio_model = model_override if model_override and model_override not in ("auto", "default") else ""
-        if is_video:
-            _note("Preparing video generation job in Higgsfield Studio…")
-            run = world_studio.make_video({"prompt": clean_task, **({"model": studio_model} if studio_model else {})})
-            url = str(run.get("url") or "")
-            out.update({
-                "via": "higgsfield", "media_kind": "video", "media_url": url,
-                "model": str(run.get("label") or studio_model or "higgsfield"),
-                "text": f"Generated video with **{run.get('label') or 'Higgsfield'}**: {url}",
-            })
-            if show_panel and url:
-                _summon_panel_best_effort("Higgsfield · Video", "", media="video", src=url)
-        else:
-            _note("Rendering image asset in Higgsfield Studio…")
-            run = world_studio.make_image({"prompt": clean_task, **({"model": studio_model} if studio_model else {})})
-            url = str(run.get("url") or "")
-            out.update({
-                "via": "higgsfield", "media_kind": "image", "media_url": url,
-                "model": str(run.get("label") or studio_model or "higgsfield"),
-                "text": f"Generated image with **{run.get('label') or 'Higgsfield'}**:\n\n![{clean_task[:60]}]({url})",
-            })
-            if show_panel and url:
-                _summon_panel_best_effort("Higgsfield · Image", "", media="image", src=url)
-
-    # 5. Bot Kit
+    # 4. Bot Kit
     elif agent_id == "botkit":
         from api import world_botkit
         _note(f"Handing off to Bot Kit profile '{bot_name or 'default'}'…")

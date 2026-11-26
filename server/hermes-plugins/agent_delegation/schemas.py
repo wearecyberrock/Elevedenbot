@@ -3,17 +3,16 @@
 LIST_ASSIMILIS_AGENTS = {
     "name": "list_assimilis_agents",
     "description": (
-        "List every agent available inside Assimilis, grouped cleanly by type "
-        "(Personal & Bots, Coding & Engine, Image/Video & Design, Messaging/Research & Ops), "
-        "including multi-agent workspaces (OpenMausBot, Bot HQ, Bot Kit), their current models, "
-        "and whether they are running."
+        "List every real autonomous agent available inside Assimilis, grouped cleanly by type "
+        "(Personal & Bots, Coding & Engine, Design), alongside the 4-pillar catalog of "
+        "Tool Objects, System Objects, and External Objects."
     ),
     "parameters": {
         "type": "object",
         "properties": {
             "category": {
                 "type": "string",
-                "enum": ["all", "personal", "coding", "image", "ops"],
+                "enum": ["all", "personal", "coding", "design"],
                 "description": "Optional agent type filter (default: all).",
             },
         },
@@ -24,15 +23,14 @@ LIST_ASSIMILIS_AGENTS = {
 DELEGATE_TO_AGENT = {
     "name": "delegate_to_agent",
     "description": (
-        "Delegate a task to any Assimilis specialist agent — including multi-agent systems that "
-        "manage their own teams of bots. Supported targets: "
-        "'openmausbot' (personal & multi-bot workspace), 'opencode' (coding/debugging/refactoring), "
-        "'opendesign' (UI/brand/design briefs), 'bothq' (All Agents in One specialist squad), "
-        "'botkit' (Bot Mode, email drafts, remote Mac), 'higgsfield' (AI image & video generation), "
-        "'carmic' (motion comics & video scenes), 'holo-studio' (3D particle holograms), "
-        "'wahgwan' (business WhatsApp replies), 'hes' (personal efficiency & quests), "
-        "'agent-reach' (web/social research), 'quantgent' (trading analysis), 'chappa' (security/OSINT), "
-        "'companion' (Roamies desktop assistant), or 'auto' (let Assimilis pick the best agent)."
+        "Delegate a task to any real Assimilis autonomous agent — including multi-agent systems "
+        "that manage their own teams of bots. Supported agent targets: "
+        "'hermes' (core orchestrator), 'openmausbot' (personal & multi-bot workspace), "
+        "'opencode' (coding/debugging/refactoring), 't3code' (Claude Code/Codex/OpenCode/Cursor control plane), "
+        "'bothq' (All Agents in One specialist squad), 'botkit' (Bot Mode, email drafts, remote Mac & Slack), "
+        "'opendesign' (UI/brand/design briefs), 'companion' (Roamies desktop assistant), "
+        "or 'auto' (let Assimilis pick the best agent). Tools (Carmic, Higgsfield, Agent Reach, Holo Studio) "
+        "and Systems (Wha Gwan, Chappa, HES, Memory) are NOT agents — delegate to an agent to operate them."
     ),
     "parameters": {
         "type": "object",
@@ -40,9 +38,8 @@ DELEGATE_TO_AGENT = {
             "agent": {
                 "type": "string",
                 "description": (
-                    "Target agent id or 'auto' (e.g. 'openmausbot', 'opencode', 'opendesign', "
-                    "'bothq', 'botkit', 'higgsfield', 'carmic', 'holo-studio', 'wahgwan', 'hes', "
-                    "'agent-reach', 'quantgent', 'chappa', 'companion', 'auto')."
+                    "Target agent id or 'auto' ('hermes', 'openmausbot', 'opencode', 't3code', "
+                    "'bothq', 'botkit', 'opendesign', 'companion', or 'auto')."
                 ),
             },
             "task": {
