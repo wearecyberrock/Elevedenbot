@@ -74,10 +74,10 @@ MIME = {"mp3": "audio/mpeg", "wav": "audio/wav", "mp4": "video/mp4", "srt": "app
         "txt": "text/plain; charset=utf-8", "m4a": "audio/mp4", "webm": "audio/webm", "ogg": "audio/ogg",
         "mov": "video/quicktime", "mkv": "video/x-matroska", "flac": "audio/flac"}
 FISH_API = "https://api.fish.audio"
-FISH_DEFAULT_VOICE = "e13fa398a7f445a685316a3de6089ce7"
+FISH_DEFAULT_VOICE = "29c31f6e158c4c8f84c14f9f3d8ba008"
 ROAMIE_VOICE_ID = "2680da81de8348a68e1f4dbaa79272f1"
 FISH_MODELS = ("drama-3", "s2.1-pro", "s2.1-pro-free")
-FISH_DEFAULT_MODEL = "drama-3"
+FISH_DEFAULT_MODEL = "s2.1-pro-free"
 JARVIS_PRESET = {
     "id": "vp-jarvis",
     "name": "JARVIS (Assimilis)",
@@ -336,43 +336,44 @@ def get_beat_pcm(phrase: str = "", persona: str = "jarvis", model: str = "", spe
     if "drama-3" not in try_models:
         try_models.append("drama-3")
 
-    for mdl in try_models:
-        set_key = f"{vid}:{mdl}"
-        s_info = sets.get(set_key) if isinstance(sets, dict) else None
-        if not s_info:
-            continue
-        beats_map = s_info.get("beats") or {}
-        if not beats_map:
-            continue
-        if not chosen or chosen not in beats_map:
-            idx_num = int(time.time() * 1000) % len(BEAT_PHRASES)
-            chosen = BEAT_PHRASES[idx_num] if BEAT_PHRASES[idx_num] in beats_map else next(iter(beats_map))
-        span = beats_map.get(chosen)
-        if not span:
-            continue
-        pcm_all = _beats_cache.get(set_key)
-        if pcm_all is None:
-            pcm_path = ROAMIES_BEATS_DIR / str(s_info.get("file") or "")
-            if pcm_path.is_file():
-                pcm_all = pcm_path.read_bytes()
-                _beats_cache[set_key] = pcm_all
-        if pcm_all:
-            at, n = int(span[0]), int(span[1])
-            slice_bytes = pcm_all[at:at + n]
-            if len(slice_bytes) % 2:
-                slice_bytes = slice_bytes[:-1]
-            if slice_bytes:
-                return {
-                    "ok": True,
-                    "phrase": chosen,
-                    "rate": int(index.get("rate") or 24000),
-                    "pcm_b64": base64.b64encode(slice_bytes).decode("ascii"),
-                    "mime": "audio/pcm",
-                    "engine": "beat-pack",
-                    "voice": vid,
-                    "model": mdl,
-                    "persona": p_key,
-                }
+    for candidate_vid in (vid, "e13fa398a7f445a685316a3de6089ce7"):
+        for mdl in try_models:
+            set_key = f"{candidate_vid}:{mdl}"
+            s_info = sets.get(set_key) if isinstance(sets, dict) else None
+            if not s_info:
+                continue
+            beats_map = s_info.get("beats") or {}
+            if not beats_map:
+                continue
+            if not chosen or chosen not in beats_map:
+                idx_num = int(time.time() * 1000) % len(BEAT_PHRASES)
+                chosen = BEAT_PHRASES[idx_num] if BEAT_PHRASES[idx_num] in beats_map else next(iter(beats_map))
+            span = beats_map.get(chosen)
+            if not span:
+                continue
+            pcm_all = _beats_cache.get(set_key)
+            if pcm_all is None:
+                pcm_path = ROAMIES_BEATS_DIR / str(s_info.get("file") or "")
+                if pcm_path.is_file():
+                    pcm_all = pcm_path.read_bytes()
+                    _beats_cache[set_key] = pcm_all
+            if pcm_all:
+                at, n = int(span[0]), int(span[1])
+                slice_bytes = pcm_all[at:at + n]
+                if len(slice_bytes) % 2:
+                    slice_bytes = slice_bytes[:-1]
+                if slice_bytes:
+                    return {
+                        "ok": True,
+                        "phrase": chosen,
+                        "rate": int(index.get("rate") or 24000),
+                        "pcm_b64": base64.b64encode(slice_bytes).decode("ascii"),
+                        "mime": "audio/pcm",
+                        "engine": "beat-pack",
+                        "voice": candidate_vid,
+                        "model": mdl,
+                        "persona": p_key,
+                    }
 
     if not chosen:
         chosen = BEAT_PHRASES[int(time.time() * 1000) % len(BEAT_PHRASES)]
@@ -690,10 +691,13 @@ def _join(pdir: Path, items: list, out: Path) -> None:
 
 def _render_narration(p: dict) -> None:
     speak = _hooks.get("speak")
-    if not speak:
+    has_fish = bool(fish_key())
+    if not speak and not has_fish:
         raise VoiceError("No speech engine on this server")
     with _lock:
-        profiles = {x["id"]: x for x in _load()["profiles"]}
+        db = _load()
+        profiles = {x["id"]: x for x in db["profiles"]}
+        fish_cfg = dict(db.get("fish") or {})
     script = parse_script(p.get("script"))
     pdir = _dir(p["id"])
     pdir.mkdir(parents=True, exist_ok=True)
@@ -702,18 +706,33 @@ def _render_narration(p: dict) -> None:
         for line in ch["lines"]:
             if line["text"]:
                 v, r, pi = _voice_for(p, profiles, line["speaker"], line["mood"])
-                plan.append((ci, pdir / f"piece-{_key(v, r, pi, line['text'])}.mp3", v, r, pi, line["text"], line["after"]))
+                pid = (p.get("cast") or {}).get(line["speaker"]) if line["speaker"] else p.get("profile")
+                prof_obj = profiles.get(pid) if pid else None
+                fvid = str(prof_obj.get("fish_voice") or "").strip() if (has_fish and prof_obj and prof_obj.get("fish_voice")) else ""
+                fmdl = str(fish_cfg.get("model") or FISH_DEFAULT_MODEL) if fvid else ""
+                cache_v = f"fish:{fvid}:{fmdl}" if fvid else v
+                plan.append((ci, pdir / f"piece-{_key(cache_v, r, pi, line['text'])}.mp3", v, r, pi, line["text"], line["after"], fvid, fmdl))
             elif plan:
-                plan[-1] = plan[-1][:6] + (plan[-1][6] + line["after"],)
+                plan[-1] = plan[-1][:6] + (plan[-1][6] + line["after"],) + plan[-1][7:]
     if not plan:
         raise VoiceError("The script has nothing to say")
     if len(plan) > MAX_PIECES:
         raise VoiceError(f"{MAX_PIECES} pieces at most: split it into two projects")
-    for n, (_, f, v, r, pi, text, _) in enumerate(plan):
+    for n, (_, f, v, r, pi, text, _, fvid, fmdl) in enumerate(plan):
         if (_get(p["id"]) or {}).get("status") != "working":
             return                                               # cancelled: the pieces made so far are kept
         if not f.exists():                                       # resume: pieces already made are kept
-            audio = speak(text, v, _rate(r), _pitch(pi))
+            audio = None
+            if fvid:
+                try:
+                    audio = fish_speak(text, voice_id=fvid, model=fmdl)
+                except VoiceError:
+                    if not speak:
+                        raise
+            if not audio:
+                if not speak:
+                    raise VoiceError("No speech engine on this server")
+                audio = speak(text, v, _rate(r), _pitch(pi))
             if not audio:
                 raise VoiceError("The speech engine gave no sound")
             tmp = f.with_suffix(".part")
@@ -722,12 +741,12 @@ def _render_narration(p: dict) -> None:
         _update(p["id"], progress={"done": n + 1, "total": len(plan)})
     outputs = []
     for ci, ch in enumerate(script["chapters"]):
-        items = [(f, after) for (c, f, *_rest, after) in plan if c == ci]
+        items = [(f, after) for (c, f, _v, _r, _pi, _t, after, _fv, _fm) in plan if c == ci]
         if len(script["chapters"]) > 1 and items:
             name = f"chapter-{ci + 1:02d}.mp3"
             _join(pdir, items, pdir / name)
             outputs.append({"file": name, "title": ch["title"] or f"Chapter {ci + 1}"})
-    _join(pdir, [(f, after) for (_, f, *_rest, after) in plan], pdir / "full.mp3")
+    _join(pdir, [(f, after) for (_, f, _v, _r, _pi, _t, after, _fv, _fm) in plan], pdir / "full.mp3")
     keep = {f.name for (_, f, *_rest) in plan}
     for old in pdir.glob("piece-*.mp3"):                         # pieces from earlier versions of the script
         if old.name not in keep:
@@ -1299,7 +1318,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
             mdl = str(body.get("model") or body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
             return get_beat_pcm(phrase=body.get("phrase") or "", persona=p_key, model=mdl, speak=speak), 200
         if op == "preview":
-            eng = str(body.get("engine") or "edge").lower()
+            req_eng = str(body.get("engine") or "").strip().lower()
             with _lock:
                 db = _load()
                 prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
@@ -1310,11 +1329,12 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                         prof = dict(JARVIS_PRESET)
                 fish_cfg = dict(db.get("fish") or {})
             text = " ".join(str(body.get("text") or "Hello! This is how I sound. I can read your stories, scripts and notes.").split())[:300]
+            eng = req_eng or ("fish" if (fish_key() and prof and prof.get("fish_voice")) else "edge")
             if eng == "fish":
                 vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or fish_cfg.get("voice") or FISH_DEFAULT_VOICE)
                 mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
                 audio = fish_speak(text, voice_id=vid, model=mdl)
-                voice, rate, pitch = f"fish-{vid}", 0, 0
+                voice, rate, pitch = f"fish-{vid}-{mdl}", 0, 0
             else:
                 if not speak:
                     raise VoiceError("No speech engine on this server")
@@ -1354,7 +1374,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                     if not speak:
                         raise
             has_fish = bool(fish_key())
-            use_fish = (eng == "fish" and (has_fish or not speak)) or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True if want_pcm else False)))
+            use_fish = (eng == "fish" and (has_fish or not speak)) or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True)))
             if use_fish:
                 vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or (p_def["fish_voice"] if body.get("persona") else fish_cfg.get("voice")) or FISH_DEFAULT_VOICE)
                 mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)

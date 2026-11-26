@@ -7135,11 +7135,12 @@
     return String(srv || 'jarvis').toLowerCase() === 'roamie' ? 'roamie' : 'jarvis';
   }
   function jarvisVoiceModelPref() {
+    const srv = String((vsState && vsState.fish && vsState.fish.model) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_model) || '').trim();
     try {
       const saved = String(localStorage.getItem('assimilis-jarvis-model') || '').trim();
-      if (saved) return saved;
+      if (saved && !(saved === 'drama-3' && srv && srv !== 'drama-3')) return saved;
     } catch (_) {}
-    return String((vsState && vsState.fish && vsState.fish.model) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_model) || 'drama-3');
+    return srv || 's2.1-pro-free';
   }
   function jarvisVoiceOn() {
     try {
@@ -7157,23 +7158,24 @@
     const persona = jarvisVoicePersonaPref();
     const def = (J && J.PERSONAS && J.PERSONAS[persona]) || (J && J.JARVIS_DEFAULTS) || {
       profileId: 'vp-jarvis', edgeVoice: 'en-GB-RyanNeural', rate: -6, pitch: -3,
-      fishVoice: 'e13fa398a7f445a685316a3de6089ce7', fishModel: 'drama-3',
+      fishVoice: '29c31f6e158c4c8f84c14f9f3d8ba008', fishModel: 's2.1-pro-free',
     };
     const prof = (typeof vsProfiles === 'function' ? vsProfiles() : []).find((p) => p.id === def.profileId);
     const eng = jarvisVoiceEnginePref();
+    const hasServerVoiceMeta = Boolean((vsState && vsState.fish) || (coreMain && coreMain.account && coreMain.account.voice));
     const fishConfigured = Boolean((vsState && vsState.fish && vsState.fish.configured) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_configured));
     const srvFishVoice = (vsState && vsState.fish && vsState.fish.voice) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_voice) || '';
     const fishVoice = persona === 'jarvis' && srvFishVoice ? srvFishVoice : def.fishVoice;
     return {
       engine: eng,
       persona,
-      preferFish: eng === 'fish' || (eng === 'auto' && fishConfigured),
+      preferFish: eng === 'fish' || (eng === 'auto' && (fishConfigured || !hasServerVoiceMeta)),
       profile: prof ? prof.id : def.profileId,
       voice: prof && prof.voice ? prof.voice : def.edgeVoice,
       rate: prof && prof.rate != null ? prof.rate : def.rate,
       pitch: prof && prof.pitch != null ? prof.pitch : def.pitch,
       fishVoice,
-      fishModel: jarvisVoiceModelPref() || def.fishModel || 'drama-3',
+      fishModel: jarvisVoiceModelPref() || def.fishModel || 's2.1-pro-free',
     };
   }
   function jarvisSpeechEngine() {
@@ -14266,12 +14268,12 @@
     const autoOn = typeof jarvisVoiceOn === 'function' ? jarvisVoiceOn() : true;
     const eng = typeof jarvisVoiceEnginePref === 'function' ? jarvisVoiceEnginePref() : 'auto';
     const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
-    const model = typeof jarvisVoiceModelPref === 'function' ? jarvisVoiceModelPref() : 'drama-3';
+    const model = typeof jarvisVoiceModelPref === 'function' ? jarvisVoiceModelPref() : 's2.1-pro-free';
     const talkOn = typeof justTalkState !== 'undefined' && justTalkState.active;
     const loopOn = typeof justTalkState !== 'undefined' && justTalkState.loop;
     const typeOn = typeof speakToTypeActive !== 'undefined' && speakToTypeActive;
     const sttEng = typeof openWhisprEnginePref === 'function' ? openWhisprEnginePref() : 'auto';
-    const fish = (vsState && vsState.fish) || { configured: false, voice: 'e13fa398a7f445a685316a3de6089ce7', model: 'drama-3' };
+    const fish = (vsState && vsState.fish) || { configured: false, voice: '29c31f6e158c4c8f84c14f9f3d8ba008', model: 's2.1-pro-free' };
     const targetId = persona === 'roamie' ? 'vp-roamie' : 'vp-jarvis';
     const jarvisProf = vsProfiles().find((p) => p.id === targetId);
     const activeVoice = (eng === 'fish' || (eng === 'auto' && fish.configured)) && fish.configured
@@ -35111,7 +35113,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       flashCommandHint(`Voice Persona: ${next === 'roamie' ? 'Roamie' : 'JARVIS'}`);
     },
     vsJarvisModel(objId, model) {
-      const next = String(model || 'drama-3').trim() || 'drama-3';
+      const next = String(model || 's2.1-pro-free').trim() || 's2.1-pro-free';
       try { localStorage.setItem('assimilis-jarvis-model', next); } catch (_) {}
       if (objId) {
         const o = getObject(objId);

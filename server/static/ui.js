@@ -11891,7 +11891,8 @@ function _stopActivePlaybackAudio(){
   _playingEdgeAudio=null;
 }
 
-function _playEdgeTtsChunked(text, btn){
+function _playEdgeTtsChunked(text, btn, engineOverride){
+  const reqEngine = engineOverride || 'edge';
   if(btn) btn.dataset.speaking='1';
   // Claim the generation before releasing the previous playback's audio, so
   // the old generation is already invalid when its stop-fallout callbacks run.
@@ -11932,10 +11933,13 @@ function _playEdgeTtsChunked(text, btn){
     // #7529: the profile captured at playback start travels with every chunk —
     // the scheduler can hold one for up to 2s and re-send it after a 429.
     const _chunkProfile=playbackProfile;
+    const _payload = reqEngine === 'fish'
+      ? {text:chunk, engine:'fish', profile:_chunkProfile}
+      : {text:chunk, voice:voice, rate:rate, pitch:pitch, engine:reqEngine, profile:_chunkProfile};
     _sendTtsRequest({
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:chunk, voice:voice, rate:rate, pitch:pitch, engine:'edge', profile:_chunkProfile})
+      body:JSON.stringify(_payload)
     }, _owns)
     .then(function(res){
       if(!_owns()) return;
@@ -11989,6 +11993,10 @@ function speakMessage(btn){
   }
   if(engine==='elevenlabs'){
     _playElevenLabsTts(clean, btn);
+    return;
+  }
+  if(engine==='fish'){
+    _playEdgeTtsChunked(clean, btn, 'fish');
     return;
   }
   if(engine==='edge'){

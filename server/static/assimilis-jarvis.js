@@ -16,8 +16,8 @@
     edgeVoice: 'en-GB-RyanNeural',
     rate: -6,
     pitch: -3,
-    fishVoice: 'e13fa398a7f445a685316a3de6089ce7',
-    fishModel: 'drama-3',
+    fishVoice: '29c31f6e158c4c8f84c14f9f3d8ba008',
+    fishModel: 's2.1-pro-free',
   };
 
   const ROAMIE_DEFAULTS = {
@@ -27,7 +27,7 @@
     rate: 0,
     pitch: 0,
     fishVoice: '2680da81de8348a68e1f4dbaa79272f1',
-    fishModel: 'drama-3',
+    fishModel: 's2.1-pro-free',
   };
 
   const PERSONAS = { jarvis: JARVIS_DEFAULTS, roamie: ROAMIE_DEFAULTS };
@@ -791,7 +791,7 @@
         ? 'roamie' : 'jarvis';
       const def = PERSONAS[personaKey];
       const engine = (cfg.engine || 'auto').toLowerCase();
-      const preferFish = cfg.preferFish !== undefined ? !!cfg.preferFish : engine === 'fish';
+      const preferFish = cfg.preferFish !== undefined ? !!cfg.preferFish : (engine === 'fish' || engine === 'auto');
       const keepCues = engine === 'fish' || (engine === 'auto' && preferFish);
       return {
         persona: personaKey,
