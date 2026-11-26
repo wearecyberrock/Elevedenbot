@@ -268,3 +268,36 @@ def test_core_command_points_opencode_to_full_app():
     tools = json.loads((REPO / "server" / "static" / "assimilis-tools.json").read_text(encoding="utf-8"))
     oc_tools = [t for t in tools.get("tools", []) if t.get("id") == "opencode"]
     assert oc_tools and oc_tools[0]["url"] == "/opencode/"
+
+
+def test_opencode_excludes_embedding_provider_and_defaults_to_auto(tmp_path, monkeypatch):
+    from api import assimilis_provider, model_catalog, opencode_proxy
+
+    monkeypatch.setenv("ASSIMILIS_CODE_RUNTIME_CONFIG", str(tmp_path / "opencode.json"))
+    monkeypatch.setenv("ASSIMILIS_WORLD_STATE", str(tmp_path / "state"))
+    monkeypatch.setattr(model_catalog, "catalog", lambda force=False: {
+        "types": [
+            {"id": "text", "label": "Text"},
+            {"id": "code", "label": "Code"},
+            {"id": "embedding", "label": "Embedding"},
+        ],
+        "models": [
+            {"key": "t1", "label": "Flash", "provider": "Antigravity", "type": "text", "runs": {"hermes": "@antigravity:gemini-3.8-flash-high"}},
+            {"key": "e1", "label": "Embed 2", "provider": "Google", "type": "embedding", "runs": {"opencode": "google/gemini-embedding-2"}},
+        ],
+    })
+    provs = opencode_proxy.build_assimilis_providers(base_url="http://127.0.0.1:8790/api/public/assimilis/v1", api_key="k")
+    assert "assimilis-text" in provs
+    assert "assimilis-embedding" not in provs
+    written = opencode_proxy.write_runtime_opencode_config(provs, default_model="")
+    cfg = json.loads(Path(written).read_text(encoding="utf-8"))
+    assert cfg["model"] == "assimilis-text/auto"
+
+    # Fast-fail guard in assimilis_provider must disable Hermes's 5-cycle auto-recovery hang and cap retries
+    src = (REPO / "server" / "api" / "assimilis_provider.py").read_text(encoding="utf-8")
+    assert "agent._auto_recovery_cycles = 0" in src
+    assert "agent._api_max_retries = 1" in src
+    assert "ProviderError(503" in src
+
+    # Display-name providers like "Google Antigravity (OAuth)" normalize cleanly for OpenCode refs
+    assert opencode_proxy._to_opencode_ref("gemini-3.8-flash-high", "Google Antigravity (OAuth)") == "assimilis-text/@antigravity:gemini-3.8-flash-high"

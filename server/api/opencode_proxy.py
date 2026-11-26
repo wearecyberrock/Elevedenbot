@@ -246,6 +246,8 @@ def build_assimilis_providers(base_url: str | None = None, api_key: str | None =
     providers: dict[str, dict] = {}
     for t_entry in cat.get("types") or []:
         tid = t_entry["id"]
+        if tid == "embedding":
+            continue  # OpenCode chat sessions only call /chat/completions; embedding models cannot answer prompts
         pid = f"assimilis-{tid}"
         models_map = grouped.get(pid)
         if not models_map:
@@ -257,6 +259,15 @@ def build_assimilis_providers(base_url: str | None = None, api_key: str | None =
             "models": models_map,
         }
     return providers
+
+
+def _fallback_default_model(provs: dict[str, dict], default_model: str) -> str:
+    if default_model and MODEL_REF.fullmatch(default_model):
+        return default_model
+    text_models = (provs.get("assimilis-text") or {}).get("models") or {}
+    if "auto" in text_models:
+        return "assimilis-text/auto"
+    return ""
 
 
 def write_runtime_opencode_config(providers: dict[str, dict] | None = None, default_model: str = "") -> str:
@@ -272,8 +283,9 @@ def write_runtime_opencode_config(providers: dict[str, dict] | None = None, defa
         "share": "disabled",
         "provider": provs,
     }
-    if default_model and MODEL_REF.fullmatch(default_model):
-        doc["model"] = default_model
+    chosen_default = _fallback_default_model(provs, default_model)
+    if chosen_default:
+        doc["model"] = chosen_default
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -289,17 +301,18 @@ def sync_assimilis_provider(default_model: str = "") -> dict:
 
     tok = assimilis_provider.key()
     provs = build_assimilis_providers(api_key=tok)
+    chosen_default = _fallback_default_model(provs, default_model)
     written = ""
     try:
-        written = write_runtime_opencode_config(provs, default_model=default_model)
+        written = write_runtime_opencode_config(provs, default_model=chosen_default)
     except OSError as exc:
         logger.debug("Could not write runtime opencode.json: %s", exc)
     pushed: list[str] = []
     patch_status = 0
     if provs:
         patch_body: dict[str, Any] = {"provider": provs}
-        if default_model and MODEL_REF.fullmatch(default_model):
-            patch_body["model"] = default_model
+        if chosen_default:
+            patch_body["model"] = chosen_default
         patch_status, _ = _internal_call("PATCH", "/config", patch_body)
         if patch_status != 503:
             for pid in provs:
@@ -340,6 +353,16 @@ def _to_opencode_ref(model: str, provider: str = "", raw_ref: str = "") -> str:
     raw = str(raw_ref or model or "").strip()
     clean_model = str(model or "").strip()
     prov_l = str(provider or "").strip().lower()
+    if "antigravity" in prov_l:
+        prov_l = "antigravity"
+    elif "openrouter" in prov_l:
+        prov_l = "openrouter"
+    elif "anthropic" in prov_l:
+        prov_l = "anthropic"
+    elif "openai-codex" in prov_l or "codex" in prov_l:
+        prov_l = "openai-codex"
+    elif "openai" in prov_l:
+        prov_l = "openai"
     if not clean_model and not raw:
         return ""
     if clean_model.startswith("assimilis-") and "/" in clean_model and MODEL_REF.fullmatch(clean_model):

@@ -587,6 +587,15 @@ def _run_hermes_inprocess(model_ref: str, messages: list[dict], system_prompt: s
             session_id=sid,
             **routes_api._agent_bundle_kwargs(AIAgent, bundle),
         )
+        # OpenAI-compatible provider requests (from OpenCode, Open Design, Bot HQ, etc.) must fail
+        # fast on upstream 5xx/503/429 instead of hanging for minutes in Hermes's retry/auto-recovery ladder.
+        agent._auto_recovery_cycles = 0
+        agent._api_max_retries = 1
+        if hasattr(agent, "max_retries"):
+            try:
+                agent.max_retries = min(int(getattr(agent, "max_retries", 1) or 1), 1)
+            except (TypeError, ValueError):
+                agent.max_retries = 1
         result = agent.run_conversation(
             user_message=user_msg,
             system_message=sys_msg or None,
@@ -594,6 +603,13 @@ def _run_hermes_inprocess(model_ref: str, messages: list[dict], system_prompt: s
             task_id=sid,
         )
         text = str((result or {}).get("final_response") or "").strip()
+        err = (result or {}).get("error") if isinstance(result, dict) else None
+        if err and not text:
+            raise ProviderError(503, f"Upstream model '{want or main_model}' unavailable: {str(err)[:240]}", "upstream_error")
+        if not text and isinstance(result, dict) and result.get("completed") is False:
+            raise ProviderError(503, f"Upstream model '{want or main_model}' did not complete (provider overloaded or unavailable). Try another model.", "upstream_error")
+        if isinstance(result, dict) and result.get("failed") and not text:
+            raise ProviderError(503, f"Upstream model '{want or main_model}' failed (provider unavailable). Try another model.", "upstream_error")
         return {"text": text, "model": want or main_model, "provider": bundle["provider"], "via": "hermes"}
 
 
