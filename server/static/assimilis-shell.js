@@ -54,25 +54,20 @@
   const APPS = window.__ASSIMILIS_APPS__ || {};
   const real = (app, path) => (typeof APPS[app] === 'string' && APPS[app] ? [APPS[app].replace(/\/$/, '') + path] : []);
   const TABS = [
-    { id: 'assimilis',  label: 'Assimilis',    icon: 'spark',  solo: 'core' },
-    { id: 'canvas',     label: 'Canvas',       icon: 'grid',   world: true },
-    { id: 'memory',     label: 'Memory',       icon: 'memory', solo: 'memory' },
-    { id: 'bothq',      label: 'Bot HQ',       icon: 'users',  full: [ROOT + 'bothq'] },
-    { id: 'opencode',   label: 'OpenCode',     icon: 'code',   full: [OPENCODE_FULL], builtIn: 'opencode' },
-    { id: 't3code',     label: 'T3 Code',      icon: 'code',   full: ['/t3code/'] },
-    { id: 'opendesign', label: 'Open Design',  icon: 'brush',  full: ['/design/'] },
-    { id: 'higgsfield', label: 'Higgsfield',   icon: 'film',   full: ['/higgsfield'], builtIn: 'higgsfield' },
-    { id: 'carmic',     label: 'Carmic',       icon: 'clapper', solo: 'carmic' },
+    { id: 'assimilis',   label: 'Assimilis',    icon: 'spark',   solo: 'core' },
+    { id: 'canvas',      label: 'Canvas',       icon: 'grid',    world: true },
+    { id: 'memory',      label: 'Memory',       icon: 'memory',  solo: 'memory' },
+    { id: 'bothq',       label: 'Bot HQ',       icon: 'users',   full: [ROOT + 'bothq'] },
+    { id: 'opencode',    label: 'OpenCode',     icon: 'code',    full: [OPENCODE_FULL], builtIn: 'opencode' },
+    { id: 't3code',      label: 'T3 Code',      icon: 'code',    full: ['/t3code/'] },
+    { id: 'opendesign',  label: 'Open Design',  icon: 'brush',   full: ['/design/'] },
+    { id: 'higgsfield',  label: 'Higgsfield',   icon: 'film',    full: ['/higgsfield'], builtIn: 'higgsfield' },
+    { id: 'openmausbot', label: 'OpenMausBot',  icon: 'users',   full: ['/mausbot/'] },
+    { id: 'botkit',      label: 'Bot Kit',      icon: 'spark',   full: ['/botkit'] },
+    { id: 'hermesui',    label: 'Hermes UI',    icon: 'code',    full: ['/hermes-ui/'] },
     { sep: true },
-    { id: 'chatwoot',   label: 'Chatwoot',     icon: 'chat',   full: real('chatwoot', '/'), builtInPage: 'chatwoot', realApp: 'chatwoot' },
-    { id: 'superset',   label: 'Superset',     icon: 'chart',  full: real('superset', '/'), builtInPage: 'superset', realApp: 'superset' },
-    { id: 'erp',        label: 'ERPNext',      icon: 'box',    full: real('frappe', '/app'), builtInPage: 'erp', realApp: 'frappe' },
-    { id: 'hrms',       label: 'HRMS',         icon: 'people', full: real('frappe', '/app/hr'), builtInPage: 'hrms', realApp: 'frappe' },
-    { id: 'appflowy',   label: 'AppFlowy',     icon: 'list',   full: real('appflowy', '/app'), realApp: 'appflowy' },
-    { id: 'projects',   label: 'OpenProject',  icon: 'list',   full: ['/openproject/'], builtInPage: 'projects', realApp: 'openproject' },
-    { id: 'openseo',    label: 'OpenSEO',      icon: 'search', full: real('openseo', '/'), builtInPage: 'openseo', realApp: 'openseo' },
-    { id: 'quantgent',  label: 'Quantgent',    icon: 'trend',  full: ['/assimilis/quantgent/'], builtIn: 'quantgent' },
-    { id: 'booktoskill', label: 'book-to-skill', icon: 'book', full: real('book_to_skill', '/'), builtInPage: 'book-to-skill', realApp: 'book_to_skill' }
+    { id: 'carmic',      label: 'Carmic',       icon: 'clapper', solo: 'carmic' },
+    { id: 'quantgent',   label: 'Quantgent',    icon: 'trend',   full: ['/assimilis/quantgent/'], builtIn: 'quantgent' }
   ];
   const byId = Object.fromEntries(TABS.filter((t) => t.id).map((t) => [t.id, t]));
   const TAB_KEY = 'assimilis_shell_tab';

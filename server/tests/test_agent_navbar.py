@@ -21,21 +21,23 @@ ROUTES = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
 
 
 def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
-    ids = re.findall(r"\{ id: '([a-z]+)',", SHELL_JS)
-    # "carmic" (2026-11-21): the owner's own studio gets a tab, drawn by the World itself like the Core and Memory.
-    assert ids == ["assimilis", "canvas", "memory", "bothq", "opencode", "opendesign", "higgsfield", "carmic",
-                   "chatwoot", "superset", "erp", "hrms", "appflowy", "projects", "openseo", "quantgent", "booktoskill"]
+    ids = re.findall(r"\{ id: '([a-z0-9]+)',", SHELL_JS)
+    # Assimilis V2: clean agent & flagship bar (dead V1 enterprise SaaS tabs removed; external apps connect via MCP/plugins).
+    assert ids == [
+        "assimilis", "canvas", "memory", "bothq", "opencode", "t3code",
+        "opendesign", "higgsfield", "openmausbot", "botkit", "hermesui",
+        "carmic", "quantgent",
+    ]
     assert "hermes" not in ids                     # Hermes is the engine under every tab, not a tab
+    for dead in ("chatwoot", "superset", "erp", "hrms", "appflowy", "projects", "openseo", "booktoskill"):
+        assert dead not in ids
 
 
 def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request():
-    # Owner, 2026-11-20: "each nav should open all of them to full gui. i dont really like the partial gui".
-    for tab, first in (("opencode", "OPENCODE_FULL ? [OPENCODE_FULL] : []"), ("opendesign", "['/design/']"),
-                       ("higgsfield", "['/higgsfield']"), ("quantgent", "['/assimilis/quantgent/']"),
-                       # Owner, 2026-11-21: "use the actual GUI": the real apps (deployment/assimilis-real-apps).
-                       ("erp", "real('frappe', '/app')"), ("hrms", "real('frappe', '/app/hr')"), ("projects", "['/openproject/']"),
-                       ("chatwoot", "real('chatwoot', '/')"), ("superset", "real('superset', '/')"),
-                       ("openseo", "real('openseo', '/')"), ("booktoskill", "real('book_to_skill', '/')"),
+    for tab, first in (("opencode", "[OPENCODE_FULL]"), ("t3code", "['/t3code/']"),
+                       ("opendesign", "['/design/']"), ("higgsfield", "['/higgsfield']"),
+                       ("openmausbot", "['/mausbot/']"), ("botkit", "['/botkit']"),
+                       ("hermesui", "['/hermes-ui/']"), ("quantgent", "['/assimilis/quantgent/']"),
                        ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
     for tab in ("opencode", "higgsfield", "quantgent"):
@@ -44,13 +46,6 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
     # The built-in version is never opened by itself: only from the tab's own button.
     assert "data-act=\"builtin\">Use the built-in version</button>" in SHELL_JS
     assert "if (tab.realApp ? await realAppUp(tab.realApp) : await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }" in SHELL_JS
-    # A real app's tab: the server says whether it is installed (the browser may not fetch other ports on the real site).
-    for tab, app in (("opencode", "opencode"), ("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "frappe"),
-                     ("hrms", "frappe"), ("projects", "openproject"), ("openseo", "openseo"), ("booktoskill", "book_to_skill")):
-        assert re.search(r"\{ id: '%s',.*realApp: '%s' \}" % (tab, app), SHELL_JS), tab
-    for tab, page in (("chatwoot", "chatwoot"), ("superset", "superset"), ("erp", "erp"), ("hrms", "hrms"),
-                      ("projects", "projects"), ("openseo", "openseo"), ("booktoskill", "book-to-skill")):
-        assert re.search(r"\{ id: '%s',.*builtInPage: '%s'" % (tab, page), SHELL_JS), tab
     assert re.search(r"\{ id: 'assimilis',.*solo: 'core' \}", SHELL_JS)          # the Core is Assimilis's full app
 
 

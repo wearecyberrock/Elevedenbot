@@ -19423,11 +19423,22 @@ def handle_post(handler, parsed) -> bool:
         from api import world_carmic_export
         return world_carmic_export.handle(handler, body)
 
-    if parsed.path == "/api/world/booking":
-        # Booking pages (Cal.com · assimilated): the owner's event types, hours and bookings.
-        from api import world_booking
-        payload, status = world_booking.handle(body)
-        return j(handler, payload, status=status)
+    if parsed.path in (
+        "/api/world/booking", "/api/world/blender", "/api/world/nod",
+        "/api/world/omniroute", "/api/world/notebook", "/api/world/projects",
+        "/api/world/seo", "/api/world/chatwoot", "/api/world/superset",
+        "/api/world/book_to_skill", "/api/world/erp", "/api/world/hrms",
+    ):
+        # Assimilis V2: heavy third-party business suites are not embedded in the engine;
+        # connect to external instances via MCP/API connectors or skills instead.
+        return j(
+            handler,
+            {
+                "error": "This V1 embedded app was retired in Assimilis V2. Connect to it externally via MCP, API skills, or a separate plugin.",
+                "retired_v1_module": parsed.path.rsplit("/", 1)[-1],
+            },
+            status=410,
+        )
 
     if parsed.path == "/api/world/voice":
         # The voice studio (VoiceStudio · assimilated): voices, stories, transcripts and dubs.
@@ -19445,28 +19456,6 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_dictation.handle(body, llm=_llm_update_summary)
         return j(handler, payload, status=status)
 
-    if parsed.path == "/api/world/blender":
-        # Blender (Blender MCP · assimilated): is its add-on answering on this machine, and the scene's summary.
-        from api import world_blender
-        payload, status = world_blender.handle(body)
-        return j(handler, payload, status=status)
-    if parsed.path == "/api/world/nod":
-        # Errands (nod · assimilated): Nod's own errand skills, and a plan drafted from one. Nothing is acted on.
-        from api import world_nod
-        payload, status = world_nod.handle(body, llm=_llm_update_summary)
-        return j(handler, payload, status=status)
-    if parsed.path == "/api/world/omniroute":
-        # Routing (OmniRoute · assimilated): its gateway, routing engine, price table and Caveman compression.
-        from api import world_omniroute
-        payload, status = world_omniroute.handle(body, llm=_llm_update_summary)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/notebook":
-        # Notebooks (Open Notebook · assimilated): sources, notes, transformations, chat, ask and podcast transcripts.
-        from api import world_notebook
-        payload, status = world_notebook.handle(body, llm=_llm_update_summary)
-        return j(handler, payload, status=status)
-
     if parsed.path == "/api/world/promises":
         # Promises (the helper's abilities in the Core): what the owner said they'd do, and reminders when it's due.
         from api import world_promises
@@ -19474,53 +19463,9 @@ def handle_post(handler, parsed) -> bool:
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/workspace":
-        # The workspace (AppFlowy · assimilated): pages, databases and views, comments, history, templates, AI.
+        # Native workspace objects: pages, databases, templates & external plugin connector catalog.
         from api import world_workspace
         payload, status = world_workspace.handle(body, llm=_llm_update_summary)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/projects":
-        # Projects (OpenProject · assimilated): work packages, Gantt, dependencies, sprints, roadmap and time logs.
-        from api import world_projects
-        payload, status = world_projects.handle(body)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/seo":
-        # The SEO checks (Open SEO · assimilated): a site audit with its own crawler, one-page checks and Lighthouse.
-        from api import world_seo
-        payload, status = world_seo.handle(body, llm=_llm_update_summary)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/chatwoot":
-        # Chatwoot Help Desk (Chatwoot · assimilated): omnichannel inbox, notes, rules, reports & Hermes AI drafting.
-        from api import world_chatwoot
-        payload, status = world_chatwoot.handle(body, llm=_llm_update_summary)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/superset":
-        # Apache Superset BI & SQL Analytics (Superset · assimilated): SQLite auto-synced to World records + SQL Lab + Dashboards.
-        from api import world_superset
-        try:
-            return j(handler, world_superset.handle(body))
-        except world_superset.SupersetError as exc:
-            return j(handler, {"error": str(exc)}, status=400)
-
-    if parsed.path == "/api/world/book_to_skill":
-        # Book-to-Skill (book-to-skill · assimilated): MIT extractor, sanitizer, Hermes skill synthesis, multi-host validator & security scan.
-        from api import world_book_to_skill
-        payload, status = world_book_to_skill.handle(body, llm=_llm_update_summary)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/erp":
-        # ERPNext bridge & Accounting/PO/Inventory/Approval queue (GPL-3.0 isolated plugin bridge + live fallback).
-        from api import world_erp
-        payload, status = world_erp.handle(body)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/hrms":
-        # Frappe HRMS bridge & People/Attendance/Leave/Expenses/Hiring (GPL-3.0 isolated plugin bridge + live fallback).
-        from api import world_hrms
-        payload, status = world_hrms.handle(body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/models":
