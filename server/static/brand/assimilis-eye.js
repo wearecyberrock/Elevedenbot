@@ -260,7 +260,7 @@
 
     function tick(ts) {
       rafId = 0;
-      if (host && host.isConnected === false) { stopLoop(); return; }
+      if (destroyed || (host && host.isConnected === false)) { destroy(); return; }
       const dt = lastTs ? Math.min(0.05, Math.max(0.008, (ts - lastTs) / 1000)) : 0.016;
       lastTs = ts;
       const active = isActive();
@@ -275,6 +275,7 @@
     }
 
     function schedule() {
+      if (destroyed) return;
       syncDataset();
       if (reducedMotion(win) || (doc && doc.hidden)) {
         stopLoop();
@@ -287,10 +288,11 @@
       }
     }
 
+    let destroyed = false;
     // Hover murmuration (listen on parent button when .aw-orb has pointer-events:none)
     const pointerTarget = (host && host.parentElement) || host;
     const onMove = (e) => {
-      if (!pointerTarget || typeof pointerTarget.getBoundingClientRect !== 'function') return;
+      if (destroyed || !pointerTarget || typeof pointerTarget.getBoundingClientRect !== 'function') return;
       const r = pointerTarget.getBoundingClientRect();
       const rad = Math.max(10, Math.min(r.width, r.height) * 0.42);
       const nx = (e.clientX - (r.left + r.width * 0.5)) / rad;
@@ -307,15 +309,31 @@
       hoverIn = false;
       hoverUntil = Date.now() + 900;
     };
+    const onVis = () => {
+      if (destroyed) return;
+      if (host && host.isConnected === false) { destroy(); return; }
+      if (doc && doc.hidden) stopLoop();
+      else if (isActive()) schedule();
+    };
     if (pointerTarget && typeof pointerTarget.addEventListener === 'function') {
       pointerTarget.addEventListener('pointermove', onMove, { passive: true });
       pointerTarget.addEventListener('pointerleave', onLeave, { passive: true });
     }
     if (doc && typeof doc.addEventListener === 'function') {
-      doc.addEventListener('visibilitychange', () => {
-        if (doc.hidden) stopLoop();
-        else if (isActive()) schedule();
-      });
+      doc.addEventListener('visibilitychange', onVis);
+    }
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      stopLoop();
+      if (pointerTarget && typeof pointerTarget.removeEventListener === 'function') {
+        pointerTarget.removeEventListener('pointermove', onMove);
+        pointerTarget.removeEventListener('pointerleave', onLeave);
+      }
+      if (doc && typeof doc.removeEventListener === 'function') {
+        doc.removeEventListener('visibilitychange', onVis);
+      }
     }
 
     // Paint initial frame (idleStill draws 1 crisp frame then rests with running=false)
@@ -340,7 +358,8 @@
       get mood() { return mood; },
       get running() { return running; },
       wake() { hoverUntil = Date.now() + 1400; schedule(); },
-      reboot() { lastTs = 0; schedule(); }
+      reboot() { lastTs = 0; schedule(); },
+      destroy
     };
   }
 

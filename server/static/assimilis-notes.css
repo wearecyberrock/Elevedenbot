@@ -106,7 +106,7 @@ button { cursor: pointer; }
 .aw-divider { width: 1px; height: 22px; background: var(--line); flex: 0 0 1px; margin: 0 2px; }
 .ic { display: block; flex: 0 0 auto; }
 .aw-world-name {
-  min-width: 0;
+  min-width: 112px;
   max-width: 220px;
   border: 1px solid transparent;
   background: transparent;
@@ -117,6 +117,14 @@ button { cursor: pointer; }
   text-overflow: ellipsis;
 }
 .aw-world-name:hover, .aw-world-name:focus { border-color: var(--line2); outline: none; background: var(--panel2); }
+@media (max-width: 1460px) {
+  .aw-topbar { gap: 4px; padding: 0 8px; }
+  .aw-topbar .aw-btn { padding: 0 7px; gap: 4px; font-size: 0.92em; }
+  .aw-topbar .aw-btn.icon { width: 29px; padding: 0; }
+  .aw-topbar .aw-divider { margin: 0 1px; }
+  .aw-topbar .aw-world-name { min-width: 118px; max-width: 170px; padding: 4px 6px; font-size: 0.96em; }
+  .aw-topbar .aw-status { padding: 2px 7px; font-size: 0.76em; }
+}
 .aw-spacer { flex: 1; min-width: 4px; }
 .aw-btn {
   height: 32px;
@@ -1441,6 +1449,10 @@ html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's d
   border-radius: 10px; padding: 9px 14px; box-shadow: var(--shadow); max-width: calc(100vw - 24px);
   animation: toastIn 0.2s ease;
 }
+body.core-on .aw-toast {
+  left: 20px; top: auto; bottom: 20px; transform: none; max-width: min(268px, calc(100vw - 40px));
+  animation: none;
+}
 @keyframes toastIn { from { opacity: 0; transform: translate(-50%, -6px); } }
 /* A new version of the World is ready (watchWorldUpdates) */
 .aw-update {
@@ -2569,7 +2581,7 @@ html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's d
 .aw-flow-ico.spin .ic { animation: flowSpin 1.6s linear infinite; }
 .aw-flowbar.has-error .aw-flow-ico { color: var(--danger); }
 @keyframes flowSpin { to { transform: rotate(360deg); } }
-.aw-inkbar:not(.hidden) ~ .aw-flowbar { bottom: 72px; }
+.aw-inkbar:not(.hidden) ~ .aw-flowbar { bottom: 138px; }
 
 /* Run history */
 .aw-modal.aw-history { width: min(980px, 100%); padding: 0; display: flex; flex-direction: column; }
@@ -2826,15 +2838,15 @@ html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's d
 }
 .aw-cmd-hint:empty { display: none; }
 .aw-cmd-hint.show { opacity: 1; transform: none; }
-/* Keep the other floating controls clear of the bar and bottom-right HUD. */
-.aw-flowbar { bottom: 84px; }
+/* Keep the other floating controls clear of the bar, #cmdMeter, and bottom-right HUD. */
+.aw-flowbar { bottom: 102px; }
 .aw-command.panel-open ~ .aw-flowbar { display: none; }
 body.has-maximized-obj .aw-command { display: none; }
-/* Prevent .aw-command (center) from colliding with .aw-hud (bottom-right) on laptop & standard desktop widths. */
-@media (max-width: 1560px) {
-  body:not(.core-on):not(.has-maximized-obj) .aw-hud { bottom: 76px; right: 14px; }
-  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock { bottom: 130px; }
-  body:not(.core-on):not(.has-maximized-obj) .rec-dock { bottom: 130px; }
+/* Prevent .aw-command + #cmdMeter (center, ~94px from bottom) from colliding with .aw-hud, .aw-roamie-dock & .rec-dock. */
+@media (max-width: 1660px) {
+  body:not(.core-on):not(.has-maximized-obj) .aw-hud { bottom: 108px; right: 14px; }
+  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock { bottom: 160px; right: 14px; }
+  body:not(.core-on):not(.has-maximized-obj) .rec-dock { bottom: 214px; right: 14px; }
 }
 @media (max-width: 1024px) {
   .aw-viewport:not(.sidebar-closed) ~ .aw-command { left: 50%; width: min(760px, calc(100vw - 32px)); }
@@ -2842,10 +2854,10 @@ body.has-maximized-obj .aw-command { display: none; }
 @media (max-width: 680px) {
   .aw-command { bottom: 8px; width: calc(100vw - 16px); }
   .aw-cmd-panel { max-height: 62vh; }
-  .aw-hud { bottom: 70px; right: 8px; }
-  .aw-roamie-dock { bottom: 122px; }
-  .rec-dock { bottom: 122px; }
-  .aw-flowbar { bottom: 72px; }
+  body:not(.core-on):not(.has-maximized-obj) .aw-hud, .aw-hud { bottom: 96px; right: 8px; }
+  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock, .aw-roamie-dock { bottom: 146px; right: 8px; }
+  body:not(.core-on):not(.has-maximized-obj) .rec-dock, .rec-dock { bottom: 198px; right: 8px; }
+  .aw-flowbar { bottom: 96px; }
 }
 @media print { .aw-command { display: none !important; } }
 /* Conversations live in the panel unless pinned to the canvas. */
@@ -3146,7 +3158,7 @@ label.aw-cmd-icon { cursor: pointer; }
 .rec-ai p { margin: 0; }
 .rec-comments { display: flex; flex-direction: column; gap: 4px; }
 .rec-comment { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
-.rec-dock { position: fixed; right: 16px; bottom: 72px; z-index: 99990; width: min(300px, calc(100vw - 32px)); display: flex;
+.rec-dock { position: fixed; right: 16px; bottom: 162px; z-index: 99990; width: min(300px, calc(100vw - 32px)); display: flex;
   flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius, 12px);
   background: var(--panel); color: var(--text); box-shadow: var(--shadow); }
 .rec-dock-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -4585,7 +4597,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
 /* The frame: thin readouts with real values, joined to the core by hairlines (drawn on the canvas). */
 .core-frame { position: absolute; inset: 0; pointer-events: none; }
 .core-read {
-  position: absolute; width: 172px; display: grid; gap: 2px; padding: 8px 11px 9px; pointer-events: auto;
+  position: absolute; width: 208px; display: grid; gap: 2px; padding: 8px 11px 9px; pointer-events: auto;
   border: 1px solid color-mix(in srgb, var(--core-line) 45%, transparent); background: rgba(5, 4, 10, 0.62);
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
 }
@@ -4602,7 +4614,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
 /* A node, opened. */
 .core-card {
   /* the free slot under the right-hand readouts, bounded so it never overlaps bottom-right controls */
-  position: absolute; top: min(calc(20% + 184px), calc(100% - 300px)); right: 20px; width: min(300px, calc(100vw - 32px)); max-height: calc(100vh - 300px); overflow-y: auto; display: grid; gap: 6px;
+  position: absolute; top: min(calc(20% + 184px), calc(100% - 300px)); right: 20px; width: min(272px, calc(100vw - 32px)); max-height: calc(100vh - 460px); overflow-y: auto; display: grid; gap: 6px;
   padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--core-glow) 55%, transparent); background: rgba(8, 6, 16, 0.86);
   box-shadow: 0 0 24px color-mix(in srgb, var(--core-glow) 25%, transparent);
 }
@@ -4736,24 +4748,24 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
   box-shadow: 0 22px 64px rgba(0, 0, 0, 0.85), 0 0 38px color-mix(in srgb, var(--core-glow) 32%, transparent) !important;
 }
 .core-hud-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  min-height: 24px; margin: -2px -2px 4px; padding: 2px 4px;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  min-height: 24px; margin: -2px -2px 4px; padding: 2px 10px 2px 4px;
   border-bottom: 1px solid color-mix(in srgb, var(--core-line) 26%, transparent);
   cursor: grab; user-select: none; touch-action: none;
 }
 .core-hud-head:active { cursor: grabbing; }
 .core-hud-label {
-  display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden;
-  font-size: 9.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase;
+  display: inline-flex; align-items: center; gap: 5px; flex: 1 1 auto; min-width: 0; overflow: hidden;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
   color: color-mix(in srgb, var(--core-hot) 78%, transparent); white-space: nowrap; text-overflow: ellipsis;
 }
 .core-hud-label i {
   width: 6px; height: 6px; background: var(--core-glow); box-shadow: 0 0 8px var(--core-glow); flex: none;
 }
-.core-hud-ctrls { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.core-hud-ctrls { display: inline-flex; align-items: center; gap: 1px; flex: none; }
 .core-hud-btn {
-  all: unset; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 3px;
-  font-size: 11px; line-height: 1; color: rgba(235, 226, 255, 0.65); cursor: pointer;
+  all: unset; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 3px;
+  font-size: 10.5px; line-height: 1; color: rgba(235, 226, 255, 0.72); cursor: pointer;
 }
 .core-hud-btn:hover { color: #fff3fb; background: color-mix(in srgb, var(--core-glow) 26%, transparent); }
 .hud-resize-se, .hud-resize-e, .hud-resize-s { position: absolute; z-index: 4; touch-action: none; }
@@ -4766,7 +4778,7 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
 .hud-resize-e { top: 24px; right: 0; bottom: 14px; width: 6px; cursor: ew-resize; }
 .hud-resize-s { left: 10px; right: 14px; bottom: 0; height: 6px; cursor: ns-resize; }
 
-.core-read.core-hud-win { min-width: 148px; min-height: 74px; padding: 8px 11px 10px; background: rgba(7, 5, 16, 0.84); }
+.core-read.core-hud-win { min-width: 196px; min-height: 74px; padding: 8px 11px 10px; background: rgba(7, 5, 16, 0.84); }
 .core-read.clickable { cursor: pointer; }
 .core-read.clickable:hover { border-color: var(--core-glow); }
 
@@ -4774,10 +4786,13 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
   position: absolute; display: flex; flex-direction: column; gap: 6px; overflow: hidden;
   background: rgba(8, 6, 18, 0.92); backdrop-filter: blur(18px);
   border: 1px solid color-mix(in srgb, var(--core-glow) 60%, transparent);
-  min-width: 240px; min-height: 140px; max-height: min(68vh, 560px);
+  width: min(272px, calc(100vw - 32px));
+  min-width: 220px; min-height: 120px;
+  max-height: max(180px, calc(100vh - min(calc(20% + 184px), calc(100% - 300px)) - 156px));
 }
 #awCoreCard.core-card.wide {
-  width: min(412px, calc(100vw - 32px)); max-height: min(68vh, 560px);
+  width: min(360px, max(260px, calc(50vw - 356px)));
+  max-height: max(180px, calc(100vh - min(calc(20% + 184px), calc(100% - 300px)) - 156px));
 }
 #awCoreCard .core-card-scroll { overflow-y: auto; display: grid; gap: 6px; padding-right: 2px; min-height: 0; flex: 1; }
 #awCoreCard .core-card-x { position: static; width: 20px; height: 20px; font-size: 12px; }
@@ -5141,14 +5156,17 @@ body.core-on .aw-cmd-send.stop { background: rgba(8, 6, 16, 0.6); color: var(--c
 }
 .core-layer.zen-mode .core-frame:hover { opacity: 0.85; pointer-events: auto; }
 
+#awCoreSay:not(.hud-visible) {
+  display: none !important;
+}
 #awCoreSay.hud-visible {
   position: fixed;
-  width: min(280px, calc(100vw - 32px));
+  width: min(272px, calc(100vw - 32px));
   height: auto;
   overflow: visible;
   clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   right: 20px;
-  bottom: 132px;
+  bottom: 84px;
   padding: 8px 12px;
   background: rgba(9, 7, 20, 0.9);
   border: 1px solid color-mix(in srgb, var(--core-glow, #e61478) 55%, transparent);
@@ -5189,12 +5207,13 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
 .aw-roamie-dock {
   position: fixed;
   right: 16px;
-  bottom: 68px;
+  bottom: 104px;
   z-index: 957;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
+  max-width: min(440px, calc(100vw - 32px));
   padding: 5px 8px;
   background: rgba(9, 7, 20, 0.9);
   backdrop-filter: blur(14px);
@@ -5203,6 +5222,14 @@ body.core-on .aw-cmd-panel.core-hud-win.hud-moved {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.52), 0 0 18px rgba(230, 20, 120, 0.2);
   color: #f6f2ff;
   font-size: 11.5px;
+}
+body.core-on .aw-roamie-dock {
+  right: 16px;
+  bottom: 18px;
+  max-width: min(272px, calc(100vw - 32px));
+  border-radius: 14px;
+  gap: 4px;
+  padding: 5px 7px;
 }
 .aw-roamie-dock.hidden { display: none !important; }
 .aw-roamie-dock-dot {

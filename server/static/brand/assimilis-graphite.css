@@ -186,13 +186,45 @@
   .core-themes button.on { border-color: var(--gr-6); }
 
   /* 3c. The Core's windows: readouts, cards, the conversation. Square-cut corners become one small radius. */
-  .core-read, .core-card, #awCoreCard.core-card, #awCoreThread.core-thread, .core-hud-win,
-  .core-hud-win:is(.morph-chamfer, .morph-stepped, .morph-glass, .morph-pill, .morph-chart, .morph-minimal) {
+  .core-read, .core-card, #awCoreCard.core-card, #awCoreThread.core-thread, .core-hud-win:not(#awCoreSay:not(.hud-visible)),
+  .core-hud-win:not(#awCoreSay:not(.hud-visible)):is(.morph-chamfer, .morph-stepped, .morph-glass, .morph-pill, .morph-chart, .morph-minimal) {
     clip-path: none !important;
     border: 1px solid var(--gr-4) !important;
     border-radius: var(--gr-radius-lg) !important;
     background: var(--gr-1) !important;
     color: var(--gr-8);
+  }
+  #awCoreSay:not(.hud-visible) {
+    display: none !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .aw-roamie-dock {
+    background: var(--gr-1) !important;
+    border: 1px solid var(--gr-4) !important;
+    box-shadow: var(--gr-shadow-1) !important;
+    backdrop-filter: none !important;
+    color: var(--gr-8) !important;
+  }
+  .aw-roamie-dock-dot {
+    background: var(--gr-accent) !important;
+    box-shadow: none !important;
+  }
+  .aw-roamie-dock-btn {
+    border-color: var(--gr-4) !important;
+    background: var(--gr-2) !important;
+    color: var(--gr-8) !important;
+  }
+  .aw-roamie-dock-btn:hover, .aw-roamie-dock-btn.on {
+    border-color: var(--gr-accent) !important;
+    background: var(--gr-accent-soft) !important;
+    color: var(--gr-9) !important;
+  }
+  .aw-roamie-dock-btn.recording {
+    border-color: var(--gr-danger) !important;
+    background: color-mix(in srgb, var(--gr-danger) 18%, var(--gr-2)) !important;
+    box-shadow: none !important;
   }
   .core-hud-win.morph-pill { border-radius: 18px !important; }
   .core-hud-win.morph-minimal { background: transparent !important; border-color: transparent !important; }

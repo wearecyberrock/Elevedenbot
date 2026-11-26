@@ -210,13 +210,14 @@ void main() {
     };
 
     let packed = new Float32Array(0);
+    let ptVboCapFloats = 0;
     let uploadedWireVer = -1;
     let wireVertCount = 0;
     let cssW = 1, cssH = 1, curDpr = 1;
     let lost = false;
 
     const onLost = (e) => { e.preventDefault(); lost = true; };
-    const onRestored = () => { lost = false; uploadedWireVer = -1; };
+    const onRestored = () => { lost = false; uploadedWireVer = -1; ptVboCapFloats = 0; };
     canvas.addEventListener('webglcontextlost', onLost, false);
     canvas.addEventListener('webglcontextrestored', onRestored, false);
 
@@ -321,7 +322,12 @@ void main() {
       gl.useProgram(ptProg);
       gl.bindVertexArray(ptVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, ptVbo);
-      gl.bufferData(gl.ARRAY_BUFFER, packed.subarray(0, N * 8), gl.STREAM_DRAW);
+      const neededFloats = N * 8;
+      if (neededFloats > ptVboCapFloats) {
+        ptVboCapFloats = Math.max(neededFloats, ptVboCapFloats * 2, 16384);
+        gl.bufferData(gl.ARRAY_BUFFER, ptVboCapFloats * 4, gl.STREAM_DRAW);
+      }
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, packed.subarray(0, neededFloats));
       gl.uniform2f(ptLoc.uRes, cssW, cssH);
       gl.uniform2f(ptLoc.uCenter, v.cx, v.cy);
       gl.uniform1f(ptLoc.uScale, ballR);

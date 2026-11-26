@@ -10,6 +10,8 @@ off), TUI control and MCP management are never reachable from here.
 """
 from __future__ import annotations
 
+import atexit
+import base64
 import http.client
 import json
 import logging
@@ -17,12 +19,13 @@ import os
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import threading
 import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode
 
 logger = logging.getLogger(__name__)
 
@@ -53,16 +56,217 @@ ALLOWED: tuple[tuple[str, re.Pattern[str]], ...] = tuple((m, re.compile(p)) for 
     ("GET", r"/provider"),
     ("GET", r"/agent"),
     ("GET", r"/path"),
+    ("GET", r"/project"),
     ("GET", r"/project/current"),
     ("PUT", rf"/auth/{_ID}"),               # connect a model with an API key (stored by OpenCode, not here)
     ("PATCH", r"/config"),                  # only {"model": "provider/model"}: the default model (checked below)
 ))
 MODEL_REF = re.compile(r"[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.:@/+-]{1,160}")
 PERMISSION_REPLIES = frozenset(("once", "always", "reject"))
+_BROKEN_MODEL_RE = re.compile(
+    r"(?:^|/|:)(?:gemini-embedding(?:-[a-z0-9._-]+)?|text-embedding-[a-z0-9._-]+|gemini-4-hydrogen)$",
+    re.IGNORECASE,
+)
 
 
 class OpenCodeError(ValueError):
     """A refused or malformed request (the caller answers 400)."""
+
+
+def default_workspace_dir() -> str:
+    """Resolve OpenCode's default project working directory cleanly for both VPS (/opt/assimilis) and Desktop."""
+    for env_key in ("ASSIMILIS_CODE_WORKDIR", "HERMES_WEBUI_DEFAULT_WORKSPACE"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw and Path(raw).is_dir():
+            return str(Path(raw).resolve())
+    repo_root = Path(__file__).resolve().parents[2]
+    if (repo_root / ".git").exists():
+        return str(repo_root)
+    try:
+        from api.config import DEFAULT_WORKSPACE
+        if DEFAULT_WORKSPACE and Path(str(DEFAULT_WORKSPACE)).is_dir():
+            return str(Path(str(DEFAULT_WORKSPACE)).resolve())
+    except Exception:
+        pass
+    if repo_root.is_dir():
+        return str(repo_root)
+    return str(Path.home())
+
+
+def _is_internal_opencode_dir(path_str: str | None) -> bool:
+    """True when a directory points into OpenCode's private state folder (e.g. /var/lib/assimilis-code/.local)."""
+    raw = str(path_str or "").strip()
+    if not raw:
+        return False
+    norm = os.path.normpath(raw)
+    if norm == "/var/lib/assimilis-code" or norm.startswith("/var/lib/assimilis-code/"):
+        return True
+    try:
+        cfg = _runtime_config_path()
+        if cfg is not None:
+            state_root = os.path.normpath(str(cfg.parent))
+            ws_root = os.path.normpath(default_workspace_dir())
+            if state_root != ws_root and (norm == state_root or norm.startswith(state_root + "/")):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _sanitize_directory_value(path_str: str | None) -> str:
+    raw = str(path_str or "").strip()
+    if not raw or _is_internal_opencode_dir(raw):
+        return default_workspace_dir()
+    return raw
+
+
+def is_broken_chat_model(provider_id: str | None, model_id: str | None) -> bool:
+    """True for legacy broken OpenCode session models (embedding models or rate-limited gemini-4-hydrogen)."""
+    pid = str(provider_id or "").strip().lower()
+    mid = str(model_id or "").strip().lower()
+    if not pid and not mid:
+        return False
+    if pid == "assimilis-embedding" or mid.startswith("assimilis-embedding/"):
+        return True
+    if "embedding" in mid and ("gemini" in mid or "text-embedding" in mid or pid in ("google", "gemini", "assimilis-embedding")):
+        return True
+    if _BROKEN_MODEL_RE.search(mid):
+        return True
+    if mid in ("@gemini:gemini-4-hydrogen", "gemini-4-hydrogen", "google/gemini-4-hydrogen", "gemini/gemini-4-hydrogen"):
+        return True
+    return False
+
+
+def _safe_chat_fallback_pair(prefer_antigravity: bool = False) -> tuple[str, str]:
+    """Return a working (providerID, modelID) pair to replace a legacy broken session model."""
+    if prefer_antigravity:
+        try:
+            from api import assimilis_provider
+            target_model, agy_bin, token_file = assimilis_provider._antigravity_cli_ready("@antigravity:gemini-4-argon-high")
+            if agy_bin and token_file.exists():
+                return "assimilis-text", f"@antigravity:{target_model}"
+        except Exception:
+            pass
+    try:
+        ref = str(core_model_ref().get("opencode") or "").strip()
+        if ref and "/" in ref:
+            p, m = ref.split("/", 1)
+            if p and m and not is_broken_chat_model(p, m):
+                return p, m
+    except Exception:
+        pass
+    return "assimilis-text", "auto"
+
+
+def sanitize_opencode_model(provider_id: str | None, model_id: str | None) -> tuple[str, str, bool]:
+    """Remap broken legacy OpenCode model pairs to a working chat model. Returns (providerID, modelID, changed)."""
+    pid = str(provider_id or "").strip()
+    mid = str(model_id or "").strip()
+    if not is_broken_chat_model(pid, mid):
+        return pid, mid, False
+    prefer_ag = "gemini-4-hydrogen" in mid.lower()
+    new_pid, new_mid = _safe_chat_fallback_pair(prefer_antigravity=prefer_ag)
+    logger.info("Remapped legacy broken OpenCode model %s/%s -> %s/%s", pid, mid, new_pid, new_mid)
+    return new_pid, new_mid, True
+
+
+def sanitize_opencode_model_ref(ref: str | None) -> tuple[str, bool]:
+    raw = str(ref or "").strip()
+    if not raw or "/" not in raw:
+        return raw, False
+    pid, mid = raw.split("/", 1)
+    np, nm, changed = sanitize_opencode_model(pid, mid)
+    return (f"{np}/{nm}" if changed else raw), changed
+
+
+def _sanitize_outgoing_json(path: str, data: Any) -> tuple[Any, bool]:
+    """Rewrite legacy broken model IDs on outgoing POST /session/.../message, prompt_async, or PATCH /config."""
+    if not isinstance(data, dict):
+        return data, False
+    changed = False
+    if path == "/config" and isinstance(data.get("model"), str):
+        new_ref, c = sanitize_opencode_model_ref(data["model"])
+        if c:
+            data = dict(data)
+            data["model"] = new_ref
+            changed = True
+    elif path.endswith(("/message", "/prompt_async")) and isinstance(data.get("model"), dict):
+        m = data["model"]
+        np, nm, c = sanitize_opencode_model(m.get("providerID"), m.get("modelID"))
+        if c:
+            data = dict(data)
+            data["model"] = {**m, "providerID": np, "modelID": nm}
+            changed = True
+    return data, changed
+
+
+def _sanitize_incoming_json(path: str, data: Any) -> tuple[Any, bool]:
+    """Sanitize broken legacy model refs in OpenCode GET /session/.../message and provider listings."""
+    changed = False
+    if path.endswith("/message") and isinstance(data, list):
+        out = []
+        for item in data:
+            if not isinstance(item, dict):
+                out.append(item)
+                continue
+            info = item.get("info")
+            if isinstance(info, dict):
+                info_changed = False
+                new_info = dict(info)
+                if isinstance(info.get("model"), dict):
+                    m = info["model"]
+                    np, nm, c = sanitize_opencode_model(m.get("providerID"), m.get("modelID"))
+                    if c:
+                        new_info["model"] = {**m, "providerID": np, "modelID": nm}
+                        info_changed = True
+                if info.get("providerID") or info.get("modelID"):
+                    np, nm, c = sanitize_opencode_model(info.get("providerID"), info.get("modelID"))
+                    if c:
+                        new_info["providerID"] = np
+                        new_info["modelID"] = nm
+                        info_changed = True
+                if info_changed:
+                    item = {**item, "info": new_info}
+                    changed = True
+            out.append(item)
+        return out, changed
+
+    if path in ("/provider", "/config/providers") and isinstance(data, dict):
+        new_data = dict(data)
+        for key in ("all", "providers"):
+            if isinstance(new_data.get(key), list):
+                cleaned_list = []
+                for p in new_data[key]:
+                    if not isinstance(p, dict):
+                        cleaned_list.append(p)
+                        continue
+                    pid = str(p.get("id") or "")
+                    if pid == "assimilis-embedding":
+                        changed = True
+                        continue
+                    models = p.get("models")
+                    if isinstance(models, dict):
+                        filtered = {
+                            mk: mv for mk, mv in models.items()
+                            if not is_broken_chat_model(pid, mk)
+                            and not is_broken_chat_model(pid, (mv or {}).get("id") if isinstance(mv, dict) else "")
+                        }
+                        if len(filtered) != len(models):
+                            p = {**p, "models": filtered}
+                            changed = True
+                    cleaned_list.append(p)
+                new_data[key] = cleaned_list
+        if isinstance(new_data.get("connected"), list) and "assimilis-embedding" in new_data["connected"]:
+            new_data["connected"] = [x for x in new_data["connected"] if x != "assimilis-embedding"]
+            changed = True
+        if isinstance(new_data.get("default"), dict) and "assimilis-embedding" in new_data["default"]:
+            dcopy = dict(new_data["default"])
+            dcopy.pop("assimilis-embedding", None)
+            new_data["default"] = dcopy
+            changed = True
+        return new_data, changed
+
+    return data, False
 
 
 def allowed(method: str, path: str) -> bool:
@@ -93,19 +297,26 @@ def call(method: str, path: str, body: Any = None, query: dict[str, str] | None 
     """Forward one allowed request. Returns (status, JSON or text)."""
     method = str(method or "GET").upper()
     _check(method, path, body)
+    if body is not None and method in ("POST", "PUT", "PATCH"):
+        body, _ = _sanitize_outgoing_json(path, body)
     payload = b""
     if body is not None and method in ("POST", "PUT", "PATCH"):
         payload = json.dumps(body).encode("utf-8")
         if len(payload) > MAX_BODY:
             raise OpenCodeError("Request too large")
     target = path
+    effective_dir = default_workspace_dir()
     if query:
-        clean = {k: str(v) for k, v in query.items() if k == "directory" and isinstance(v, str) and len(v) < 1024}
+        clean = {}
+        for k, v in query.items():
+            if k == "directory" and isinstance(v, str) and len(v) < 1024:
+                effective_dir = _sanitize_directory_value(v)
+                clean[k] = effective_dir
         if clean:
             target += "?" + urlencode(clean)
     connection = http.client.HTTPConnection(HOST, PORT, timeout=TIMEOUT)
     try:
-        headers = {"Accept": "application/json"}
+        headers = {"Accept": "application/json", "x-opencode-directory": effective_dir}
         if payload:
             headers["Content-Type"] = "application/json"
         connection.request(method, target, body=payload or None, headers=headers)
@@ -118,11 +329,13 @@ def call(method: str, path: str, body: Any = None, query: dict[str, str] | None 
             data: Any = json.loads(text) if text.strip() else None
         except ValueError:
             data = {"text": text[:4000]}
+        if resp.status < 300 and method == "GET":
+            data, _ = _sanitize_incoming_json(path, data)
         return resp.status, data
     except (OSError, http.client.HTTPException) as exc:
         logger.debug("Assimilis Code unavailable: %s", exc)
         return 503, {"error": "Assimilis Code is not running on this server. Install it with "
-                              "server/deployment/assimilis-code/.", "available": False}
+                              "server/deployment/assimilis-code/install.sh.", "available": False}
     finally:
         connection.close()
 
@@ -133,7 +346,11 @@ def stream_events(write, *, flush=None) -> None:
     ``write(bytes)`` raises when the browser goes away; the stream also ends after ``EVENT_SECONDS``."""
     connection = http.client.HTTPConnection(HOST, PORT, timeout=EVENT_SECONDS)
     try:
-        connection.request("GET", "/event", headers={"Accept": "text/event-stream"})
+        connection.request(
+            "GET",
+            "/event",
+            headers={"Accept": "text/event-stream", "x-opencode-directory": default_workspace_dir()},
+        )
         resp = connection.getresponse()
         if resp.status != 200:
             write(b"event: unavailable\ndata: {}\n\n")
@@ -206,15 +423,18 @@ def _internal_call(method: str, path: str, body: Any = None) -> tuple[int, Any]:
 
 
 def _runtime_config_path() -> Path | None:
-    """Writable runtime opencode.json path loaded via OPENCODE_CONFIG_DIR on the server."""
-    from pathlib import Path
+    """Writable runtime opencode.json path loaded via OPENCODE_CONFIG_DIR (VPS & Desktop)."""
     custom = os.environ.get("ASSIMILIS_CODE_RUNTIME_CONFIG", "").strip()
     if custom:
         return Path(custom)
     candidate = Path("/var/lib/assimilis-code/opencode.json")
     if candidate.parent.is_dir() and os.access(candidate.parent, os.W_OK):
         return candidate
-    return None
+    try:
+        from api.config import STATE_DIR
+        return Path(STATE_DIR) / "assimilis-code" / "opencode.json"
+    except Exception:
+        return Path.home() / ".local" / "state" / "assimilis-code" / "opencode.json"
 
 
 def build_assimilis_providers(base_url: str | None = None, api_key: str | None = None) -> dict[str, dict]:
@@ -242,8 +462,10 @@ def build_assimilis_providers(base_url: str | None = None, api_key: str | None =
     }
     for m in cat.get("models") or []:
         t = str(m.get("type") or "text")
+        if t == "embedding":
+            continue
         mid = assimilis_provider.canonical_model_id(m)
-        if not mid:
+        if not mid or is_broken_chat_model(f"assimilis-{t}", mid):
             continue
         pid = f"assimilis-{t}"
         label = str(m.get("label") or mid)
@@ -274,8 +496,9 @@ def build_assimilis_providers(base_url: str | None = None, api_key: str | None =
 
 
 def _fallback_default_model(provs: dict[str, dict], default_model: str) -> str:
-    if default_model and MODEL_REF.fullmatch(default_model):
-        return default_model
+    sanitized, _ = sanitize_opencode_model_ref(default_model)
+    if sanitized and MODEL_REF.fullmatch(sanitized):
+        return sanitized
     text_models = (provs.get("assimilis-text") or {}).get("models") or {}
     if "auto" in text_models:
         return "assimilis-text/auto"
@@ -293,6 +516,7 @@ def write_runtime_opencode_config(providers: dict[str, dict] | None = None, defa
         "permission": {"edit": "ask", "bash": "ask", "webfetch": "allow"},
         "autoupdate": False,
         "share": "disabled",
+        "disabled_providers": ["assimilis-embedding"],
         "provider": provs,
     }
     chosen_default = _fallback_default_model(provs, default_model)
@@ -307,6 +531,125 @@ def write_runtime_opencode_config(providers: dict[str, dict] | None = None, defa
     return str(path)
 
 
+def repair_legacy_sessions(opencode_home: Path | None = None) -> dict[str, int]:
+    """Idempotently repair saved OpenCode sessions pointing at /var/lib/assimilis-code(.local) or broken models."""
+    stats = {"sessions_fixed": 0, "messages_fixed": 0, "db_rows_fixed": 0}
+    home = opencode_home
+    if home is None:
+        cfg = _runtime_config_path()
+        home = cfg.parent if cfg is not None else Path("/var/lib/assimilis-code")
+    data_root = Path(home) / ".local" / "share" / "opencode"
+    if not data_root.is_dir():
+        return stats
+    ws_dir = default_workspace_dir()
+
+    # 1. Legacy JSON storage files (storage/session/**/*.json, storage/message/**/*.json)
+    storage = data_root / "storage"
+    if storage.is_dir():
+        for sfile in (storage / "session").rglob("*.json") if (storage / "session").is_dir() else []:
+            try:
+                doc = json.loads(sfile.read_text(encoding="utf-8"))
+                if not isinstance(doc, dict):
+                    continue
+                changed = False
+                if _is_internal_opencode_dir(doc.get("directory")):
+                    doc["directory"] = ws_dir
+                    changed = True
+                if isinstance(doc.get("model"), dict):
+                    np, nm, c = sanitize_opencode_model(doc["model"].get("providerID"), doc["model"].get("modelID"))
+                    if c:
+                        doc["model"]["providerID"] = np
+                        doc["model"]["modelID"] = nm
+                        changed = True
+                if doc.get("providerID") or doc.get("modelID"):
+                    np, nm, c = sanitize_opencode_model(doc.get("providerID"), doc.get("modelID"))
+                    if c:
+                        doc["providerID"] = np
+                        doc["modelID"] = nm
+                        changed = True
+                if changed:
+                    sfile.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+                    stats["sessions_fixed"] += 1
+            except Exception:
+                continue
+        for mfile in (storage / "message").rglob("*.json") if (storage / "message").is_dir() else []:
+            try:
+                doc = json.loads(mfile.read_text(encoding="utf-8"))
+                if not isinstance(doc, dict):
+                    continue
+                changed = False
+                if isinstance(doc.get("model"), dict):
+                    np, nm, c = sanitize_opencode_model(doc["model"].get("providerID"), doc["model"].get("modelID"))
+                    if c:
+                        doc["model"]["providerID"] = np
+                        doc["model"]["modelID"] = nm
+                        changed = True
+                if doc.get("providerID") or doc.get("modelID"):
+                    np, nm, c = sanitize_opencode_model(doc.get("providerID"), doc.get("modelID"))
+                    if c:
+                        doc["providerID"] = np
+                        doc["modelID"] = nm
+                        changed = True
+                if changed:
+                    mfile.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+                    stats["messages_fixed"] += 1
+            except Exception:
+                continue
+
+    # 2. SQLite opencode.db (OpenCode 1.x stores sessions & message JSON blobs in SQLite)
+    db_path = data_root / "opencode.db"
+    if db_path.is_file() and os.access(db_path, os.W_OK):
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=2.0)
+            try:
+                cur = conn.cursor()
+                tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+                if "session" in tables:
+                    cols = {r[1] for r in cur.execute("PRAGMA table_info(session)").fetchall()}
+                    if "directory" in cols and "id" in cols:
+                        rows = cur.execute("SELECT id, directory FROM session WHERE directory LIKE '/var/lib/assimilis-code%'").fetchall()
+                        for sid, sdir in rows:
+                            if _is_internal_opencode_dir(sdir):
+                                cur.execute("UPDATE session SET directory = ? WHERE id = ?", (ws_dir, sid))
+                                stats["db_rows_fixed"] += 1
+                if "message" in tables:
+                    cols = {r[1] for r in cur.execute("PRAGMA table_info(message)").fetchall()}
+                    if "data" in cols and "id" in cols:
+                        rows = cur.execute(
+                            "SELECT id, data FROM message WHERE data LIKE '%assimilis-embedding%' "
+                            "OR data LIKE '%gemini-embedding%' OR data LIKE '%gemini-4-hydrogen%'"
+                        ).fetchall()
+                        for mid, raw in rows:
+                            try:
+                                doc = json.loads(raw)
+                            except Exception:
+                                continue
+                            if not isinstance(doc, dict):
+                                continue
+                            changed = False
+                            if isinstance(doc.get("model"), dict):
+                                np, nm, c = sanitize_opencode_model(doc["model"].get("providerID"), doc["model"].get("modelID"))
+                                if c:
+                                    doc["model"]["providerID"] = np
+                                    doc["model"]["modelID"] = nm
+                                    changed = True
+                            if doc.get("providerID") or doc.get("modelID"):
+                                np, nm, c = sanitize_opencode_model(doc.get("providerID"), doc.get("modelID"))
+                                if c:
+                                    doc["providerID"] = np
+                                    doc["modelID"] = nm
+                                    changed = True
+                            if changed:
+                                cur.execute("UPDATE message SET data = ? WHERE id = ?", (json.dumps(doc), mid))
+                                stats["db_rows_fixed"] += 1
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as exc:
+            logger.debug("OpenCode SQLite legacy session repair skipped: %s", exc)
+    return stats
+
+
 def sync_assimilis_provider(default_model: str = "") -> dict:
     """Register Assimilis (all models, grouped by type) as custom OpenAI-compatible providers in OpenCode."""
     from api import assimilis_provider
@@ -319,6 +662,10 @@ def sync_assimilis_provider(default_model: str = "") -> dict:
         written = write_runtime_opencode_config(provs, default_model=chosen_default)
     except OSError as exc:
         logger.debug("Could not write runtime opencode.json: %s", exc)
+    try:
+        repair_legacy_sessions()
+    except Exception:
+        pass
     pushed: list[str] = []
     patch_status = 0
     if provs:
@@ -509,6 +856,23 @@ def _tcp_listening(host: str, port: int, timeout: float = 0.2) -> bool:
         return False
 
 
+def _cleanup_local_proc() -> None:
+    global _LOCAL_PROC
+    proc = _LOCAL_PROC
+    if proc is not None and proc.poll() is None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=2)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
+
+atexit.register(_cleanup_local_proc)
+
+
 def ensure_local_server() -> bool:
     """On Desktop (no systemd socket), lazily launch local `opencode serve` if the binary is installed."""
     global _LOCAL_PROC
@@ -529,13 +893,18 @@ def ensure_local_server() -> bool:
                 try:
                     write_runtime_opencode_config(default_model=core_model_ref().get("opencode") or "")
                     env["OPENCODE_CONFIG"] = str(cfg_path)
+                    env["OPENCODE_CONFIG_DIR"] = str(cfg_path.parent)
                 except Exception:
                     pass
             elif (Path(__file__).resolve().parents[1] / "deployment" / "assimilis-code" / "opencode.json").is_file():
                 env.setdefault("OPENCODE_CONFIG", str(Path(__file__).resolve().parents[1] / "deployment" / "assimilis-code" / "opencode.json"))
             _LOCAL_PROC = subprocess.Popen(
                 [bin_path, "serve", "--hostname", HOST, "--port", str(PORT)],
-                env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                cwd=default_workspace_dir(),
+                env=env,
+                start_new_session=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
             )
     deadline = time.time() + 10.0
     while time.time() < deadline:
@@ -616,7 +985,10 @@ def _rewrite_opencode_html(raw: bytes, csrf_token: str) -> bytes:
     shim = (
         '<script id="assimilis-opencode-bridge">(function(){'
         f'var P={json.dumps(OPENCODE_PREFIX)},PA="/assimilis"+P,T={json.dumps(csrf_token)};'
-        'try{if(!localStorage.getItem("opencode-color-scheme"))localStorage.setItem("opencode-color-scheme","dark");}catch(_){}'
+        'try{if(!localStorage.getItem("opencode-color-scheme"))localStorage.setItem("opencode-color-scheme","dark");'
+        'for(var li=localStorage.length-1;li>=0;li--){var lk=localStorage.key(li)||"",lv=localStorage.getItem(lk)||"";'
+        'if(lk.indexOf("/var/lib/assimilis-code")!==-1||lv.indexOf("/var/lib/assimilis-code")!==-1)localStorage.removeItem(lk);}'
+        '}catch(_){}'
         'function px(u){'
         'if(typeof u!=="string")return u;'
         'if(u.startsWith(P+"/")||u===P)return u;'
@@ -671,6 +1043,18 @@ def _rewrite_opencode_html(raw: bytes, csrf_token: str) -> bytes:
     return text.encode("utf-8")
 
 
+def _decodes_to_internal_opencode_dir(segment: str) -> bool:
+    """Detect base64url-encoded /var/lib/assimilis-code* workspace routes from stale browser sessions."""
+    if not segment or len(segment) < 8 or not re.fullmatch(r"[A-Za-z0-9_-]+", segment):
+        return False
+    try:
+        padded = segment + "=" * (-len(segment) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        return _is_internal_opencode_dir(decoded)
+    except Exception:
+        return False
+
+
 def proxy_http(handler, method: str, parsed) -> bool:
     """Reverse-proxy OpenCode's full web app at /opencode/* behind Assimilis's one login (VPS & Desktop)."""
     raw_path = parsed.path or OPENCODE_PREFIX
@@ -682,7 +1066,28 @@ def proxy_http(handler, method: str, parsed) -> bool:
         return True
 
     subpath = raw_path[len(OPENCODE_PREFIX):] or "/"
-    target = subpath + (("?" + parsed.query) if parsed.query else "")
+    first_seg = subpath.lstrip("/").split("/", 1)[0]
+    if method in ("GET", "HEAD") and _decodes_to_internal_opencode_dir(first_seg):
+        handler.send_response(302)
+        handler.send_header("Location", OPENCODE_PREFIX + "/")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
+
+    query_str = parsed.query or ""
+    if query_str:
+        pairs = parse_qsl(query_str, keep_blank_values=True)
+        q_changed = False
+        fixed_pairs = []
+        for k, v in pairs:
+            if k == "directory" and _is_internal_opencode_dir(v):
+                fixed_pairs.append((k, default_workspace_dir()))
+                q_changed = True
+            else:
+                fixed_pairs.append((k, v))
+        if q_changed:
+            query_str = urlencode(fixed_pairs)
+    target = subpath + (("?" + query_str) if query_str else "")
 
     if not ensure_local_server():
         msg = b"OpenCode is not running on this machine yet. Start assimilis-code.socket or install `opencode`."
@@ -712,9 +1117,25 @@ def proxy_http(handler, method: str, parsed) -> bool:
         return True
 
     body = handler.rfile.read(n) if n > 0 else None
+    if body and method in ("POST", "PATCH") and (
+        subpath == "/config" or subpath.endswith(("/message", "/prompt_async"))
+    ):
+        try:
+            parsed_body = json.loads(body.decode("utf-8"))
+            sanitized_body, changed = _sanitize_outgoing_json(subpath, parsed_body)
+            if changed:
+                body = json.dumps(sanitized_body).encode("utf-8")
+        except Exception:
+            pass
+
     in_headers = {k: v for k, v in handler.headers.items() if k.lower() not in _DROP_IN}
     in_headers["Host"] = f"{HOST}:{PORT}"
     in_headers["Accept-Encoding"] = "identity"
+    existing_dir_key = next((k for k in in_headers if k.lower() == "x-opencode-directory"), None)
+    if existing_dir_key is not None:
+        in_headers[existing_dir_key] = _sanitize_directory_value(in_headers[existing_dir_key])
+    else:
+        in_headers["x-opencode-directory"] = default_workspace_dir()
 
     is_sse_path = subpath in ("/event", "/global/event") or "text/event-stream" in str(handler.headers.get("Accept") or "").lower()
     conn = http.client.HTTPConnection(HOST, PORT, timeout=EVENT_SECONDS if is_sse_path else TIMEOUT)
@@ -766,6 +1187,16 @@ def proxy_http(handler, method: str, parsed) -> bool:
                 data = _rewrite_opencode_css(data)
             elif "javascript" in ctype_l or "ecmascript" in ctype_l:
                 data = _rewrite_opencode_js(data)
+            elif "application/json" in ctype_l and method == "GET" and res.status < 300 and (
+                subpath in ("/provider", "/config/providers") or subpath.endswith("/message")
+            ):
+                try:
+                    parsed_resp = json.loads(data.decode("utf-8"))
+                    sanitized_resp, changed = _sanitize_incoming_json(subpath, parsed_resp)
+                    if changed:
+                        data = json.dumps(sanitized_resp).encode("utf-8")
+                except Exception:
+                    pass
 
         handler.send_response(res.status)
         for k, v in out_headers:

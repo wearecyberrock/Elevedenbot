@@ -6,6 +6,7 @@ directly into Assimilis WebUI's STREAMS pipeline.
 
 import json
 import logging
+import os
 import subprocess
 import threading
 import time
@@ -130,12 +131,36 @@ def _resolve_antigravity_model(model_name: str | None) -> str:
     return ANTIGRAVITY_MODEL_MAP.get(clean.lower(), clean or "gemini-3.8-flash-high")
 
 
+def _hermes_home_dir() -> Path:
+    try:
+        from api.profiles import get_active_hermes_home
+        return Path(get_active_hermes_home())
+    except Exception:
+        return Path(os.environ.get("HERMES_HOME") or (Path.home() / ".hermes"))
+
+
+def _default_agy_cwd(workspace: str | None = None) -> str:
+    if workspace and Path(str(workspace)).is_dir():
+        return str(workspace)
+    try:
+        from api.config import DEFAULT_WORKSPACE
+        if DEFAULT_WORKSPACE and Path(str(DEFAULT_WORKSPACE)).is_dir():
+            return str(DEFAULT_WORKSPACE)
+    except Exception:
+        pass
+    repo_root = Path(__file__).resolve().parents[2]
+    if repo_root.is_dir():
+        return str(repo_root)
+    return str(Path.home())
+
+
 def _build_assimilis_system_context(workspace: str, session=None) -> str:
     """Build the full native Assimilis system prompt including SOUL.md, USER.md, and workspace context."""
     sections = []
+    hermes_home = _hermes_home_dir()
 
     # 1. Primary Assimilis Identity (SOUL.md)
-    soul_path = Path("/root/.hermes/SOUL.md")
+    soul_path = hermes_home / "SOUL.md"
     if soul_path.exists():
         try:
             soul_text = soul_path.read_text(encoding="utf-8").strip()
@@ -154,7 +179,7 @@ def _build_assimilis_system_context(workspace: str, session=None) -> str:
         )
 
     # 2. User Profile (USER.md)
-    user_path = Path("/root/.hermes/memories/USER.md")
+    user_path = hermes_home / "memories" / "USER.md"
     if user_path.exists():
         try:
             user_text = user_path.read_text(encoding="utf-8").strip()
@@ -169,7 +194,7 @@ def _build_assimilis_system_context(workspace: str, session=None) -> str:
             logger.debug("Failed reading USER.md: %s", exc)
 
     # 3. Memory & System Context (MEMORY.md)
-    mem_path = Path("/root/.hermes/memories/MEMORY.md")
+    mem_path = hermes_home / "memories" / "MEMORY.md"
     if mem_path.exists():
         try:
             mem_text = mem_path.read_text(encoding="utf-8").strip()
@@ -184,7 +209,7 @@ def _build_assimilis_system_context(workspace: str, session=None) -> str:
             logger.debug("Failed reading MEMORY.md: %s", exc)
 
     # 4. Workspace & Session Context
-    ws_str = str(workspace or "/root/workspace")
+    ws_str = _default_agy_cwd(workspace)
     sections.append(
         f"Active workspace: {ws_str}\n"
         "Always use this directory for file and terminal operations unless explicitly requested otherwise."
@@ -358,7 +383,7 @@ def _run_antigravity_streaming(
             "--dangerously-skip-permissions",
         ]
 
-        cwd_path = str(workspace) if workspace and Path(str(workspace)).is_dir() else "/opt/assimilis"
+        cwd_path = _default_agy_cwd(workspace)
 
         proc = subprocess.Popen(
             cmd,

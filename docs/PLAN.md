@@ -210,11 +210,27 @@ pushed to `v2`, ticked here.
       Tint + Ghost Blueprint), 3D-pinned Text/Number/Line/Shape callouts, embedded Assimilis Shape Chat, one-click
       `→ Core` projection, multi-slot Vault, Hermes `core_react` tool, and `assimilis-holo-lab` skill. Verified in headless
       Chromium (WebGL2 GPU + 2D fallback + violet/cyan/amber/Graphite flat) and `pytest`.
+- [x] **V2 Polish, Failover, OpenCode Workspace & GUI Verification Audit (2026-11-26)**:
+      Fixed bottom-right HUD/command/dock overlaps, `.core-read` header button clipping, animated `.core-card.wide`
+      right-edge placement, Core toast placement, and Canvas topbar readability across `1280×800`, `1440×900`, and
+      `1920×1080` (Violet + Graphite, sidebar open & closed — 24/24 real Chromium views verified with 0 overlaps & 0
+      clipping, plus live Core HUD card & Canvas object dragging and HUD zoom). Fixed stale Service Worker / static
+      asset caching via live `WEBUI_VERSION` stamping (`routes.py`, `sw.js`, `notes.html`, `assimilis-shell.html`,
+      `pwa-startup.js`). Optimized frontend loops (hidden-tab & `prefers-reduced-motion` pause across Holo Output, Holo
+      Studio, Sysmap, Mascot, polling timers; WebGL2 `bufferSubData` VBO reuse; `assimilis-eye.js` `destroy()` cleanup;
+      retired-object wire pruning). Fixed OpenCode default workspace (`WorkingDirectory=/opt/assimilis` + Desktop repo
+      fallback, directory sanitization, base64url redirect, legacy session & broken model repair), live streaming
+      reasoning/thinking heartbeats (`assimilis_provider.py`), provider health cooldowns (`provider_health.py`),
+      upstream 401/429/503 classification & automatic Antigravity/healthy failover (`model_router.py`,
+      `assimilis_provider.py`), Antigravity/local model sharing (`config.py`, `antigravity_stream.py`,
+      `opendesign_proxy.py`, `companion_door.py`, `agent_delegation.py`), and reconciled pre-existing unit tests +
+      added `server/tests/test_v2_audit_fixes.py` (135 passed, 5 skipped across 15 V2 suites).
 
 ## Later (one at a time, each polished first)
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)
 
 ## Waiting on Shakir
+- **Deploy 2026-11-26 audit fixes on the VPS:** Run `bash /opt/assimilis/deploy/vps/deploy.sh` as root on the VPS (which pulls `main`, syncs the updated `assimilis-code.service` `WorkingDirectory=/opt/assimilis`, and restarts `assimilis-webui.service` & `assimilis-code.service`), and remove or replace the invalid `ANTHROPIC_API_KEY` in `/root/.hermes/.env` if Anthropic models are desired (auto-routing now fails over cleanly to Google Antigravity OAuth either way).
 - Model keys / Antigravity sign-in on the desktop (first run of the desktop app).
 - GitHub Actions billing (Settings > Billing & plans), so the Windows and Mac installers can build.
 - Sign in on https://elevedenbot.tech and use it: the checks so far are from outside (signed out).

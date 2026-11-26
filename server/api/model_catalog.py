@@ -170,31 +170,50 @@ def build() -> dict:
         by_key[key] = entry
         models.append(entry)
 
+    _LOCAL_LLM_PROVIDERS = frozenset({"ollama", "lmstudio", "llamacpp", "llama.cpp", "llama-cpp", "vllm", "local"})
     hermes_providers: set[str] = set()
     try:
         rows, hermes_providers = _assimilis_models()
         for r in rows:
             t = kind_of(r["model"], r["label"])
-            assimilis_id = r["hermes"] or f"assimilis:{r['provider']}:{r['model']}"
+            pid_l = str(r["provider"] or "").lower()
+            hermes_id = str(r["hermes"] or "")
+            if pid_l == "antigravity":
+                # Keep canonical @antigravity:<model> even when Antigravity is the active provider
+                # (where config._apply_provider_prefix strips the @ prefix), so cross-agent callers
+                # always route through the Antigravity CLI/OAuth runner cleanly.
+                bare_ag = hermes_id.split(":", 1)[1] if hermes_id.startswith("@") and ":" in hermes_id else r["model"]
+                hermes_id = f"@antigravity:{bare_ag}"
+            assimilis_id = hermes_id or f"assimilis:{pid_l}:{r['model']}"
             runs: dict[str, str] = {
                 "assimilis": assimilis_id,
                 "openmausbot": f"openai-compat-assimilis/{assimilis_id}",
             }
             if t in ("text", "code"):
-                runs["hermes"] = r["hermes"]
-                oc = _hermes_to_opencode_provider(r["provider"])
+                runs["hermes"] = hermes_id
+                oc = _hermes_to_opencode_provider(pid_l)
                 if oc:
                     runs["opencode"] = f"{oc}/{r['model']}"
                 else:
-                    # Subscription/OAuth/ACP models (Antigravity, Codex, Copilot, Nous, etc.) run in OpenCode
+                    # Subscription/OAuth/ACP models (Antigravity, Codex, Copilot, Nous, local) run in OpenCode
                     # through Assimilis's OpenAI-compatible provider.
                     runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
-            else:
+            elif t != "embedding":
                 runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
-            src_tags = ["Assimilis", "Antigravity"] if r["provider"] == "antigravity" else ["Assimilis"]
-            add(("llm", r["provider"], r["model"]),
-                {"key": f"assimilis:{r['provider']}:{r['model']}", "label": r["label"], "type": t,
-                 "provider": r["providerLabel"], "sources": src_tags, "runs": runs})
+            src_tags = ["Assimilis", "Antigravity"] if pid_l == "antigravity" else ["Assimilis"]
+            is_local = pid_l in _LOCAL_LLM_PROVIDERS or pid_l.startswith("custom:local")
+            entry = {
+                "key": f"assimilis:{pid_l}:{r['model']}",
+                "label": r["label"],
+                "type": t,
+                "provider": r["providerLabel"],
+                "provider_id": pid_l,
+                "sources": src_tags,
+                "runs": runs,
+            }
+            if is_local:
+                entry["local"] = True
+            add(("llm", pid_l, r["model"]), entry)
         sources["assimilis"] = {"ok": True, "count": len(rows)}
     except Exception as e:  # the engine is not importable here
         sources["assimilis"] = {"ok": False, "count": 0, "error": type(e).__name__}

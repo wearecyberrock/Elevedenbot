@@ -216,7 +216,8 @@ console.log(JSON.stringify({ ids, subs, busy: g.rings.brains.find((n) => n.id ==
   store: g.rings.memory[0].store, links: g.links }));
 """)
     assert out["ids"] == {"promises": ["promise:p1", "promise:p3"], "brains": ["conv:c", "obj:a1"], "memory": ["store:s"],
-                          "tools": ["tool:x", "tool:y"], "records": ["obj:r1"], "canvas": ["obj:n1"], "server": ["srv", "srv:web"]}
+                          "tools": ["tool:x", "tool:y"], "records": ["obj:r1"], "canvas": ["obj:n1"], "server": ["srv", "srv:web"],
+                          "external": []}
     assert out["busy"] is True
     assert out["memories"] == [{"store": "s", "label": "Notes", "count": 12}]
     # each node's sub-group: a promise's day, a tool's state, a server part, a canvas group, a kind of record

@@ -7686,6 +7686,18 @@ def _static_models_catalog_without_live_probes() -> dict:
             if canonical and _provider_has_key(canonical):
                 detected_providers.add(canonical)
 
+        try:
+            import shutil as _shutil
+            _ag_token = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+            if _shutil.which("agy") or _ag_token.exists():
+                detected_providers.add("antigravity")
+            else:
+                from api.oauth import _read_antigravity_credentials
+                if _read_antigravity_credentials():
+                    detected_providers.add("antigravity")
+        except Exception:
+            logger.debug("Static fallback Antigravity detection failed", exc_info=True)
+
         # Plugin-only providers (e.g. 9router) are not in the static
         # _PROVIDER_MODELS / _PROVIDER_DISPLAY tables and are detected above
         # only when the user puts them in `providers.<slug>`.  Plugins ship
@@ -10101,9 +10113,11 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
             # Detect when both access key and secret are available (#2720).
             if all_env.get("AWS_ACCESS_KEY_ID") and all_env.get("AWS_SECRET_ACCESS_KEY"):
                 detected_providers.add("bedrock")
-            # LM Studio: detect via LM_API_KEY + LM_BASE_URL in ~/.hermes/.env
-            if all_env.get("LM_API_KEY") and all_env.get("LM_BASE_URL"):
+            # LM Studio is keyless by default; detect via LM_BASE_URL / LMSTUDIO_BASE_URL (or LM_API_KEY + LM_BASE_URL)
+            if all_env.get("LM_BASE_URL") or all_env.get("LMSTUDIO_BASE_URL"):
                 detected_providers.add("lmstudio")
+            if all_env.get("OLLAMA_BASE_URL") or all_env.get("OLLAMA_HOST"):
+                detected_providers.add("ollama")
 
         # Also detect providers explicitly listed in config.yaml providers section.
         # A user may configure a provider key via config.yaml providers.<name>.api_key
@@ -10877,9 +10891,13 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                     raw_models = []
                     seen_ids = set()
                     try:
-                        from hermes_cli.models import (
-                            fetch_openrouter_models as _fetch_or_models,
-                        )
+                        try:
+                            from hermes_cli.models import fetch_openrouter_models as _fetch_or_models
+                        except ModuleNotFoundError:
+                            _ag_dir = os.environ.get("HERMES_WEBUI_AGENT_DIR") or str(Path(__file__).resolve().parents[2] / "hermes-agent")
+                            if os.path.isdir(_ag_dir) and _ag_dir not in sys.path:
+                                sys.path.insert(0, _ag_dir)
+                            from hermes_cli.models import fetch_openrouter_models as _fetch_or_models
                         live_curated = _memoized_live_lookup("openrouter-curated", _fetch_or_models) or []
                         for mid, _desc in live_curated:
                             if mid and mid not in seen_ids:
@@ -10891,8 +10909,8 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                                 raw_models.append(
                                     {"id": mid, "label": _openrouter_model_display_name(mid)}
                                 )
-                    except Exception:
-                        logger.warning("Failed to load OpenRouter curated catalog from hermes_cli")
+                    except Exception as _or_exc:
+                        logger.debug("Skipped OpenRouter curated catalog from hermes_cli: %s", _or_exc)
 
                     # Free-tier live fetch — bypasses the tool-support filter so models
                     # OpenRouter has flagged free but hasn't yet annotated with tools=[]
@@ -10985,8 +11003,8 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                             {"id": mid, "label": _format_ollama_label(mid)}
                             for mid in (_memoized_live_lookup(pid, lambda pid=pid: _provider_model_ids(pid)) or [])
                         ]
-                    except Exception:
-                        logger.warning("Failed to load Ollama Cloud models from hermes_cli")
+                    except Exception as _oc_exc:
+                        logger.debug("Skipped Ollama Cloud models from hermes_cli: %s", _oc_exc)
 
                     if raw_models:
                         _append_picker_group(provider_name, pid, raw_models)
@@ -11001,8 +11019,8 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                         from hermes_cli.models import provider_model_ids as _provider_model_ids
 
                         codex_ids = [mid for mid in (_memoized_live_lookup(pid, lambda pid=pid: _provider_model_ids(pid)) or []) if mid]
-                    except Exception:
-                        logger.warning("Failed to load OpenAI Codex models from hermes_cli")
+                    except Exception as _cx_exc:
+                        logger.debug("Skipped OpenAI Codex models from hermes_cli: %s", _cx_exc)
 
                     for mid in _read_visible_codex_cache_model_ids():
                         if mid not in codex_ids:
@@ -11023,10 +11041,15 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                     seen_ids = {m["id"] for m in raw_models}
                     ag_ids = []
                     try:
-                        from hermes_cli.models import provider_model_ids as _provider_model_ids
-                        ag_ids = [mid for mid in (_memoized_live_lookup(pid, lambda pid=pid: _provider_model_ids(pid, force_refresh=force_refresh)) or []) if mid]
-                    except Exception:
-                        logger.warning("Failed to load Antigravity models from hermes_cli")
+                        import hermes_cli.models as _hc_mod
+                        _fetchers = getattr(_hc_mod, "_PROVIDER_CATALOG_FETCHERS", None) or {}
+                        if "antigravity" in _fetchers and hasattr(_hc_mod, "provider_model_ids"):
+                            try:
+                                ag_ids = [mid for mid in (_memoized_live_lookup(pid, lambda pid=pid: _hc_mod.provider_model_ids(pid, force_refresh=force_refresh)) or []) if mid]
+                            except TypeError:
+                                ag_ids = [mid for mid in (_memoized_live_lookup(pid, lambda pid=pid: _hc_mod.provider_model_ids(pid)) or []) if mid]
+                    except Exception as _ag_exc:
+                        logger.debug("Skipped Antigravity live lookup from hermes_cli: %s", _ag_exc)
 
                     static_ag = {m["id"]: m["label"] for m in _PROVIDER_MODELS.get("antigravity", [])}
                     for mid in ag_ids:
@@ -11058,8 +11081,8 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                         from hermes_cli.models import provider_model_ids as _provider_model_ids
 
                         live_ids = _memoized_live_lookup(pid, lambda pid=pid: _provider_model_ids(pid)) or []
-                    except Exception:
-                        logger.warning("Failed to load Nous Portal models from hermes_cli")
+                    except Exception as _ns_exc:
+                        logger.debug("Skipped Nous Portal models from hermes_cli: %s", _ns_exc)
                         live_ids = []
                         live_fetch_failed = True
 
@@ -11377,7 +11400,9 @@ def get_available_models(*, prefer_cache: bool = False, force_refresh: bool = Fa
                     )
                     injected = False
                     for g in groups:
-                        if target_display and g.get("provider", "").lower() == target_display:
+                        if (active_provider and g.get("provider_id") == active_provider) or (
+                            target_display and g.get("provider", "").lower() == target_display
+                        ):
                             g["models"].insert(0, {"id": default_model, "label": label})
                             injected = True
                             break

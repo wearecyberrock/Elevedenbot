@@ -41,7 +41,13 @@ LLM = [
 @pytest.fixture
 def world(monkeypatch, tmp_path):
     """A shared list with text, code, image, video and audio models, and an empty state folder."""
+    from api import provider_health
+    provider_health.clear()
     monkeypatch.setattr(mr, "_state_dir", lambda: tmp_path)
+    monkeypatch.delenv("ASSIMILIS_LOCAL_TTS_URL", raising=False)
+    monkeypatch.delenv("COMFYUI_BASE_URL", raising=False)
+    monkeypatch.setattr(mc, "_speech_models", lambda: [])
+    monkeypatch.setattr(mc, "_openmausbot_models", lambda: [])
     monkeypatch.setattr(mc, "_assimilis_models", lambda: (
         [{"provider": p, "providerLabel": pl, "model": m, "label": lab, "hermes": f"@{p}:{m}"} for p, pl, m, lab in LLM],
         {p for p, _, _, _ in LLM}))
@@ -54,9 +60,11 @@ def world(monkeypatch, tmp_path):
         [{"id": "ogai:kling-3", "label": "Kling 3", "type": "video", "provider": "Kling"}]))
     import api.config as cfg
     monkeypatch.setattr(cfg, "get_effective_default_model", lambda *a, **k: "claude-sonnet-4-6")
+    monkeypatch.setattr(mr, "_active_provider_id", lambda: "")
     mc._CACHE.update(at=0.0, data=None)
     yield mc.catalog(force=True)
     mc._CACHE.update(at=0.0, data=None)
+    provider_health.clear()
 
 
 # ---- Which task a message is ----------------------------------------------------------------------------------------

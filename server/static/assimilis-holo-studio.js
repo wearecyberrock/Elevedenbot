@@ -534,13 +534,40 @@
     stage.addEventListener('paste', onPaste);
     stage.addEventListener('keydown', onKey);
 
-    let rafId = 0, alive = true, lastTs = 0, t = 0, fpsAcc = 0, fpsFrames = 0;
+    let rafId = 0, cullTimer = 0, alive = true, lastTs = 0, t = 0, fpsAcc = 0, fpsFrames = 0;
     let lastTheme = '';
+
+    const scheduleFrame = () => {
+      if (!alive || document.hidden) return;
+      if (!rafId) {
+        lastTs = 0;
+        rafId = requestAnimationFrame(frame);
+      }
+    };
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        if (cullTimer) { clearTimeout(cullTimer); cullTimer = 0; }
+      } else {
+        scheduleFrame();
+      }
+    };
+    const onDragWake = () => { if (dragMode) scheduleFrame(); };
+    document.addEventListener('visibilitychange', onVis);
+    cv.addEventListener('pointerdown', scheduleFrame, { passive: true });
+    cv.addEventListener('pointermove', onDragWake, { passive: true });
 
     function frame(ts) {
       rafId = 0;
       if (!alive || !document.body.contains(cv)) { stopInstance(obj.id); return; }
-      if (document.hidden) { rafId = requestAnimationFrame(frame); return; }
+      if (document.hidden) return;
+      const culledHost = stage.closest && stage.closest('.obj.is-culled');
+      if (culledHost) {
+        if (!cullTimer) {
+          cullTimer = setTimeout(() => { cullTimer = 0; scheduleFrame(); }, 250);
+        }
+        return;
+      }
       if (!lastTs) lastTs = ts;
       const dt = Math.min(0.05, Math.max(0.004, (ts - lastTs) / 1000));
       lastTs = ts;
@@ -661,21 +688,27 @@
       fpsAcc += dt; fpsFrames += 1;
       if (fpsAcc >= 0.5 && fpsEl) {
         const cntLbl = swarm.count >= 1000 ? `${(swarm.count / 1000).toFixed(swarm.count % 1000 ? 1 : 0)}K` : String(swarm.count);
-        fpsEl.textContent = `${Math.round(fpsFrames / fpsAcc)} FPS · ${cntLbl} · ${useGpu ? 'GPU' : '2D'}`;
+        fpsEl.textContent = `${still ? 'STILL' : Math.round(fpsFrames / fpsAcc) + ' FPS'} · ${cntLbl} · ${useGpu ? 'GPU' : '2D'}`;
         fpsAcc = 0; fpsFrames = 0;
       }
-      rafId = requestAnimationFrame(frame);
+      if (!still || dragMode) {
+        rafId = requestAnimationFrame(frame);
+      }
     }
 
-    rafId = requestAnimationFrame(frame);
+    if (!document.hidden) rafId = requestAnimationFrame(frame);
 
     activeHandles.set(obj.id, {
       swarm,
-      syncSwarmFromObj,
+      syncSwarmFromObj(keepCam) { syncSwarmFromObj(keepCam); scheduleFrame(); },
       isGpu() { return !!(glRenderer && glRenderer.isReady()); },
       destroy() {
         alive = false;
         if (rafId) cancelAnimationFrame(rafId);
+        if (cullTimer) clearTimeout(cullTimer);
+        document.removeEventListener('visibilitychange', onVis);
+        cv.removeEventListener('pointerdown', scheduleFrame);
+        cv.removeEventListener('pointermove', onDragWake);
         if (glRenderer) glRenderer.destroy();
         cv.removeEventListener('pointerdown', onDown);
         cv.removeEventListener('pointermove', onMove);

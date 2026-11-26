@@ -48,7 +48,16 @@ carmic() { [ ! -f deploy/vps/build-carmic.sh ] || timeout 1200 bash deploy/vps/b
 botkit_real() { [ ! -f deploy/vps/build-botkit.sh ] || timeout 1200 bash deploy/vps/build-botkit.sh || log "note: Bot Kit real GUI was not built (run deploy/vps/build-botkit.sh)"; }
 hermes_web() { [ ! -f deploy/vps/build-hermes-web.sh ] || timeout 1200 bash deploy/vps/build-hermes-web.sh || log "note: Hermes WebUI was not built (run deploy/vps/build-hermes-web.sh)"; }
 openmausbot() { [ ! -f deploy/vps/build-openmausbot.sh ] || timeout 1200 bash deploy/vps/build-openmausbot.sh || log "note: OpenMausBot was not built (run deploy/vps/build-openmausbot.sh)"; }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_plugins || true; } && { carmic || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+sync_opencode_unit() {
+  if [ -f /etc/systemd/system/assimilis-code.service ] && [ -f "$LIVE/server/deployment/assimilis-code/assimilis-code.service" ]; then
+    install -m 0644 "$LIVE/server/deployment/assimilis-code/assimilis-code.service" /etc/systemd/system/assimilis-code.service
+    [ -f "$LIVE/server/deployment/assimilis-code/assimilis-code.socket" ] && install -m 0644 "$LIVE/server/deployment/assimilis-code/assimilis-code.socket" /etc/systemd/system/assimilis-code.socket
+    [ -f "$LIVE/server/deployment/assimilis-code/assimilis-code-proxy.service" ] && install -m 0644 "$LIVE/server/deployment/assimilis-code/assimilis-code-proxy.service" /etc/systemd/system/assimilis-code-proxy.service
+    systemctl daemon-reload
+    systemctl try-restart assimilis-code.service || true
+  fi
+}
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_plugins || true; } && { sync_opencode_unit || true; } && { carmic || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

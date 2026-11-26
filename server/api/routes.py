@@ -15603,12 +15603,25 @@ def _opencode_full_url(handler) -> str:
     return _real_app_url(handler, "opencode")
 
 
+_WORLD_STATIC_VER_RE = re.compile(r"\?v=0\.50\.\d+")
+
+
+def _stamp_world_asset_versions(text: str) -> tuple[str, str]:
+    """Rewrite static ?v=0.50.xx and __WEBUI_VERSION__ tokens to the running build's WEBUI_VERSION."""
+    from urllib.parse import quote
+    from api.updates import WEBUI_VERSION
+    version_token = quote(str(WEBUI_VERSION or "dev"), safe="")
+    stamped = text.replace("__WEBUI_VERSION__", version_token)
+    stamped = _WORLD_STATIC_VER_RE.sub(f"?v={version_token}", stamped)
+    return stamped, version_token
+
+
 def _serve_world_home(handler, page: str = "notes.html"):
     """The Assimilis World page (static/notes.html), or the agent navbar shell around it (DAOP2 step 1)."""
     world = (Path(__file__).parent.parent / "static" / ("assimilis-shell.html" if page == "shell" else "notes.html")).resolve()
     try:
         handler._frame_same_origin_preset = True
-        html = world.read_text(encoding="utf-8")
+        html, version_token = _stamp_world_asset_versions(world.read_text(encoding="utf-8"))
         # The CSRF token for this signed-in session, as the classic shell provides it: the World reads it from
         # window.__HERMES_CONFIG__ (it used to scrape the classic home page, which is the World itself now).
         csrf_token = ""
@@ -15621,8 +15634,14 @@ def _serve_world_home(handler, page: str = "notes.html"):
                     csrf_token = csrf_token_for_session(cookie_val) or ""
         except Exception:
             csrf_token = ""
-        config = ("<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
-                  % json.dumps(csrf_token).replace("<", "\\u003c"))
+        config = (
+            "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});"
+            "window.__ASSIMILIS_VER__=%s;</script>"
+            % (
+                json.dumps(csrf_token).replace("<", "\\u003c"),
+                json.dumps(version_token).replace("<", "\\u003c"),
+            )
+        )
         # The real apps on their own ports (OpenCode, ERPNext + HRMS, Chatwoot, Superset): the bar's tabs and the
         # World's objects open their actual GUI, so these two pages may frame exactly those origins.
         apps = _real_app_urls(handler)
@@ -17197,7 +17216,7 @@ def handle_get(handler, parsed) -> bool:
         static_root = api_config.get_static_root()
         sw_path = (static_root / "sw.js").resolve()
         if sw_path.exists():
-            # Inject the current git-derived version as the cache name so the
+            # Inject the current git-derived version as the cache name and asset query so the
             # service worker cache busts automatically on every new deploy.
             from urllib.parse import quote
             from api.updates import WEBUI_VERSION
@@ -17205,6 +17224,7 @@ def handle_get(handler, parsed) -> bool:
             text = sw_path.read_text(encoding="utf-8").replace(
                 "__WEBUI_VERSION__", version_token
             )
+            text = _WORLD_STATIC_VER_RE.sub(f"?v={version_token}", text)
             data = text.encode("utf-8")
             handler.send_response(200)
             handler.send_header("Content-Type", "application/javascript; charset=utf-8")
@@ -23539,16 +23559,35 @@ def _serve_static(handler, parsed):
         with _STATIC_CACHE_LOCK:
             _STATIC_CACHE[cache_key] = (sig, raw, gz, etag)
 
-    # The page template substitutes __WEBUI_VERSION__ at request time (see the
-    # `/`/`/index.html`/`/session/` branch above), and static/sw.js's
-    # SHELL_ASSETS list relies on the same convention. So a fingerprinted URL
-    # is safe to cache aggressively: any redeploy changes the URL.
+    # Static HTML pages, JSON catalogs (assimilis-plugins.json, assimilis-tools.json), and service
+    # worker scripts must never be stuck behind stale immutable or max-age=300 browser caches.
+    from urllib.parse import quote
+    from api.updates import WEBUI_VERSION
+    live_version = quote(str(WEBUI_VERSION or ""), safe="")
+    is_sw_file = static_file.name in ("sw.js", "service_worker.js")
+    is_no_cache_ext = ext in (".html", ".json") or is_sw_file
+
+    # Stamp live build version into directly requested static HTML / service_worker.js too.
+    if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html", "botkit.html", "service_worker.js", "sw.js"):
+        stamped_text, _ = _stamp_world_asset_versions(raw.decode("utf-8", errors="replace"))
+        if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html", "botkit.html") and "<head>" in stamped_text:
+            ver_tag = "<script>window.__ASSIMILIS_VER__=%s;</script>" % json.dumps(live_version).replace("<", "\\u003c")
+            stamped_text = stamped_text.replace("<head>", "<head>\n  " + ver_tag, 1)
+        raw = stamped_text.encode("utf-8")
+        etag = f'W/"{sig[0]:x}-{sig[1]:x}-{live_version}"'
+        gz = gzip.compress(raw, compresslevel=6) if len(raw) > 1024 else None
+
     version_values = parse_qs(parsed.query, keep_blank_values=True).get("v", [""])
-    has_fingerprint = bool(version_values[0])
-    cache_control = (
-        "public, max-age=31536000, immutable" if has_fingerprint
-        else "public, max-age=300"
-    )
+    req_ver = version_values[0] if version_values else ""
+    has_live_fingerprint = bool(req_ver and live_version and req_ver == live_version)
+    if is_sw_file:
+        cache_control = "no-store"
+    elif is_no_cache_ext:
+        cache_control = "no-cache, must-revalidate"
+    elif has_live_fingerprint:
+        cache_control = "public, max-age=31536000, immutable"
+    else:
+        cache_control = "public, no-cache, must-revalidate"
 
     # 304 short-circuit on conditional GET.
     if handler.headers.get("If-None-Match") == etag:
@@ -27458,11 +27497,15 @@ def _handle_live_models(handler, parsed):
         try:
             import sys as _sys
             import os as _os
-            _agent_dir = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-                                       "..", "..", ".hermes", "hermes-agent")
-            _agent_dir = _os.path.normpath(_agent_dir)
-            if _agent_dir not in _sys.path:
-                _sys.path.insert(0, _agent_dir)
+            _candidates = [
+                _os.environ.get("HERMES_WEBUI_AGENT_DIR", "").strip(),
+                _os.path.normpath(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "..", "hermes-agent")),
+                _os.path.normpath(_os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "..", "..", ".hermes", "hermes-agent")),
+            ]
+            for _agent_dir in _candidates:
+                if _agent_dir and _os.path.isdir(_agent_dir) and _agent_dir not in _sys.path:
+                    _sys.path.insert(0, _agent_dir)
+                    break
             from hermes_cli.models import provider_model_ids as _pmi
             ids = _pmi(provider)
         except Exception as _import_err:

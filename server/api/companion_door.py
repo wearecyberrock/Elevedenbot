@@ -19,14 +19,21 @@ import json
 import os
 from urllib.parse import urlparse
 
+def _v1_url(raw: str, default: str) -> str:
+    base = str(raw or default).strip().rstrip("/")
+    return base if base.endswith("/v1") else base + "/v1"
+
+
 # provider id (as GET /api/models names it) -> (base URL, the Hermes .env key that holds its API key)
 PASSTHROUGH = {
     "openrouter": ("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY"),
     "openai": ("https://api.openai.com/v1", "OPENAI_API_KEY"),
     "deepseek": ("https://api.deepseek.com/v1", "DEEPSEEK_API_KEY"),
     "groq": ("https://api.groq.com/openai/v1", "GROQ_API_KEY"),
-    "ollama": (os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434") + "/v1", ""),
-    "lmstudio": (os.getenv("LMSTUDIO_BASE_URL", "http://127.0.0.1:1234") + "/v1", ""),
+    "ollama": (_v1_url(os.getenv("OLLAMA_BASE_URL", ""), "http://127.0.0.1:11434"), ""),
+    "lmstudio": (_v1_url(os.getenv("LMSTUDIO_BASE_URL") or os.getenv("LM_BASE_URL", ""), "http://127.0.0.1:1234"), ""),
+    "llamacpp": (_v1_url(os.getenv("LLAMACPP_BASE_URL", ""), "http://127.0.0.1:8080"), ""),
+    "vllm": (_v1_url(os.getenv("VLLM_BASE_URL", ""), "http://127.0.0.1:8000"), ""),
 }
 ALLOWED = {"model", "messages", "tools", "tool_choice", "temperature", "top_p", "max_tokens", "max_completion_tokens",
            "stream", "stream_options", "parallel_tool_calls", "stop", "seed", "response_format", "reasoning_effort"}
@@ -53,11 +60,33 @@ def chosen() -> dict:
 
 def upstream_for(choice: dict):
     """(base_url, api_key, model) when the chosen model can be passed through whole, else None."""
-    provider = str(choice.get("provider") or "").lower()
-    model = str(choice.get("model") or "")
+    provider = str(choice.get("provider") or "").strip().lower()
+    if provider in ("llama.cpp", "llama-cpp"):
+        provider = "llamacpp"
+    model = str(choice.get("model") or "").strip()
+    if model.startswith("@") and ":" in model:
+        inferred_prov, bare_model = model[1:].split(":", 1)
+        if not provider:
+            provider = inferred_prov.strip().lower()
+        model = bare_model.strip()
     if not model or provider not in PASSTHROUGH:
         return None
-    base, env = PASSTHROUGH[provider]
+    if provider == "ollama":
+        base, env = _v1_url(
+            _env_key("OLLAMA_BASE_URL")
+            or _env_key("OLLAMA_HOST")
+            or os.getenv("OLLAMA_BASE_URL")
+            or os.getenv("OLLAMA_HOST", ""),
+            "http://127.0.0.1:11434",
+        ), ""
+    elif provider == "lmstudio":
+        base, env = _v1_url(_env_key("LMSTUDIO_BASE_URL") or _env_key("LM_BASE_URL") or os.getenv("LMSTUDIO_BASE_URL") or os.getenv("LM_BASE_URL", ""), "http://127.0.0.1:1234"), ""
+    elif provider == "llamacpp":
+        base, env = _v1_url(_env_key("LLAMACPP_BASE_URL") or os.getenv("LLAMACPP_BASE_URL", ""), "http://127.0.0.1:8080"), ""
+    elif provider == "vllm":
+        base, env = _v1_url(_env_key("VLLM_BASE_URL") or os.getenv("VLLM_BASE_URL", ""), "http://127.0.0.1:8000"), ""
+    else:
+        base, env = PASSTHROUGH[provider]
     key = _env_key(env)
     if env and not key:
         return None
@@ -68,7 +97,7 @@ def passthrough(handler, body: dict, target) -> bool:
     """Send the request to the provider as it came (tools, streaming) and copy the answer back."""
     base, key, model = target
     out = {k: v for k, v in body.items() if k in ALLOWED}
-    out["model"] = model
+    out["model"] = model.split(":", 1)[1] if model.startswith("@") and ":" in model else model
     u = urlparse(base)
     conn_cls = http.client.HTTPSConnection if u.scheme == "https" else http.client.HTTPConnection
     conn = conn_cls(u.hostname, u.port or (443 if u.scheme == "https" else 80), timeout=300)

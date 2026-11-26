@@ -79,6 +79,22 @@
     (function(){
       var b = document.getElementById('asDelegBtn');
       if (b && window.AssimilisDelegation && AssimilisDelegation.bindIndicator) AssimilisDelegation.bindIndicator(b);
+      if ('serviceWorker' in navigator) {
+        try {
+          var swPath = window.location.pathname.startsWith('/assimilis') ? '/assimilis/sw.js' : '/sw.js';
+          if (navigator.serviceWorker.getRegistrations) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              regs.forEach(function(r) {
+                var u = (r.active && r.active.scriptURL) || '';
+                if (u.indexOf('service_worker.js') !== -1) r.unregister().catch(function(){});
+              });
+            }).catch(function(){});
+          }
+          navigator.serviceWorker.register(swPath, { updateViaCache: 'none' }).then(function(reg) {
+            try { reg.update().catch(function(){}); } catch (_) {}
+          }).catch(function(){});
+        } catch (_) {}
+      }
     })();
   </script>
 </body>

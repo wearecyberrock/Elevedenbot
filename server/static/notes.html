@@ -233,17 +233,44 @@
   <div id="menuHost"></div>
   <div id="modalHost"></div>
 
-  <!-- Service Worker Registration -->
+  <!-- Service Worker Registration (single authoritative /sw.js + automatic update activation) -->
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function() {
+      (function() {
         try {
-          var swPath = window.location.pathname.startsWith('/assimilis') ? '/assimilis/sw.js' : '/sw.js';
-          navigator.serviceWorker.register(swPath).catch(function() {
-            navigator.serviceWorker.register('service_worker.js').catch(function() {});
+          var hadController = !!navigator.serviceWorker.controller;
+          var reloadKey = 'assimilis_sw_reloaded_' + (window.__ASSIMILIS_VER__ || '');
+          navigator.serviceWorker.addEventListener('controllerchange', function() {
+            if (!hadController) return;
+            try {
+              if (sessionStorage.getItem(reloadKey)) return;
+              sessionStorage.setItem(reloadKey, '1');
+            } catch (_) {}
+            // Reload cleanly when no active recording/modal is open so deploys appear immediately without Ctrl+Shift+R.
+            if (!document.querySelector('.rec-dock:not(.hidden), .aw-modal-back')) {
+              window.location.reload();
+            }
           });
+          var swPath = window.location.pathname.startsWith('/assimilis') ? '/assimilis/sw.js' : '/sw.js';
+          // Retire any legacy /static/service_worker.js registration whose narrower scope would shadow /sw.js.
+          if (navigator.serviceWorker.getRegistrations) {
+            navigator.serviceWorker.getRegistrations().then(function(regs) {
+              regs.forEach(function(r) {
+                var scriptUrl = (r.active && r.active.scriptURL) || (r.installing && r.installing.scriptURL) || (r.waiting && r.waiting.scriptURL) || '';
+                if (scriptUrl.indexOf('service_worker.js') !== -1) {
+                  r.unregister().catch(function() {});
+                }
+              });
+            }).catch(function() {});
+          }
+          navigator.serviceWorker.register(swPath, { updateViaCache: 'none' }).then(function(reg) {
+            try { reg.update().catch(function() {}); } catch (_) {}
+            document.addEventListener('visibilitychange', function() {
+              if (!document.hidden) { try { reg.update().catch(function() {}); } catch (_) {} }
+            });
+          }).catch(function() {});
         } catch (e) {}
-      });
+      })();
     }
   </script>
   <script src="brand/assimilis-logo-live.js?v=0.50.63"></script>

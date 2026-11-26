@@ -843,6 +843,10 @@
     let lastTs = performance.now();
 
     function tick(now) {
+      if (typeof document !== 'undefined' && document.hidden) {
+        mascotSleeping = true;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
@@ -1241,14 +1245,21 @@
     let mascotSleeping = false;
     function wakeMascot() {
       if (!mascotSleeping) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       mascotSleeping = false;
       lastTs = typeof performance !== 'undefined' ? performance.now() : Date.now();
       requestAnimationFrame(tick);
     }
+    if (typeof document !== 'undefined' && document.addEventListener) {
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && st.visible && !pet.classList.contains('hidden')) wakeMascot();
+      });
+    }
 
     // Start boot growth right away if visible
     if (st.visible) startBoot();
-    requestAnimationFrame(tick);
+    if (typeof document !== 'undefined' && document.hidden) mascotSleeping = true;
+    else requestAnimationFrame(tick);
 
     mascotCtrl = {
       setVisible(v) {
@@ -2129,7 +2140,7 @@
       return true;
     });
     if (removedIds.size && Array.isArray(s.wires)) {
-      s.wires = s.wires.filter((w) => w && !removedIds.has(w.fromObj) && !removedIds.has(w.toObj));
+      s.wires = s.wires.filter((w) => w && !removedIds.has(w.from) && !removedIds.has(w.to) && !removedIds.has(w.fromObj) && !removedIds.has(w.toObj));
     }
     if (Array.isArray(s.groups)) {
       const LEGACY_GROUP_NAMES = {
@@ -11599,7 +11610,8 @@
   let internalCat = null, internalReady = null;
   function loadInternalObjects() {
     if (!internalReady) {
-      internalReady = fetch('assimilis-internal-objects.json?v=1', { cache: 'no-cache' })
+      const ver = (typeof window !== 'undefined' && window.__ASSIMILIS_VER__) ? String(window.__ASSIMILIS_VER__) : '1';
+      internalReady = fetch('assimilis-internal-objects.json?v=' + encodeURIComponent(ver), { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : { objects: [] }))
         .then((cat) => {
           internalCat = (Array.isArray(cat && cat.objects) ? cat.objects : []).map((raw) => {
@@ -11664,7 +11676,8 @@
   const PLUG_STATE = { ok: 'Running', down: 'Down', off: 'Not checked', unknown: 'Not checked yet' };
   function loadPlugins() {
     if (!plugCatReady) {
-      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=0.50.63', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
+      const ver = (typeof window !== 'undefined' && window.__ASSIMILIS_VER__) ? String(window.__ASSIMILIS_VER__) : '0.50.63';
+      plugCatReady = (typeof fetch === 'function' ? fetch('assimilis-plugins.json?v=' + encodeURIComponent(ver), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)) : Promise.resolve(null))
         .then((d) => {
           const list = d && Array.isArray(d.plugins) ? d.plugins.filter((x) => x && !RETIRED_PLUGINS.has(x.id)) : [];
           plugCat = Object.assign({}, d || {}, { plugins: list });
@@ -20098,9 +20111,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function sysmapKick(obj) {
     const rt = smRt(obj);
     if (rt.raf) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      if (!rt._visHooked && document.addEventListener) {
+        rt._visHooked = true;
+        const onVis = () => {
+          if (document.hidden) return;
+          document.removeEventListener('visibilitychange', onVis);
+          rt._visHooked = false;
+          const live = getObject(obj.id);
+          if (live && isObjectDetailVisible(live)) sysmapKick(live);
+        };
+        document.addEventListener('visibilitychange', onVis);
+      }
+      return;
+    }
     let frame = 0;
     const tick = () => {
       rt.raf = 0;
+      if (typeof document !== 'undefined' && document.hidden) { sysmapKick(obj); return; }
       const live = getObject(obj.id);
       if (!live || !isObjectDetailVisible(live)) return;           // off screen: stop drawing
       const moving = rt.alpha > 0.01 || rt.dragNode;
@@ -20109,7 +20137,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
       frame += 1;
       // While settled, ambient motion (pulses, flows) draws at about 30 frames a second.
       if ((moving || frame % 2 === 0) && !sysmapDraw(live, rt)) return;
-      if (sysmapNeedsMotion(rt)) rt.raf = raf(tick);
+      const reduced = typeof reducedMotionPreferred === 'function' && reducedMotionPreferred();
+      if (moving || (!reduced && sysmapNeedsMotion(rt))) rt.raf = raf(tick);
     };
     rt.raf = raf(tick);
   }
@@ -20685,11 +20714,29 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!el || !hudId || typeof window === 'undefined') return;
     if (coreHudState[hudId] && coreHudState[hudId].left != null) return;
     if (el.classList.contains('hud-moved') || el.classList.contains('hud-fullscreen')) return;
+    el.style.removeProperty('position');
+    el.style.removeProperty('left');
+    el.style.removeProperty('right');
+    el.style.removeProperty('top');
+    el.style.removeProperty('bottom');
     const W = window.innerWidth || 1280, H = window.innerHeight || 800;
     const r = el.getBoundingClientRect();
-    const cw = Math.max(240, r.width || 360), ch = Math.max(140, r.height || 260);
+    const cw = Math.max(240, el.offsetWidth || 0, r.width || 0);
+    const ch = Math.max(140, el.offsetHeight || 0, r.height || 0);
     const obstacles = [];
-    document.querySelectorAll('.core-read, #awCoreThread, #awReminders, .core-top').forEach((n) => {
+    let minTop = 58;
+    let maxBottom = H - 84;
+    const topBarEl = document.querySelector('.core-top');
+    if (topBarEl) {
+      const tb = topBarEl.getBoundingClientRect();
+      if (tb.height > 0) minTop = Math.max(58, Math.round(tb.bottom + 8));
+    }
+    const cmdBarEl = document.getElementById('worldCommand');
+    if (cmdBarEl && !cmdBarEl.classList.contains('hidden')) {
+      const cb = cmdBarEl.getBoundingClientRect();
+      if (cb.height > 0 && cb.top > H * 0.5) maxBottom = Math.min(maxBottom, Math.round(cb.top - 10));
+    }
+    document.querySelectorAll('.core-read, #awCoreThread, #awReminders, .core-top, #awCoreSay.hud-visible, .aw-roamie-dock:not(.hidden), .rec-dock:not(.hidden)').forEach((n) => {
       if (!n || n === el || n.classList.contains('hidden')) return;
       const b = n.getBoundingClientRect();
       if (b.width > 0 && b.height > 0) obstacles.push({ l: b.left - 8, t: b.top - 8, r: b.right + 8, b: b.bottom + 8 });
@@ -20698,7 +20745,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     obstacles.push({ l: W / 2 - coreRad, t: H / 2 - coreRad, r: W / 2 + coreRad, b: H / 2 + coreRad });
     const score = (x, y) => {
       const box = { l: x, t: y, r: x + cw, b: y + ch };
-      if (box.l < 8 || box.t < 52 || box.r > W - 8 || box.b > H - 82) return 1e9;
+      if (box.l < 8 || box.t < minTop || box.r > W - 8 || box.b > maxBottom) return 1e9;
       let hit = 0;
       for (const o of obstacles) {
         const ow = Math.max(0, Math.min(box.r, o.r) - Math.max(box.l, o.l));
@@ -20707,25 +20754,33 @@ Combine it into one answer for the owner: what the team found, the one decision 
       }
       return hit;
     };
+    const rightX = Math.max(12, W - cw - 20);
     const candidates = [
-      [W - cw - 20, Math.round(H * 0.20) + 190],
-      [W - cw - 20, 68],
-      [20, Math.round(H * 0.20) + 278],
-      [20, 68],
-      [W - cw - 20, Math.max(68, H - ch - 96)],
-      [20, Math.max(68, H - ch - 96)],
+      [rightX, Math.max(minTop, Math.round(H * 0.20) + 190)],
+      [rightX, minTop + 4],
+      [20, Math.max(minTop, Math.round(H * 0.20) + 278)],
+      [20, minTop + 4],
+      [rightX, Math.max(minTop, maxBottom - ch - 10)],
+      [20, Math.max(minTop, maxBottom - ch - 10)],
     ];
     let best = candidates[0], bestS = score(best[0], best[1]);
     for (let i = 1; i < candidates.length; i++) {
       const s = score(candidates[i][0], candidates[i][1]);
       if (s < bestS) { bestS = s; best = candidates[i]; }
     }
-    if (bestS < score(r.left, r.top)) {
+    const curRightEdge = r.left + cw;
+    const curOffscreen = r.left < 8 || curRightEdge > W - 8 || r.top < minTop || r.top + ch > maxBottom;
+    if (curOffscreen || bestS < score(r.left, r.top)) {
       el.style.position = 'fixed';
-      el.style.right = 'auto';
       el.style.bottom = 'auto';
-      el.style.left = Math.round(best[0]) + 'px';
-      el.style.top = Math.round(best[1]) + 'px';
+      if (best[0] === rightX) {
+        el.style.left = 'auto';
+        el.style.right = '20px';
+      } else {
+        el.style.right = 'auto';
+        el.style.left = Math.round(Math.max(12, Math.min(W - cw - 16, best[0]))) + 'px';
+      }
+      el.style.top = Math.round(Math.max(minTop, Math.min(maxBottom - ch, best[1]))) + 'px';
     }
   }
   function coreDeclutter(mode) {
@@ -21867,7 +21922,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }
   }
   if (typeof window !== 'undefined' && typeof setInterval === 'function' && typeof document !== 'undefined' && document.addEventListener) {
-    const prTimer = setInterval(() => { if (document.getElementById('worldViewport')) promisesDue(); }, 30000);
+    const prTimer = setInterval(() => { if (!document.hidden && document.getElementById('worldViewport')) promisesDue(); }, 30000);
     if (prTimer && prTimer.unref) prTimer.unref();
   }
 
@@ -22474,6 +22529,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   let smTimerTick = 0;
   if (typeof window !== 'undefined' && typeof setInterval === 'function') {
     const smTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
       smTimerTick += 1;
       state.objects.filter((o) => o.type === 'sysmap' && isObjectDetailVisible(o)).forEach((o) => {
         const rt = smRt(o);

@@ -788,12 +788,23 @@
     return true;
   }
 
+  let activityHideTimer = 0;
   function activity(text) {
     const say = document.getElementById('awCoreSay');
     if (!say) return;
-    say.textContent = text;
-    say.classList.add('cmd-flash');
+    const msg = String(text || '').trim();
+    say.textContent = msg;
+    if (activityHideTimer) { clearTimeout(activityHideTimer); activityHideTimer = 0; }
+    if (!msg) {
+      say.classList.remove('hud-visible', 'cmd-flash');
+      return;
+    }
+    say.classList.add('hud-visible', 'cmd-flash');
     setTimeout(() => say.classList.remove('cmd-flash'), 1600);
+    activityHideTimer = setTimeout(() => {
+      activityHideTimer = 0;
+      if (say.textContent === msg) say.classList.remove('hud-visible');
+    }, 4500);
   }
 
   function start() {
@@ -802,7 +813,17 @@
     let tries = 0;
     const iv = setInterval(() => { if (mountFilter() || ++tries > 60) clearInterval(iv); }, 500);
     refresh();
-    setInterval(() => { if (!document.hidden) refresh(); }, 60000);
+    let lastRefreshAt = Date.now();
+    const maybeRefresh = () => {
+      if (document.hidden) return;
+      if (!document.body || !document.body.classList.contains('core-on')) return;
+      lastRefreshAt = Date.now();
+      refresh();
+    };
+    setInterval(maybeRefresh, 60000);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && Date.now() - lastRefreshAt > 45000) maybeRefresh();
+    });
   }
 
   window.AssimilisCommand = {

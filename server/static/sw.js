@@ -90,6 +90,11 @@ const SHELL_ASSETS = [
   './static/vendor/all-agents-in-one/all-agents-in-one.js?v=0.50.63',
   './static/bothq-app.js?v=0.50.63',
   './static/botkit-app.js?v=0.50.63',
+  './static/brand/assimilis-controls.css?v=0.50.63',
+  './static/assimilis-delegation.css?v=0.50.63',
+  './static/assimilis-delegation.js?v=0.50.63',
+  './static/assimilis-holo-output.css?v=0.50.63',
+  './static/assimilis-holo-output.js?v=0.50.63',
   './static/assimilis-notes.js?v=0.50.63',
   './static/favicon.svg',
   './static/favicon.svg?v=0.50.63',
@@ -106,15 +111,14 @@ function deleteOldShellCaches() {
   );
 }
 
-// Install: prune old shell caches first, then pre-cache the app shell.
+// Install: pre-cache the new app shell with cache:'reload', then activate immediately.
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    deleteOldShellCaches().then(async () => {
-      const cache = await caches.open(CACHE_NAME);
+    caches.open(CACHE_NAME).then(async (cache) => {
       // Pre-cache all shell assets individually so one network hiccup never discards others
       await Promise.all(
         SHELL_ASSETS.map((asset) =>
-          cache.add(asset).catch((err) => {
+          cache.add(new Request(asset, { cache: 'reload' })).catch((err) => {
             console.warn('[sw] Non-fatal pre-cache skip:', asset, err);
           })
         )
@@ -130,22 +134,20 @@ self.addEventListener('install', (event) => {
           cache.put('/assimilis/static/notes.html', notesRes.clone()).catch(() => {}),
         ]);
       }
-    })
+    }).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
-// Activate: keep the old-cache cleanup as a safety net in case install was
-// interrupted or an older worker was already waiting.
+// Activate: prune old shell caches and immediately claim open tabs inside waitUntil.
 self.addEventListener('activate', (event) => {
-  event.waitUntil(deleteOldShellCaches());
-  self.clients.claim();
+  event.waitUntil(deleteOldShellCaches().then(() => self.clients.claim()));
 });
 
 // Fetch strategy:
 // - API calls (/api/*, /stream) → always network (never cache)
+// - JSON catalogs (assimilis-plugins.json, assimilis-tools.json, etc.) → always network
 // - Login assets → always network (never cache stale auth code)
-// - Page navigations → network-first so auth redirects/cookies are honored
+// - Page navigations → network-first (no-store) so auth redirects/new deploys apply immediately
 // - Shell assets → network-first with cache fallback
 // - Everything else → network-only
 self.addEventListener('fetch', (event) => {
@@ -154,9 +156,14 @@ self.addEventListener('fetch', (event) => {
   // Never intercept cross-origin requests
   if (url.origin !== self.location.origin) return;
 
-  // Never intercept the service worker script itself. Returning a cached sw.js
-  // prevents the browser from seeing a new cache version after local patches.
-  if (url.pathname.endsWith('/sw.js')) return;
+  // Never intercept service worker scripts or dynamic JSON catalogs (plugins/tools/internal objects).
+  if (
+    url.pathname.endsWith('/sw.js') ||
+    url.pathname.endsWith('/service_worker.js') ||
+    url.pathname.endsWith('.json')
+  ) {
+    return;
+  }
 
   // Login assets must always hit the network. Older login.js builds have had
   // subpath-sensitive auth POST paths; if the service worker caches one, the
@@ -181,14 +188,13 @@ self.addEventListener('fetch', (event) => {
     return; // let browser handle normally
   }
 
-  // Page navigations must be network-first. A stale cached './' response can
-  // otherwise hide the server's 302-to-login after auth expiry, or ignore a
-  // freshly set login cookie until the user manually refreshes.
+  // Page navigations must be network-first with cache:'no-store' so new deploys
+  // and auth redirects take effect immediately without Ctrl+Shift+R.
   if (event.request.mode === 'navigate') {
     // The World (/world, the Canvas tab's frame) is cached as notes.html, so it never replaces the navbar shell at './'.
     const isNotesNav = url.pathname.includes('/notes') || url.pathname.endsWith('/notes') || /\/world$/.test(url.pathname);
     event.respondWith(
-      fetch(event.request).then((response) => {
+      fetch(event.request, { cache: 'no-store' }).then((response) => {
         if (
           event.request.method === 'GET' &&
           response.status === 200 &&

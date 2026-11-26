@@ -219,7 +219,12 @@ def ensure_running(wait_seconds: float = 12.0) -> bool:
         env.setdefault("OD_BIND_HOST", h)
         env["OD_PORT"] = str(p)
         env["OD_WEB_PORT"] = str(p)
-        env.setdefault("ASSIMILIS_PROVIDER_BASE_URL", "http://127.0.0.1:8790/api/public/assimilis/v1")
+        try:
+            from api import assimilis_provider
+            env.setdefault("ASSIMILIS_PROVIDER_BASE_URL", assimilis_provider.base_url())
+            env.setdefault("ASSIMILIS_PROVIDER_KEY", assimilis_provider.key())
+        except Exception:
+            env.setdefault("ASSIMILIS_PROVIDER_BASE_URL", "http://127.0.0.1:8790/api/public/assimilis/v1")
         cmd = [
             node,
             str(inst / "apps" / "daemon" / "dist" / "cli.js"),
@@ -289,8 +294,14 @@ def apply_core_model(model: str = "", provider: str = "") -> dict[str, Any]:
     if not _is_port_open(_host(), _port(), timeout=0.25):
         return {"live_patched": False, "reason": "not_running"}
 
-    # Map @antigravity:* or bare model into OpenDesign's agentModels payload.
-    agent_id = "antigravity" if m.startswith("@antigravity:") or "antigravity" in str(provider or "").lower() else "hermes"
+    is_ag = m.startswith("@antigravity:") or "antigravity" in str(provider or "").lower()
+    if not is_ag:
+        try:
+            from api.antigravity_stream import ANTIGRAVITY_MODEL_MAP
+            is_ag = m.lower() in ANTIGRAVITY_MODEL_MAP
+        except Exception:
+            pass
+    agent_id = "antigravity" if is_ag else "hermes"
     clean_model = m.split(":", 1)[1] if m.startswith("@antigravity:") else m
     st, data = call("PATCH", "/api/app-config", {
         "agentId": agent_id,

@@ -1,7 +1,7 @@
 // Assimilis World PWA Service Worker (v0.50.63)
 // Network-First strategy with Cache Fallback for instant updates and offline support
 
-const CACHE_NAME = 'assimilis-notes-v0.50.63';
+const CACHE_NAME = 'assimilis-notes-__WEBUI_VERSION__';
 
 const PRECACHE_ASSETS = [
   './',
@@ -14,6 +14,7 @@ const PRECACHE_ASSETS = [
   'botkit.html',
   'brand/assimilis-tokens.css',
   'brand/assimilis-tokens.css?v=0.50.63',
+  'brand/assimilis-controls.css?v=0.50.63',
   'brand/assimilis-skins.css',
   'brand/assimilis-skins.css?v=0.50.63',
   'assimilis-notes.css',
@@ -43,7 +44,11 @@ const PRECACHE_ASSETS = [
   'assimilis-command.css?v=0.50.63',
   'brand/assimilis-graphite.css?v=0.50.63',
   'assimilis-command.js?v=0.50.63',
+  'assimilis-delegation.css?v=0.50.63',
+  'assimilis-delegation.js?v=0.50.63',
   'assimilis-holo.css?v=0.50.63',
+  'assimilis-holo-output.css?v=0.50.63',
+  'assimilis-holo-output.js?v=0.50.63',
   'assimilis-holo-studio.css?v=0.50.63',
   'assimilis-holo-webgl.js?v=0.50.63',
   'assimilis-holo-studio.js?v=0.50.63',
@@ -80,7 +85,7 @@ self.addEventListener('install', (event) => {
     caches.open(CACHE_NAME).then((cache) => {
       return Promise.all(
         PRECACHE_ASSETS.map((asset) =>
-          cache.add(asset).catch(() => {})
+          cache.add(new Request(asset, { cache: 'reload' })).catch(() => {})
         )
       );
     }).then(() => self.skipWaiting())
@@ -101,8 +106,20 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (
+    url.pathname.includes('/api/') ||
+    url.pathname.includes('/stream') ||
+    url.pathname.includes('/health') ||
+    url.pathname.endsWith('/sw.js') ||
+    url.pathname.endsWith('/service_worker.js') ||
+    url.pathname.endsWith('.json')
+  ) {
+    return;
+  }
   event.respondWith(
-    fetch(event.request)
+    fetch(new Request(event.request, { cache: 'no-store' }))
       .then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200) {
           const resClone = networkResponse.clone();

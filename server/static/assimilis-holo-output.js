@@ -479,154 +479,188 @@ draw();
       return [w * 0.5 + x1 * scale * persp, h * 0.54 - y2 * scale * persp, z2, persp];
     }
 
+    let cullTimer = 0;
+    const scheduleNext = () => {
+      if (!alive || document.hidden) return;
+      if (!rafId) rafId = requestAnimationFrame(frame);
+    };
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        if (cullTimer) { clearTimeout(cullTimer); cullTimer = 0; }
+      } else {
+        lastTs = performance.now();
+        scheduleNext();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+
     function frame(now) {
+      rafId = 0;
       if (!alive || !canvas.isConnected) {
         stopLoop(key);
+        return;
+      }
+      if (document.hidden) return;
+      const culledHost = canvas.closest && canvas.closest('.obj.is-culled');
+      if (culledHost) {
+        if (!cullTimer) {
+          cullTimer = setTimeout(() => { cullTimer = 0; scheduleNext(); }, 250);
+        }
         return;
       }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
 
-      if (!document.hidden) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const rect = canvas.getBoundingClientRect();
-        const cw = Math.max(160, Math.round(rect.width));
-        const ch = Math.max(140, Math.round(rect.height));
-        if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
-          canvas.width = Math.round(cw * dpr);
-          canvas.height = Math.round(ch * dpr);
-        }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, cw, ch);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const cw = Math.max(160, Math.round(rect.width));
+      const ch = Math.max(140, Math.round(rect.height));
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
 
-        const pal = PALETTES[obj.palette] || PALETTES.cyan;
-        const isGraphite = document.documentElement.dataset.coreTheme === 'graphite';
-        const c1 = isGraphite ? '#60a5fa' : pal.c1;
-        const c2 = isGraphite ? '#93c5fd' : pal.c2;
-        const hot = isGraphite ? '#f1f5f9' : pal.hot;
-        const warn = isGraphite ? '#fbbf24' : pal.warn;
-        const roleColor = { c1, c2, hot, warn };
+      const pal = PALETTES[obj.palette] || PALETTES.cyan;
+      const isGraphite = document.documentElement.dataset.coreTheme === 'graphite';
+      const c1 = isGraphite ? '#60a5fa' : pal.c1;
+      const c2 = isGraphite ? '#93c5fd' : pal.c2;
+      const hot = isGraphite ? '#f1f5f9' : pal.hot;
+      const warn = isGraphite ? '#fbbf24' : pal.warn;
+      const roleColor = { c1, c2, hot, warn };
 
-        const animOn = obj.playing !== false && !reducedMotion();
-        if (animOn) {
-          t += dt;
-          if (!dragging) yaw += dt * 0.34;
-        }
+      const animOn = obj.playing !== false && !reducedMotion();
+      if (animOn) {
+        t += dt;
+        if (!dragging) yaw += dt * 0.34;
+      }
 
-        const baseExplode = (Number(obj.explode) || 0) / 100;
-        const explodeFrac = (obj.autoExplode && animOn)
-          ? Math.max(0, Math.min(1, baseExplode * (0.55 + 0.45 * Math.sin(t * 0.95))))
-          : baseExplode;
+      const baseExplode = (Number(obj.explode) || 0) / 100;
+      const explodeFrac = (obj.autoExplode && animOn)
+        ? Math.max(0, Math.min(1, baseExplode * (0.55 + 0.45 * Math.sin(t * 0.95))))
+        : baseExplode;
 
-        const scale = Math.min(cw, ch) * 0.215 * zoom;
+      const scale = Math.min(cw, ch) * 0.215 * zoom;
 
-        // Holographic circular projection base rings
-        ctx.save();
-        ctx.strokeStyle = c1;
-        ctx.globalAlpha = 0.26;
-        ctx.lineWidth = 1;
-        for (let r = 1; r <= 3; r++) {
-          ctx.beginPath();
-          ctx.ellipse(cw * 0.5, ch * 0.77, scale * (0.65 + r * 0.42), scale * (0.16 + r * 0.1), 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
+      // Holographic circular projection base rings
+      ctx.save();
+      ctx.strokeStyle = c1;
+      ctx.globalAlpha = 0.26;
+      ctx.lineWidth = 1;
+      for (let r = 1; r <= 3; r++) {
+        ctx.beginPath();
+        ctx.ellipse(cw * 0.5, ch * 0.77, scale * (0.65 + r * 0.42), scale * (0.16 + r * 0.1), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
 
-        const assemblies = obj.preset === 'arc-reactor'
-          ? buildArcReactorAssemblies(t, explodeFrac)
-          : buildCarAssemblies(t, explodeFrac);
+      const assemblies = obj.preset === 'arc-reactor'
+        ? buildArcReactorAssemblies(t, explodeFrac)
+        : buildCarAssemblies(t, explodeFrac);
 
-        const style = obj.renderStyle || 'fresnel';
-        const drawQueue = [];
-        assemblies.forEach((part) => {
-          const col = roleColor[part.colorRole] || c1;
-          part.meshes.forEach((m) => {
-            const proj = m.verts.map((v) => project(v, cw, ch, scale));
-            if (style !== 'wire' && Array.isArray(m.faces)) {
-              m.faces.forEach((f) => {
-                const zAvg = f.reduce((acc, idx) => acc + proj[idx][2], 0) / f.length;
-                drawQueue.push({ kind: 'face', z: zAvg, pts: f.map((idx) => proj[idx]), col, style });
-              });
-            }
-            m.edges.forEach(([a, b]) => {
-              const pa = proj[a], pb = proj[b];
-              drawQueue.push({ kind: 'edge', z: (pa[2] + pb[2]) * 0.5, pa, pb, col, style });
+      const style = obj.renderStyle || 'fresnel';
+      const drawQueue = [];
+      assemblies.forEach((part) => {
+        const col = roleColor[part.colorRole] || c1;
+        part.meshes.forEach((m) => {
+          const proj = m.verts.map((v) => project(v, cw, ch, scale));
+          if (style !== 'wire' && Array.isArray(m.faces)) {
+            m.faces.forEach((f) => {
+              const zAvg = f.reduce((acc, idx) => acc + proj[idx][2], 0) / f.length;
+              drawQueue.push({ kind: 'face', z: zAvg, pts: f.map((idx) => proj[idx]), col, style });
             });
+          }
+          m.edges.forEach(([a, b]) => {
+            const pa = proj[a], pb = proj[b];
+            drawQueue.push({ kind: 'edge', z: (pa[2] + pb[2]) * 0.5, pa, pb, col, style });
           });
         });
-        drawQueue.sort((a, b) => a.z - b.z);
+      });
+      drawQueue.sort((a, b) => a.z - b.z);
 
-        ctx.save();
-        drawQueue.forEach((item) => {
-          if (item.kind === 'face') {
-            ctx.beginPath();
-            ctx.moveTo(item.pts[0][0], item.pts[0][1]);
-            for (let i = 1; i < item.pts.length; i++) ctx.lineTo(item.pts[i][0], item.pts[i][1]);
-            ctx.closePath();
-            ctx.fillStyle = item.col;
-            ctx.globalAlpha = item.style === 'xray' ? 0.045 : 0.11;
-            ctx.fill();
-          } else {
-            const depthAlpha = Math.max(0.24, Math.min(0.95, 0.58 + item.z * 0.16));
-            ctx.beginPath();
-            ctx.moveTo(item.pa[0], item.pa[1]);
-            ctx.lineTo(item.pb[0], item.pb[1]);
-            ctx.strokeStyle = item.col;
-            ctx.globalAlpha = depthAlpha;
-            ctx.lineWidth = item.style === 'wire' ? 1.35 : 1.15;
-            if (!isGraphite && obj.fx !== false) {
-              ctx.shadowColor = item.col;
-              ctx.shadowBlur = 7;
-            } else {
-              ctx.shadowBlur = 0;
-            }
+      const wantGlow = !isGraphite && obj.fx !== false;
+      ctx.save();
+      ctx.shadowBlur = 0;
+      drawQueue.forEach((item) => {
+        if (item.kind === 'face') {
+          ctx.beginPath();
+          ctx.moveTo(item.pts[0][0], item.pts[0][1]);
+          for (let i = 1; i < item.pts.length; i++) ctx.lineTo(item.pts[i][0], item.pts[i][1]);
+          ctx.closePath();
+          ctx.fillStyle = item.col;
+          ctx.globalAlpha = item.style === 'xray' ? 0.045 : 0.11;
+          ctx.fill();
+        } else {
+          const depthAlpha = Math.max(0.24, Math.min(0.95, 0.58 + item.z * 0.16));
+          ctx.beginPath();
+          ctx.moveTo(item.pa[0], item.pa[1]);
+          ctx.lineTo(item.pb[0], item.pb[1]);
+          ctx.strokeStyle = item.col;
+          if (wantGlow) {
+            ctx.globalAlpha = depthAlpha * 0.24;
+            ctx.lineWidth = item.style === 'wire' ? 3.2 : 2.8;
             ctx.stroke();
           }
+          ctx.globalAlpha = depthAlpha;
+          ctx.lineWidth = item.style === 'wire' ? 1.35 : 1.15;
+          ctx.stroke();
+        }
+      });
+      ctx.restore();
+
+      // JARVIS Callout Leader Lines
+      if (cw >= 320) {
+        ctx.save();
+        ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+        assemblies.forEach((part, idx) => {
+          if (!part.callout) return;
+          const p = project(part.callout, cw, ch, scale);
+          const col = roleColor[part.colorRole] || c1;
+          const dir = (idx % 2 === 0) ? -1 : 1;
+          const lx = Math.max(18, Math.min(cw - 115, p[0] + dir * 36));
+          const ly = Math.max(30, Math.min(ch - 26, p[1] - 18));
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.82;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(p[0], p[1], 3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(p[0], p[1]);
+          ctx.lineTo(lx, ly);
+          ctx.lineTo(lx + (dir > 0 ? 74 : -74), ly);
+          ctx.stroke();
+          ctx.textAlign = dir > 0 ? 'left' : 'right';
+          ctx.fillText(part.name, lx + (dir > 0 ? 4 : -4), ly - 4);
+          ctx.globalAlpha = 0.62;
+          ctx.fillText(part.spec || '', lx + (dir > 0 ? 4 : -4), ly + 10);
         });
         ctx.restore();
-
-        // JARVIS Callout Leader Lines
-        if (cw >= 320) {
-          ctx.save();
-          ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
-          assemblies.forEach((part, idx) => {
-            if (!part.callout) return;
-            const p = project(part.callout, cw, ch, scale);
-            const col = roleColor[part.colorRole] || c1;
-            const dir = (idx % 2 === 0) ? -1 : 1;
-            const lx = Math.max(18, Math.min(cw - 115, p[0] + dir * 36));
-            const ly = Math.max(30, Math.min(ch - 26, p[1] - 18));
-            ctx.strokeStyle = col;
-            ctx.fillStyle = col;
-            ctx.globalAlpha = 0.82;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.arc(p[0], p[1], 3, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(p[0], p[1]);
-            ctx.lineTo(lx, ly);
-            ctx.lineTo(lx + (dir > 0 ? 74 : -74), ly);
-            ctx.stroke();
-            ctx.textAlign = dir > 0 ? 'left' : 'right';
-            ctx.fillText(part.name, lx + (dir > 0 ? 4 : -4), ly - 4);
-            ctx.globalAlpha = 0.62;
-            ctx.fillText(part.spec || '', lx + (dir > 0 ? 4 : -4), ly + 10);
-          });
-          ctx.restore();
-        }
-
-        if (statEl) {
-          statEl.textContent = `EXPLODE ${Math.round(explodeFrac * 100)}% · ORBIT ${Math.round(((yaw * 57.3) % 360 + 360) % 360)}° · ${assemblies.length} ASSEMBLIES`;
-        }
       }
-      rafId = requestAnimationFrame(frame);
+
+      if (statEl) {
+        statEl.textContent = `EXPLODE ${Math.round(explodeFrac * 100)}% · ORBIT ${Math.round(((yaw * 57.3) % 360 + 360) % 360)}° · ${assemblies.length} ASSEMBLIES`;
+      }
+
+      if (animOn || dragging) {
+        rafId = requestAnimationFrame(frame);
+      }
     }
 
-    rafId = requestAnimationFrame(frame);
+    const wake3D = () => { lastTs = performance.now(); scheduleNext(); };
+    canvas.addEventListener('pointerdown', wake3D, { passive: true });
+    canvas.addEventListener('wheel', wake3D, { passive: true });
+    if (!document.hidden) rafId = requestAnimationFrame(frame);
     activeLoops.set(key, () => {
       alive = false;
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      if (cullTimer) clearTimeout(cullTimer);
+      document.removeEventListener('visibilitychange', onVis);
+      canvas.removeEventListener('pointerdown', wake3D);
+      canvas.removeEventListener('wheel', wake3D);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp);
@@ -644,83 +678,118 @@ draw();
 
     let alive = true;
     let rafId = 0;
+    let cullTimer = 0;
     let t = 0;
     let analyser = null;
     let bins = null;
 
-    if (audioEl && !audioEl._hoConnected) {
-      audioEl.addEventListener('play', () => {
-        if (audioEl._hoConnected) return;
+    const scheduleAudio = () => {
+      if (!alive || document.hidden) return;
+      if (!rafId) rafId = requestAnimationFrame(draw);
+    };
+    const onAudioPlay = () => {
+      if (audioEl && !audioEl._hoConnected) {
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
-          if (!AC) return;
-          const ac = new AC();
-          const src = ac.createMediaElementSource(audioEl);
-          analyser = ac.createAnalyser();
-          analyser.fftSize = 128;
-          src.connect(analyser);
-          analyser.connect(ac.destination);
-          bins = new Uint8Array(analyser.frequencyBinCount);
-          audioEl._hoConnected = true;
+          if (AC) {
+            const ac = new AC();
+            const src = ac.createMediaElementSource(audioEl);
+            analyser = ac.createAnalyser();
+            analyser.fftSize = 128;
+            src.connect(analyser);
+            analyser.connect(ac.destination);
+            bins = new Uint8Array(analyser.frequencyBinCount);
+            audioEl._hoConnected = true;
+          }
         } catch (_) {}
-      });
-    }
+      }
+      scheduleAudio();
+    };
+    if (audioEl) audioEl.addEventListener('play', onAudioPlay);
+
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        if (cullTimer) { clearTimeout(cullTimer); cullTimer = 0; }
+      } else {
+        scheduleAudio();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
 
     function draw() {
+      rafId = 0;
       if (!alive || !canvas.isConnected) {
         stopLoop(key);
         return;
       }
-      if (!document.hidden) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const rect = canvas.getBoundingClientRect();
-        const cw = Math.max(160, Math.round(rect.width));
-        const ch = Math.max(120, Math.round(rect.height));
-        if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
-          canvas.width = Math.round(cw * dpr);
-          canvas.height = Math.round(ch * dpr);
+      if (document.hidden) return;
+      const culledHost = canvas.closest && canvas.closest('.obj.is-culled');
+      if (culledHost) {
+        if (!cullTimer) {
+          cullTimer = setTimeout(() => { cullTimer = 0; scheduleAudio(); }, 250);
         }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, cw, ch);
-
-        const pal = PALETTES[obj.palette] || PALETTES.cyan;
-        const cx = cw / 2, cy = ch / 2, baseR = Math.min(cw, ch) * 0.28;
-        const playing = audioEl && !audioEl.paused && !audioEl.ended;
-        if (!reducedMotion()) t += playing ? 0.045 : 0.015;
-        if (analyser && bins) analyser.getByteFrequencyData(bins);
-
-        const count = 48;
-        ctx.save();
-        ctx.strokeStyle = pal.c1;
-        ctx.shadowColor = pal.c1;
-        ctx.shadowBlur = 10;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, baseR * 0.86, 0, Math.PI * 2);
-        ctx.stroke();
-
-        for (let i = 0; i < count; i++) {
-          const a = (i * Math.PI * 2) / count - Math.PI / 2;
-          const mag = (bins && playing)
-            ? (bins[i % bins.length] / 255)
-            : (playing ? (0.35 + 0.55 * Math.abs(Math.sin(t * 2.1 + i * 0.45))) : (0.12 + 0.08 * Math.sin(t + i * 0.35)));
-          const r1 = baseR;
-          const r2 = baseR + mag * Math.min(cw, ch) * 0.2;
-          ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
-          ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
-          ctx.strokeStyle = i % 3 === 0 ? pal.c2 : pal.c1;
-          ctx.stroke();
-        }
-        ctx.restore();
+        return;
       }
-      rafId = requestAnimationFrame(draw);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const cw = Math.max(160, Math.round(rect.width));
+      const ch = Math.max(120, Math.round(rect.height));
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, cw, ch);
+
+      const pal = PALETTES[obj.palette] || PALETTES.cyan;
+      const cx = cw / 2, cy = ch / 2, baseR = Math.min(cw, ch) * 0.28;
+      const playing = !!(audioEl && !audioEl.paused && !audioEl.ended);
+      const red = reducedMotion();
+      if (!red) t += playing ? 0.045 : 0.015;
+      if (analyser && bins) analyser.getByteFrequencyData(bins);
+
+      const count = 48;
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = pal.c1;
+      ctx.globalAlpha = 0.25;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 0.86, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, baseR * 0.86, 0, Math.PI * 2);
+      ctx.stroke();
+
+      for (let i = 0; i < count; i++) {
+        const a = (i * Math.PI * 2) / count - Math.PI / 2;
+        const mag = (bins && playing)
+          ? (bins[i % bins.length] / 255)
+          : (playing ? (0.35 + 0.55 * Math.abs(Math.sin(t * 2.1 + i * 0.45))) : (0.12 + 0.08 * Math.sin(t + i * 0.35)));
+        const r1 = baseR;
+        const r2 = baseR + mag * Math.min(cw, ch) * 0.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+        ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+        ctx.strokeStyle = i % 3 === 0 ? pal.c2 : pal.c1;
+        ctx.stroke();
+      }
+      ctx.restore();
+      if (!red || playing) {
+        rafId = requestAnimationFrame(draw);
+      }
     }
 
-    rafId = requestAnimationFrame(draw);
+    if (!document.hidden) rafId = requestAnimationFrame(draw);
     activeLoops.set(key, () => {
       alive = false;
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
+      if (cullTimer) clearTimeout(cullTimer);
+      document.removeEventListener('visibilitychange', onVis);
+      if (audioEl) audioEl.removeEventListener('play', onAudioPlay);
     });
   }
 

@@ -650,9 +650,23 @@ def _execute_single_agent(
         from api import openmausbot_proxy
         if openmausbot_proxy.status().get("built") or openmausbot_proxy.status().get("available"):
             _note(f"Connecting to OpenMausBot workspace ({bot_name or 'primary MausBot'})…")
+            omb_instance = ""
+            omb_model = ""
+            if chosen_model and chosen_model not in ("auto", "default"):
+                if chosen_model.startswith("openmausbot:"):
+                    rest = chosen_model[len("openmausbot:"):]
+                    if "/" in rest:
+                        omb_instance, omb_model = rest.split("/", 1)
+                    else:
+                        omb_model = rest
+                else:
+                    omb_instance = "openai-compat-assimilis"
+                    omb_model = chosen_model
             omb_res = openmausbot_proxy.delegate_to_bot(
                 full_prompt,
                 bot_name=bot_name,
+                instance_id=omb_instance,
+                model_id=omb_model,
                 wait_seconds=35.0,
             )
             out.update({
@@ -679,6 +693,7 @@ def _execute_single_agent(
         _note(f"Opening OpenCode coding session with model {chosen_model}…")
         oc_ref = opencode_proxy.core_model_ref(model=model_override).get("opencode") if model_override else opencode_proxy.core_model_ref().get("opencode")
         st, sess = opencode_proxy.call("POST", "/session", {"title": f"Delegated: {clean_task[:50]}"})
+        handled_by_opencode = False
         if st < 300 and isinstance(sess, dict) and sess.get("id"):
             sid = str(sess["id"])
             _note(f"OpenCode session {sid[:10]} active — analyzing codebase & drafting changes…")
@@ -691,11 +706,13 @@ def _execute_single_agent(
                 parts = [p.get("text", "") for p in (res2.get("parts") or []) if isinstance(p, dict) and p.get("type") == "text"]
                 text = "\n".join(t for t in parts if t).strip() or str(res2.get("text") or "").strip()
                 out.update({"via": "opencode", "session_id": sid, "model": oc_ref or chosen_model, "text": text or "OpenCode completed the turn."})
+                handled_by_opencode = True
             else:
-                raise RuntimeError(f"OpenCode returned HTTP {st2}")
-        else:
+                _note(f"OpenCode turn returned HTTP {st2} — falling back to Assimilis unified model ({chosen_model})…")
+        if not handled_by_opencode:
             from api import assimilis_provider
-            _note(f"OpenCode server offline — running OpenCode persona on unified model {chosen_model}…")
+            if st >= 300:
+                _note(f"OpenCode server offline — running OpenCode persona on unified model {chosen_model}…")
             ans = assimilis_provider.complete_text(
                 chosen_model,
                 [{"role": "user", "content": full_prompt}],

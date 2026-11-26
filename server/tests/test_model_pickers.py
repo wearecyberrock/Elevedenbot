@@ -106,7 +106,12 @@ def test_the_owners_local_engine_is_listed_and_named(engine):
     cat = mc.catalog(force=True)
     row = next(m for m in audio(cat) if m["key"] == "speech:local")
     assert row["label"] == "Local speech (chatterbox)" and row["provider"] == "Local speech engine"
-    assert row["runs"] == {"speech": "speech:local", "assimilis": "speech:local", "opencode": "assimilis-audio/speech:local"}
+    assert row["runs"] == {
+        "speech": "speech:local",
+        "assimilis": "speech:local",
+        "opencode": "assimilis-audio/speech:local",
+        "openmausbot": "openai-compat-assimilis/speech:local",
+    }
     assert row["local"] is True and row["here"] is True and cat["sources"]["speech"] == {"ok": True, "count": 1}
     types = [m["type"] for m in cat["models"]]                                    # still grouped by type, in order
     assert types == sorted(types, key=[t["id"] for t in mc.TYPES].index)
@@ -208,7 +213,7 @@ def test_every_picker_is_on_the_shared_list():
 
 def test_a_speech_model_runs_from_every_chat_picker():
     # The World and Bot HQ's page hand a speech model to /api/world/models/complete, with the person's words only.
-    assert "complete: /^(higgsfield|ogai|comfyui|opencode|speech):/.test(want)" in JS
+    assert "complete: /^(higgsfield|ogai|comfyui|opencode|openmausbot|speech):/.test(want)" in JS
     assert "if (/^speech:/.test(route.model)) return (route.routed && route.routed.say) || own;" in JS
     assert "/^(higgsfield|ogai|comfyui|speech):/.test(String(id || ''))" in BOTHQ
     assert "says the words you type" in JS and "function studioSpokenHtml(text)" in JS    # the studio card

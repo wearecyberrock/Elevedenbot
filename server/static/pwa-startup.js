@@ -91,21 +91,5 @@
     }
   };
 
-  // Pre-warm offline notes in CacheStorage as soon as the app loads online
-  if ('caches' in window) {
-    window.addEventListener('load', function() {
-      window.setTimeout(function() {
-        caches.keys().then(function(keys) {
-          var targetCache = keys.find(function(k) { return k.startsWith('hermes-shell'); }) || 'assimilis-notes-cache';
-          caches.open(targetCache).then(function(cache) {
-            ['static/notes.html', 'static/assimilis-notes.css', 'static/assimilis-notes.js', 'static/favicon.svg'].forEach(function(url) {
-              cache.match(url).then(function(res) {
-                if (!res) cache.add(url).catch(function() {});
-              });
-            });
-          });
-        });
-      }, 2500);
-    });
-  }
+  // Service worker handles versioned shell caching cleanly; avoid caching unversioned static copies here.
 })();
