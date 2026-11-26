@@ -43,6 +43,8 @@
     { id: 'hermes', label: 'Hermes', category: 'coding', multiAgent: true, delegatable: true,
       info: 'The core engine: runs every agent, skills, memory & Antigravity', url: '../sessions', engine: true, preferredType: 'text' },
     { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true, category: 'coding', delegatable: true, preferredType: 'code' },
+    { id: 't3code', label: 'T3 Code', category: 'coding', multiAgent: true, delegatable: true,
+      info: 'Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)', url: '../t3code/', engine: true, preferredType: 'code' },
     { id: 'bothq', label: 'Bot HQ', category: 'coding', multiAgent: true, delegatable: true,
       info: 'All Agents in One: specialist squad (Lead, Coder, Researcher, Reviewer)', url: '../bothq', engine: true, preferredType: 'code' },
     { id: 'hermes-ui', label: 'Hermes WebUI', category: 'coding', tool: true, delegatable: false,

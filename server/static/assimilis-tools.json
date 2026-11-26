@@ -48,6 +48,26 @@
       "url": "/uwi"
     },
     {
+      "id": "opencode",
+      "name": "OpenCode",
+      "category": "coding",
+      "icon": "OC",
+      "desc": "Full OpenCode coding agent workspace · sessions, diffs, terminal & unified Assimilis/Antigravity models",
+      "status": "live",
+      "label": "owner · on demand",
+      "url": "/opencode/"
+    },
+    {
+      "id": "t3code",
+      "name": "T3 Code",
+      "category": "coding",
+      "icon": "T3",
+      "desc": "Unified coding-agent control plane · Claude Code, Codex, OpenCode & Cursor from desktop or phone",
+      "status": "live",
+      "label": "owner · on demand",
+      "url": "/t3code/"
+    },
+    {
       "id": "hermes-ui",
       "name": "Hermes WebUI",
       "category": "coding",

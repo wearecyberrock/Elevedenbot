@@ -49,7 +49,7 @@
   //   builtIn / builtInPage: if no full app answers, the tab says so and offers this built-in version (a solo World, or
   //   an Assimilis page), never by itself (AGENTS.md, Actual GUI rule, 2026-11-21).
   const CFG = window.__ASSIMILIS_SHELL__ || {};
-  const OPENCODE_FULL = typeof CFG.opencodeUrl === 'string' ? CFG.opencodeUrl : '';
+  const OPENCODE_FULL = (typeof CFG.opencodeUrl === 'string' && CFG.opencodeUrl && !/:8443\/?$/.test(CFG.opencodeUrl)) ? CFG.opencodeUrl : '/opencode/';
   // The real apps on their own ports of this host (deployment/assimilis-real-apps), as the server worked them out.
   const APPS = window.__ASSIMILIS_APPS__ || {};
   const real = (app, path) => (typeof APPS[app] === 'string' && APPS[app] ? [APPS[app].replace(/\/$/, '') + path] : []);
@@ -58,7 +58,8 @@
     { id: 'canvas',     label: 'Canvas',       icon: 'grid',   world: true },
     { id: 'memory',     label: 'Memory',       icon: 'memory', solo: 'memory' },
     { id: 'bothq',      label: 'Bot HQ',       icon: 'users',  full: [ROOT + 'bothq'] },
-    { id: 'opencode',   label: 'OpenCode',     icon: 'code',   full: OPENCODE_FULL ? [OPENCODE_FULL] : [], builtIn: 'opencode', realApp: 'opencode' },
+    { id: 'opencode',   label: 'OpenCode',     icon: 'code',   full: [OPENCODE_FULL], builtIn: 'opencode' },
+    { id: 't3code',     label: 'T3 Code',      icon: 'code',   full: ['/t3code/'] },
     { id: 'opendesign', label: 'Open Design',  icon: 'brush',  full: ['/design/'] },
     { id: 'higgsfield', label: 'Higgsfield',   icon: 'film',   full: ['/higgsfield'], builtIn: 'higgsfield' },
     { id: 'carmic',     label: 'Carmic',       icon: 'clapper', solo: 'carmic' },

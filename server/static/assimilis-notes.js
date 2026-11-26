@@ -32254,6 +32254,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (u.port === '8445') return 'chatwoot';
     if (u.port === '8446') return 'superset';
     const p = u.pathname.replace(/\/+$/, '') || '/';
+    if (p === '/opencode' || p.startsWith('/opencode/') || p === '/assimilis/opencode' || p.startsWith('/assimilis/opencode/')) return 'opencode';
+    if (p === '/t3code' || p.startsWith('/t3code/') || p === '/assimilis/t3code' || p.startsWith('/assimilis/t3code/')) return 't3code';
     if (p === '/design' || p.startsWith('/design/')) return 'opendesign';
     if (p === '/higgsfield' || p.startsWith('/higgsfield/')) return 'higgsfield';
     if (p === '/openproject' || p.startsWith('/openproject/')) return 'projects';
@@ -37020,8 +37022,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       else ocRender(o);
     },
     ocToggleModels(objId) { const o = getObject(objId); if (!o) return; const rt = ocRt(o); rt.showModels = !rt.showModels; if (rt.showModels) ocAssimilisModel(o, false).then(() => ocRender(o)); ocRender(o); },
-    // OpenCode's own full web app runs on port 8443 of this server, behind the owner sign-in (no DNS).
-    ocOpenFull() { openShellTabOrWindow('opencode', 'https://' + location.hostname + ':8443/'); },
+    // Assimilis V2: OpenCode's full web app is served at /opencode/ behind the one Assimilis login.
+    ocOpenFull() {
+      const solo = (() => { try { return new URLSearchParams(location.search).get('solo'); } catch (_) { return ''; } })();
+      if (solo === 'opencode') { window.open('/opencode/', '_blank', 'noopener'); return; }
+      openShellTabOrWindow('opencode', '/opencode/');
+    },
     async ocShareKeys(objId) {
       const o = getObject(objId); if (!o) return;
       const rt = ocRt(o);

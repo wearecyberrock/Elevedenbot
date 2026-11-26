@@ -1,0 +1,21 @@
+[Unit]
+Description=T3 Code (assimilated) coding-agent control plane, reached only through the Assimilis server
+After=network.target
+StartLimitIntervalSec=0
+StopWhenUnneeded=yes
+
+[Service]
+Environment=HOME=/root T3CODE_HOME=/var/lib/assimilis-t3code PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.local/bin
+StateDirectory=assimilis-t3code
+WorkingDirectory=/opt/assimilis
+ExecStart=/usr/bin/t3 serve --mode desktop --host 127.0.0.1 --port 7461 --base-dir /var/lib/assimilis-t3code /opt/assimilis
+ExecStartPost=/bin/bash -c 'for i in {1..90}; do [ "$(curl -s -o /dev/null -w %%{http_code} http://127.0.0.1:7461/ 2>/dev/null || echo 000)" = "200" ] && exit 0; sleep 1; done; exit 1'
+Restart=on-failure
+RestartSec=5
+MemoryMax=1536M
+CPUQuota=150%
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

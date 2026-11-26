@@ -15619,6 +15619,10 @@ def _share_keys_with_opencode_soon() -> None:
 def _real_apps_status(handler) -> dict:
     urls = _real_app_urls(handler)
     out = {app: {"url": urls[app], "up": bool(urls[app]) and _real_app_up(app)} for app in REAL_APP_PORTS}
+    if not out.get("opencode", {}).get("up"):
+        from api import opencode_proxy
+        if opencode_proxy._tcp_listening(opencode_proxy.HOST, opencode_proxy.PORT, timeout=0.4):
+            out["opencode"] = {"url": "/opencode/", "up": True}
     out["openproject"] = {"url": "/openproject/", "up": _real_app_up("openproject")}
     if out.get("opencode", {}).get("up"):
         _share_keys_with_opencode_soon()
@@ -16515,6 +16519,13 @@ def handle_get(handler, parsed) -> bool:
         # Assimilis V2 Stage 2.1: full OpenCode web app behind Assimilis's one login (VPS & Desktop).
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, handler.command, parsed)
+    if parsed.path == "/api/t3code/status":
+        from api import t3code_proxy
+        return j(handler, t3code_proxy.status())
+    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
+        # Assimilis V2: full T3 Code workspace behind Assimilis's one login (VPS & Desktop).
+        from api import t3code_proxy
+        return t3code_proxy.proxy_http(handler, handler.command, parsed)
     if parsed.path == "/api/openmausbot/status":
         from api import openmausbot_proxy
         return j(handler, openmausbot_proxy.status())
@@ -19136,6 +19147,15 @@ def handle_post(handler, parsed) -> bool:
         from api import opencode_proxy
         try:
             return opencode_proxy.proxy_http(handler, "POST", parsed)
+        finally:
+            if diag:
+                diag.finish()
+
+    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
+        # Assimilis V2: full T3 Code workspace POSTs behind Assimilis's one login + CSRF.
+        from api import t3code_proxy
+        try:
+            return t3code_proxy.proxy_http(handler, "POST", parsed)
         finally:
             if diag:
                 diag.finish()
@@ -23360,6 +23380,9 @@ def handle_patch(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "PATCH", parsed)
+    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
+        from api import t3code_proxy
+        return t3code_proxy.proxy_http(handler, "PATCH", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "PATCH", parsed)
@@ -23412,6 +23435,9 @@ def handle_delete(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "DELETE", parsed)
+    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
+        from api import t3code_proxy
+        return t3code_proxy.proxy_http(handler, "DELETE", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "DELETE", parsed)
@@ -23472,6 +23498,9 @@ def handle_put(handler, parsed) -> bool:
     if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
         from api import opencode_proxy
         return opencode_proxy.proxy_http(handler, "PUT", parsed)
+    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
+        from api import t3code_proxy
+        return t3code_proxy.proxy_http(handler, "PUT", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "PUT", parsed)

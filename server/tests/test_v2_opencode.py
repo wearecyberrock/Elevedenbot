@@ -39,6 +39,7 @@ class _StandInOpenCode:
                     html = (
                         b'<!doctype html><html><head><title>OpenCode</title>'
                         b'<link rel="icon" href="/favicon-v3.svg">'
+                        b'<link rel="manifest" href="/site.webmanifest" />'
                         b'<script type="module" src="/assets/index-abc.js"></script>'
                         b'<link rel="stylesheet" href="/assets/index-abc.css"></head>'
                         b'<body><div id="root"></div></body></html>'
@@ -60,7 +61,7 @@ class _StandInOpenCode:
                     self.wfile.write(css)
                     return
                 if self.path == "/assets/index-abc.js":
-                    js = b'function Q(){const r=window.location.pathname.replace(/^\\/+/, "/")+window.location.search;return r;}'
+                    js = b'const w="/assets/worker-123.js";function Q(){const r=window.location.pathname.replace(/^\\/+/, "/")+window.location.search;return r;}'
                     self.send_response(200)
                     self.send_header("Content-Type", "application/javascript; charset=utf-8")
                     self.send_header("Content-Length", str(len(js)))
@@ -214,11 +215,13 @@ def test_opencode_web_proxy_rewrites_html_streams_sse_and_forwards_post(monkeypa
         assert 'src="/opencode/assets/index-abc.js"' in html
         assert 'href="/opencode/assets/index-abc.css"' in html
         assert 'href="/opencode/favicon-v3.svg"' in html
+        assert 'href="/opencode/site.webmanifest" crossorigin="use-credentials"' in html
         assert 'id="assimilis-opencode-bridge"' in html
         assert "csrf-v2-token" in html
         assert "instanceof URL" in html
         assert "HTMLLinkElement.prototype" in html
         assert '"pushState","replaceState"' in html
+        assert "window.Worker" in html
 
         # CSS font URLs rewritten under /opencode/assets/
         h_css = _FakeHandler("GET")
@@ -228,12 +231,15 @@ def test_opencode_web_proxy_rewrites_html_streams_sse_and_forwards_post(monkeypa
         assert "url(/opencode/assets/Inter.ttf)" in css
         assert 'url("/opencode/assets/JetBrains.woff2")' in css
 
-        # JS Solid Router pathname expression strips /opencode mount prefix
+        # JS Solid Router pathname expression strips both /assimilis/opencode and /opencode mount prefixes,
+        # and rewrites hardcoded /assets/ strings (workers, sprites, icons) under /opencode/assets/.
         h_js = _FakeHandler("GET")
         assert opencode_proxy.proxy_http(h_js, "GET", urlparse("/opencode/assets/index-abc.js"))
         assert h_js.status == 200
         js = h_js.wfile.getvalue().decode("utf-8")
+        assert r"/^\/assimilis\/opencode(?=\/|$)/" in js
         assert r"/^\/opencode(?=\/|$)/" in js
+        assert '"/opencode/assets/worker-123.js"' in js
 
         # SSE stream (/opencode/event) streams cleanly
         h_sse = _FakeHandler("GET", {"Accept": "text/event-stream"})
@@ -254,3 +260,11 @@ def test_opencode_web_proxy_rewrites_html_streams_sse_and_forwards_post(monkeypa
 def test_core_command_points_opencode_to_full_app():
     cmd_js = (REPO / "server" / "static" / "assimilis-command.js").read_text(encoding="utf-8")
     assert "id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true" in cmd_js
+    shell_js = (REPO / "server" / "static" / "assimilis-shell.js").read_text(encoding="utf-8")
+    assert "id: 'opencode'" in shell_js and "'/opencode/'" in shell_js and "realApp: 'opencode'" not in shell_js
+    notes_js = (REPO / "server" / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
+    assert "openShellTabOrWindow('opencode', '/opencode/')" in notes_js
+    assert ":8443/" not in notes_js.split("ocOpenFull()", 1)[1][:220]
+    tools = json.loads((REPO / "server" / "static" / "assimilis-tools.json").read_text(encoding="utf-8"))
+    oc_tools = [t for t in tools.get("tools", []) if t.get("id") == "opencode"]
+    assert oc_tools and oc_tools[0]["url"] == "/opencode/"

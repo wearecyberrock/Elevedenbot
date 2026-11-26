@@ -137,12 +137,22 @@ pushed to `v2`, ticked here.
       preserving all 32 built-in engines plus Assimilis's live unified provider (Hermes + Antigravity + OpenCode +
       Studio), with bidirectional model sharing and live Core model sync.
 - [x] Orderly Agent Separation by Type & Universal Multi-Agent Delegation: canonical registry
-      (`server/api/agent_registry.py`, `GET /api/agents/registry`) separates all 17 agents into 4 clean types
+      (`server/api/agent_registry.py`, `GET /api/agents/registry`) separates all 18 agents into 4 clean types
       (`Personal & Bots`, `Coding & Engine`, `Image, Video & Design`, `Messaging, Research & Ops`) across Core
       sub-orbits, type sub-filter pills, Agents Directory drawer, and `assimilis-tools.json`. Universal delegation hub
       (`server/api/agent_delegation.py`, `POST /api/agents/delegate`, native Hermes plugin
       `server/hermes-plugins/agent_delegation/`, and Canvas `delegate` action) lets Assimilis delegate to every agent
-      (including multi-bot targets inside OpenMausBot & Bot HQ, OpenCode, Open Design, Bot Kit, Higgsfield, and `auto`).
+      (including multi-bot targets inside OpenMausBot & Bot HQ, OpenCode, T3 Code, Open Design, Bot Kit, Higgsfield, and `auto`).
+- [x] T3 Code (`wearecyberrock/t3code`, MIT, `t3 v0.1.12`) & forked skill/CLI pack: T3 Code installed as a
+      socket-activated loopback service (`127.0.0.1:7460` → `7461`, `server/deployment/assimilis-t3code/`, MIT `LICENSE`
+      preserved), reverse-proxied at `/t3code/*` behind Assimilis's one login (`server/api/t3code_proxy.py` with
+      server-side bearer auth via `t3 auth session issue`, Vite asset + manifest + TanStack Router `basepath` rewriting,
+      and non-blocking WebSocket tunnel), and registered on Core, Shell, Agent Registry, Delegation, and Tools. Verified:
+      20/20 pytest tests pass (`test_v2_t3code.py` + `test_v2_opencode.py` + Stage 2 & Delegation suites), real headless
+      Chromium on `/t3code/` rendered full workspace at `/t3code/welcome` (`340/340` `200 OK`, `0` failed, WebSocket
+      `101` with `23` live state frames, `0` console errors, no pairing prompt). Also installed the 9 forked skill/CLI
+      repos (`agent-browser`, `hyperframes`, `claude-seo`, `Claude-BugHunter`, `ffmpeg-skill`, `instagram-agent-skill`,
+      `claude-animated-shorts`, `claude-animation-skills`, `line-art-animation`) on-machine into Hermes & Antigravity.
 
 ## Carmic and the Graphite look (owner's order, 2026-11-23)
 - [x] Carmic from V1 (`docs/SOURCES.md` has every path): the tool in `components/carmic/`, the engine side in

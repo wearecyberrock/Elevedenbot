@@ -154,6 +154,23 @@ AGENTS: list[dict[str, Any]] = [
         "aliases": ["open-code", "code", "coding", "assimilis-code", "coder"],
     },
     {
+        "id": "t3code",
+        "label": "T3 Code",
+        "icon": "t3code",
+        "accent": "#22d3ee",
+        "category": "coding",
+        "category_label": "Coding",
+        "info": "Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)",
+        "url": "../t3code/",
+        "engine": True,
+        "app_id": "t3code",
+        "multi_agent": True,
+        "tool": False,
+        "delegatable": True,
+        "preferred_model_types": ["code", "text"],
+        "aliases": ["t3", "t3-code", "t3code-gui", "codex-ui", "claude-code-ui"],
+    },
+    {
         "id": "bothq",
         "label": "Bot HQ",
         "icon": "bothq",
@@ -396,6 +413,11 @@ def list_registry(*, include_live: bool = True) -> dict[str, Any]:
         try:
             from api import opencode_proxy
             live_map["opencode"] = bool(opencode_proxy._tcp_listening(opencode_proxy.HOST, opencode_proxy.PORT, timeout=0.15))
+        except Exception:
+            pass
+        try:
+            from api import t3code_proxy
+            live_map["t3code"] = bool(t3code_proxy._tcp_listening(t3code_proxy.HOST, t3code_proxy.PORT, timeout=0.15))
         except Exception:
             pass
         try:

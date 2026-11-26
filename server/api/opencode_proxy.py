@@ -450,8 +450,10 @@ _HOP_HEADERS = frozenset({
 _DROP_IN = _HOP_HEADERS | {"cookie", "authorization", "accept-encoding", "content-length", "host"}
 _DROP_OUT = _HOP_HEADERS | {"set-cookie", "content-length", "content-encoding", "content-security-policy", "x-frame-options"}
 _HTML_ASSET_RE = re.compile(r'((?:src|href)=["\'])(/(?:assets/|favicon[^"\']*|apple-touch-icon[^"\']*|site\.webmanifest|social-share\.png))')
+_MANIFEST_LINK_RE = re.compile(r'(<link\b[^>]*rel=["\']manifest["\'][^>]*?)(\s*/?>)', re.IGNORECASE)
 _CSS_ASSET_RE = re.compile(r'(url\(\s*["\']?)(/assets/)')
 _JS_ROUTER_PATH_RE = re.compile(r'window\.location\.pathname\.replace\(/\^\\/\+/\s*,\s*"/"\)')
+_JS_ASSET_RE = re.compile(r'(["\'`])(/assets/)')
 
 _SYNC_LOCK = threading.Lock()
 _SYNC_LAST_AT = 0.0
@@ -546,14 +548,25 @@ def _rewrite_opencode_css(raw: bytes) -> bytes:
 
 
 def _rewrite_opencode_js(raw: bytes) -> bytes:
-    """Strip /opencode mount prefix when OpenCode's Solid Router reads window.location.pathname."""
-    if b"window.location.pathname.replace(" not in raw:
+    """Strip /opencode (and /assimilis/opencode) mount prefix when OpenCode's Solid Router reads
+    window.location.pathname, and rewrite hardcoded /assets/ strings (workers, sprites, icons)."""
+    has_router = b"window.location.pathname.replace(" in raw
+    has_assets = b"/assets/" in raw
+    if not has_router and not has_assets:
         return raw
     text = raw.decode("utf-8", errors="replace")
-    prefix_esc = OPENCODE_PREFIX.replace("/", r"\/")
-    replacement = f'(window.location.pathname.replace(/^{prefix_esc}(?=\\/|$)/,"").replace(/^\\/+/,"/")||"/")'
-    patched = _JS_ROUTER_PATH_RE.sub(lambda _m: replacement, text)
-    return patched.encode("utf-8")
+    if has_router:
+        prefix_esc = OPENCODE_PREFIX.replace("/", r"\/")
+        replacement = (
+            f'(window.location.pathname'
+            f'.replace(/^\\/assimilis{prefix_esc}(?=\\/|$)/,"")'
+            f'.replace(/^{prefix_esc}(?=\\/|$)/,"")'
+            f'.replace(/^\\/+/,"/")||"/")'
+        )
+        text = _JS_ROUTER_PATH_RE.sub(lambda _m: replacement, text)
+    if has_assets:
+        text = _JS_ASSET_RE.sub(rf"\1{OPENCODE_PREFIX}\2", text)
+    return text.encode("utf-8")
 
 
 def _rewrite_opencode_html(raw: bytes, csrf_token: str) -> bytes:
@@ -561,20 +574,25 @@ def _rewrite_opencode_html(raw: bytes, csrf_token: str) -> bytes:
     and history route stays under /opencode/ behind Assimilis's one login + CSRF token."""
     text = raw.decode("utf-8", errors="replace")
     text = _HTML_ASSET_RE.sub(rf"\1{OPENCODE_PREFIX}\2", text)
+    text = _MANIFEST_LINK_RE.sub(
+        lambda m: m.group(0) if "crossorigin" in m.group(1).lower() else f'{m.group(1)} crossorigin="use-credentials"{m.group(2)}',
+        text,
+    )
     shim = (
         '<script id="assimilis-opencode-bridge">(function(){'
-        f'var P={json.dumps(OPENCODE_PREFIX)},T={json.dumps(csrf_token)};'
+        f'var P={json.dumps(OPENCODE_PREFIX)},PA="/assimilis"+P,T={json.dumps(csrf_token)};'
         'try{if(!localStorage.getItem("opencode-color-scheme"))localStorage.setItem("opencode-color-scheme","dark");}catch(_){}'
         'function px(u){'
         'if(typeof u!=="string")return u;'
         'if(u.startsWith(P+"/")||u===P)return u;'
+        'if(u.startsWith(PA+"/")||u===PA)return u.slice(10);'
         'if(u.startsWith("/")&&!u.startsWith("//"))return P+u;'
-        'try{var x=new URL(u,location.href);if(x.origin===location.origin&&!x.pathname.startsWith(P+"/")&&x.pathname!==P){return x.origin+P+x.pathname+x.search+x.hash;}}catch(_){}'
+        'try{var x=new URL(u,location.href);if(x.origin===location.origin){if(x.pathname.startsWith(PA+"/")||x.pathname===PA)return x.origin+x.pathname.slice(10)+x.search+x.hash;if(!x.pathname.startsWith(P+"/")&&x.pathname!==P)return x.origin+P+x.pathname+x.search+x.hash;}}catch(_){}'
         'return u;}'
         'function pxHist(u){'
         'if(u==null||u==="")return u;'
         'var s=String(u);'
-        'if(s.startsWith(P+"/")||s===P)return s;'
+        'if(s.startsWith(P+"/")||s===P||s.startsWith(PA+"/")||s===PA)return s;'
         'if(s.startsWith("/")&&!s.startsWith("//"))return P+(s==="/"?"/":s);'
         'return px(s);}'
         'if(window.history){'
@@ -605,6 +623,8 @@ def _rewrite_opencode_html(raw: bytes, csrf_token: str) -> bytes:
         'XMLHttpRequest.prototype.send=function(){if(T&&this._am&&this._am!=="GET"&&this._am!=="HEAD"){try{this.setRequestHeader("X-Hermes-CSRF-Token",T);}catch(_){}}return _xs.apply(this,arguments);};'
         'var _WS=window.WebSocket;'
         'if(_WS){window.WebSocket=function(u,p){var nu=String(u);try{var x=new URL(nu,location.href);if(x.host===location.host&&!x.pathname.startsWith(P+"/")){nu=x.protocol+"//"+x.host+P+x.pathname+x.search;}}catch(_){}return p!==undefined?new _WS(nu,p):new _WS(nu);};window.WebSocket.prototype=_WS.prototype;}'
+        'var _WK=window.Worker;'
+        'if(_WK){window.Worker=function(u,o){var nu=typeof u==="string"?px(u):(u&&typeof URL!=="undefined"&&u instanceof URL?new URL(px(u.href)):u);return o!==undefined?new _WK(nu,o):new _WK(nu);};window.Worker.prototype=_WK.prototype;}'
         '})();</script>'
     )
     if "<head>" in text:
@@ -715,6 +735,11 @@ def proxy_http(handler, method: str, parsed) -> bool:
         handler.send_response(res.status)
         for k, v in out_headers:
             handler.send_header(k, v)
+        try:
+            from api.helpers import flush_pending_auth_cookies
+            flush_pending_auth_cookies(handler)
+        except Exception:
+            pass
         handler.send_header("Content-Length", str(len(data)))
         handler.send_header("X-Frame-Options", "SAMEORIGIN")
         handler.send_header("Content-Security-Policy", "frame-ancestors 'self'")
