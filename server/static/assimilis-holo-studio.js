@@ -356,6 +356,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
         <span class="hs-fg-dot"></span>
         <span class="hs-fg-name">${esc((obj.title || '3D HOLOGRAM').slice(0, 26))}</span>
         <button type="button" class="hs-fg-btn" onclick="event.stopPropagation();AssimilisHoloStudio.inspectObject('${idJs}',true)">Inspect</button>
+        <button type="button" class="hs-fg-btn hs-fg-del" title="Remove hologram from canvas" aria-label="Remove hologram" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${idJs}')">×</button>
       </div>` : '';
 
     return `<div class="hs-root${openAir ? ' hs-open-air' : ''}" id="hs-root-${id}" data-hs-mode="${esc(mode)}" data-stop-pan="1">${inner}${floatGrip}</div>`;
@@ -1014,6 +1015,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
             <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.toggleMaximize('${idJs}')">⛶ Full</button>
             <button type="button" class="aw-holo-chip" onclick="AssimilisHoloStudio.saveToLibrary('${idJs}')">★ Save</button>
             <button type="button" class="aw-holo-chip" onclick="AssimilisHoloStudio.toggleFrameless('${idJs}')">${active.frameless !== false ? 'Frame' : 'Open-Air'}</button>
+            <button type="button" class="aw-holo-chip hs-fg-del" title="Remove from canvas" onclick="AssimilisWorld.deleteObject('${idJs}')">× Remove</button>
           </div>
           <div class="aw-holo-k">MODE</div>
           <div class="aw-holo-row-btns">

@@ -146,6 +146,15 @@ body.wiring-active .obj.hs-frameless:not(.maximized) > .port-badge {
   cursor: pointer;
 }
 .hs-fg-btn:hover { background: rgba(8, 182, 232, 0.32); }
+.hs-fg-del {
+  border-color: rgba(232, 28, 46, 0.5) !important;
+  background: rgba(232, 28, 46, 0.16) !important;
+  color: #ffb8c0 !important;
+}
+.hs-fg-del:hover {
+  background: rgba(232, 28, 46, 0.42) !important;
+  color: #fff !important;
+}
 
 /* Right-click Open Space & Object Action Popover */
 .hs-ctx-pop {

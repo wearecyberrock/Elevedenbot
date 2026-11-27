@@ -34056,6 +34056,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (maximizedObjId === objId) maximizedObjId = null;
       const el = document.getElementById('dom-' + objId);
       if (el) el.remove();
+      if (obj && obj.type === 'holo_morph' && window.AssimilisHoloStudio) {
+        if (typeof window.AssimilisHoloStudio.stopInstance === 'function') window.AssimilisHoloStudio.stopInstance(objId);
+        if (typeof window.AssimilisHoloStudio.renderLeftPanel === 'function') window.AssimilisHoloStudio.renderLeftPanel();
+      }
       renderWires();
       renderSidebar();
       renderEmptyState();
