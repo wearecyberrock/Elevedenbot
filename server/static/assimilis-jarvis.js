@@ -16,7 +16,7 @@
     edgeVoice: 'en-GB-RyanNeural',
     rate: -6,
     pitch: -3,
-    fishVoice: '29c31f6e158c4c8f84c14f9f3d8ba008',
+    fishVoice: '06cfdb3653a4496983d6ad77f98cc184',
     fishModel: 's2.1-pro-free',
   };
 

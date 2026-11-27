@@ -74,7 +74,7 @@ MIME = {"mp3": "audio/mpeg", "wav": "audio/wav", "mp4": "video/mp4", "srt": "app
         "txt": "text/plain; charset=utf-8", "m4a": "audio/mp4", "webm": "audio/webm", "ogg": "audio/ogg",
         "mov": "video/quicktime", "mkv": "video/x-matroska", "flac": "audio/flac"}
 FISH_API = "https://api.fish.audio"
-FISH_DEFAULT_VOICE = "29c31f6e158c4c8f84c14f9f3d8ba008"
+FISH_DEFAULT_VOICE = "06cfdb3653a4496983d6ad77f98cc184"
 ROAMIE_VOICE_ID = "2680da81de8348a68e1f4dbaa79272f1"
 FISH_MODELS = ("drama-3", "s2.1-pro", "s2.1-pro-free")
 FISH_DEFAULT_MODEL = "s2.1-pro-free"

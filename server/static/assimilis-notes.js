@@ -7255,7 +7255,7 @@
     const persona = jarvisVoicePersonaPref();
     const def = (J && J.PERSONAS && J.PERSONAS[persona]) || (J && J.JARVIS_DEFAULTS) || {
       profileId: 'vp-jarvis', edgeVoice: 'en-GB-RyanNeural', rate: -6, pitch: -3,
-      fishVoice: '29c31f6e158c4c8f84c14f9f3d8ba008', fishModel: 's2.1-pro-free',
+      fishVoice: '06cfdb3653a4496983d6ad77f98cc184', fishModel: 's2.1-pro-free',
     };
     const prof = (typeof vsProfiles === 'function' ? vsProfiles() : []).find((p) => p.id === def.profileId);
     const eng = jarvisVoiceEnginePref();
@@ -13275,7 +13275,7 @@
     const loopOn = typeof justTalkState !== 'undefined' && justTalkState.loop;
     const typeOn = typeof speakToTypeActive !== 'undefined' && speakToTypeActive;
     const sttEng = typeof openWhisprEnginePref === 'function' ? openWhisprEnginePref() : 'auto';
-    const fish = (vsState && vsState.fish) || { configured: false, voice: '29c31f6e158c4c8f84c14f9f3d8ba008', model: 's2.1-pro-free' };
+    const fish = (vsState && vsState.fish) || { configured: false, voice: '06cfdb3653a4496983d6ad77f98cc184', model: 's2.1-pro-free' };
     const targetId = persona === 'roamie' ? 'vp-roamie' : 'vp-jarvis';
     const jarvisProf = vsProfiles().find((p) => p.id === targetId);
     const activeVoice = (eng === 'fish' || (eng === 'auto' && fish.configured)) && fish.configured
@@ -13315,7 +13315,7 @@
       ${obj.vsFishOpen ? `<div class="vs-j-fish">
         <div class="book-row">
           <input class="o-input" type="password" id="${id('fkey')}" placeholder="${fish.configured ? 'API key saved (enter new to replace)' : 'Paste FISH_API_KEY'}" autocomplete="off">
-          <input class="o-input proj-narrow" id="${id('fvoice')}" value="${escHtml(fish.voice || 'e13fa398a7f445a685316a3de6089ce7')}" placeholder="Fish Voice ID" title="Fish Audio voice ID">
+          <input class="o-input proj-narrow" id="${id('fvoice')}" value="${escHtml(fish.voice || '06cfdb3653a4496983d6ad77f98cc184')}" placeholder="Fish Voice ID" title="Fish Audio voice ID">
           <button type="button" class="o-btn go" onclick="AssimilisWorld.vsSaveFish('${jsStr(obj.id)}')">Save</button>
           ${fish.configured ? `<button type="button" class="o-btn" onclick="AssimilisWorld.vsClearFish('${jsStr(obj.id)}')">Clear Key</button>` : ''}
         </div>
