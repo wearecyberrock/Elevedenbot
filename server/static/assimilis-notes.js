@@ -28909,7 +28909,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         return;
       }
       if (e.altKey) {
-        const floatObj = e.target.closest('.obj.obj-holo-frameless[data-obj-id]');
+        const floatObj = e.target.closest('.obj.hs-frameless[data-obj-id], .obj.obj-holo-frameless[data-obj-id]');
         if (floatObj) {
           e.preventDefault();
           e.stopPropagation();
@@ -29015,6 +29015,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (!obj || !el) return;
     focusObjectZ(objId);
     el.classList.add('is-dragging');
+    document.body.classList.add('aw-dragging-obj');
 
     const sx = e.clientX, sy = e.clientY;
     const ox = obj.x, oy = obj.y;
@@ -29056,6 +29057,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     const onUp = () => {
       el.classList.remove('is-dragging');
+      document.body.classList.remove('aw-dragging-obj');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       if (obj.x !== ox || obj.y !== oy) {
@@ -29077,6 +29079,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     const el = document.getElementById('dom-' + objId);
     if (!obj || !el) return;
     focusObjectZ(objId);
+    document.body.classList.add('aw-dragging-obj');
     const sx = e.clientX, sy = e.clientY;
     const ow = obj.w || 400, oh = obj.h || 320;
     const initialSnapshot = captureCanvasSnapshot('Resize ' + obj.title);
@@ -29093,6 +29096,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     };
 
     const onUp = () => {
+      document.body.classList.remove('aw-dragging-obj');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       if (obj.w !== ow || obj.h !== oh) {
@@ -29113,6 +29117,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   function startWireDrag(e, startObjId, startPortId) {
     const startObj = getObject(startObjId);
     if (!startObj) return;
+    document.body.classList.add('wiring-active');
     const p0 = getPortCoords(startObj, startPortId);
     const onMove = (ev) => {
       const p = clientToWorld(ev.clientX, ev.clientY);
@@ -29123,6 +29128,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       requestWireRender(draft);
     };
     const onUp = (ev) => {
+      document.body.classList.remove('wiring-active');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       requestWireRender(null);

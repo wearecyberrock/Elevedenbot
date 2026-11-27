@@ -33,7 +33,14 @@
     graphite:  { c1: [122, 167, 238], c2: [141, 145, 153], hot: [244, 245, 247], wire: [176, 183, 196], flat: true  }
   };
 
+  function isGraphiteTheme() {
+    return !!(document.documentElement && document.documentElement.dataset && document.documentElement.dataset.coreTheme === 'graphite');
+  }
+
   function worldPalette(style) {
+    if (isGraphiteTheme() || style === 'graphite') {
+      return { bg: '#14171d', c1: '#7aa7ee', c2: '#b0b7c4', c3: '#8d9199', grid: 'rgba(176,183,196,0.14)', label: 'GRAPHITE' };
+    }
     switch (style) {
       case 'cel':       return { bg: '#0c0814', c1: '#08b6e8', c2: '#e81c2e', c3: '#ffd23f', grid: 'rgba(232,28,46,0.22)', label: 'SPIDER-VERSE CEL' };
       case 'blueprint': return { bg: '#081b36', c1: '#eaf6ff', c2: '#7dc7ff', c3: '#ffffff', grid: 'rgba(125,199,255,0.22)', label: 'BLUEPRINT CAD' };
@@ -62,21 +69,24 @@
     const P = worldPalette(o.style || 'hologram');
     const speed = Number(o.speed != null ? o.speed : 1.0);
     const playing = o.playing !== false;
+    const transp = o.transparent !== false;
     const title = (WORLD_PRESETS[presetId] && WORLD_PRESETS[presetId].name) || '3D World';
+    const clearBg = transp ? 'X.clearRect(0,0,W,H);' : 'X.fillStyle=P.bg;X.fillRect(0,0,W,H);';
+    const hudMarkup = transp ? '' : `<div class="hud"><span class="pill">${esc(title.toUpperCase())}</span><span class="pill">${esc(P.label)} · DRAG ORBIT</span></div>`;
 
     const head = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} — Assimilis</title><style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${P.bg};color:#e8faff;font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;user-select:none}
-canvas{display:block;width:100%;height:100%;cursor:grab}canvas:active{cursor:grabbing}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${transp ? 'transparent' : P.bg};color:#e8faff;font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;user-select:none}
+canvas{display:block;width:100%;height:100%;cursor:grab;background:transparent}canvas:active{cursor:grabbing}
 .hud{position:fixed;left:10px;bottom:8px;pointer-events:none;display:flex;gap:6px;opacity:.85}
 .pill{padding:2px 7px;border-radius:5px;background:rgba(6,11,22,.72);border:1px solid ${P.c1}66;color:${P.c2};letter-spacing:.07em;font-size:9.5px}
-</style></head><body><canvas id="c"></canvas><div class="hud"><span class="pill">${esc(title.toUpperCase())}</span><span class="pill">${esc(P.label)} · DRAG ORBIT</span></div><script>
+</style></head><body><canvas id="c"></canvas>${hudMarkup}<script>
 const C=document.getElementById('c'),X=C.getContext('2d');
 let W=1,H=1,D=1,yaw=0.48,pitch=0.28,zoom=1,drag=false,lx=0,ly=0,t=0;
 const PLAY=${playing ? 'true' : 'false'},SPD=${speed.toFixed(2)},P=${JSON.stringify(P)};
 const RED=matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 function resize(){D=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;C.width=W*D;C.height=H*D;X.setTransform(D,0,0,D,0,0);}
 resize();addEventListener('resize',resize);
-C.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY;});
+C.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;ly=e.clientY;try{parent.postMessage({assimilisHoloFocus:1},'*');}catch(_){}});
 addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-lx)*0.008;pitch=Math.max(-1.1,Math.min(1.1,pitch+(e.clientY-ly)*0.007));lx=e.clientX;ly=e.clientY;});
 addEventListener('pointerup',()=>{drag=false;});
 C.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(0.55,Math.min(2.2,zoom*(e.deltaY>0?0.93:1.07)));},{passive:false});
@@ -93,24 +103,24 @@ function proj(x,y,z,fov){
 const B=[];for(let i=0;i<50;i++){const gx=(i%9)-4,gz=Math.floor(i/9)-3;if(Math.abs(gx)<0.6&&Math.abs(gz)<0.6)continue;
 const h=0.45+((Math.sin(i*12.7)*0.5+0.5)*2.1);B.push({x:gx*0.72+Math.sin(i*3.1)*0.12,z:gz*0.72+Math.cos(i*2.3)*0.12,w:0.24+(i%3)*0.05,h,col:i%3===0?P.c2:(i%5===0?P.c3:P.c1)});}
 const cars=Array.from({length:24},(_,i)=>({lane:(i%5)-2,pos:(i*0.37)%7-3.5,dir:i%2?1:-1,y:0.25+(i%4)*0.36,col:i%2?P.c1:P.c3}));
-const rain=Array.from({length:80},()=>({x:Math.random()*2000,y:Math.random()*1200,v:7+Math.random()*8}));
+const rain=Array.from({length:70},(_,i)=>({x:(Math.sin(i*19.3)*3.1),z:(Math.cos(i*13.7)*3.1),y:-0.8+((i*0.41)%3.0),v:0.055+(i%5)*0.012}));
 function drawBox(b){
   const hw=b.w/2,y0=-0.9,y1=y0+b.h;
   const pts=[[b.x-hw,y0,b.z-hw],[b.x+hw,y0,b.z-hw],[b.x+hw,y0,b.z+hw],[b.x-hw,y0,b.z+hw],[b.x-hw,y1,b.z-hw],[b.x+hw,y1,b.z-hw],[b.x+hw,y1,b.z+hw],[b.x-hw,y1,b.z+hw]].map(p=>proj(p[0],p[1],p[2]));
   const edges=[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-  X.fillStyle=P.bg+'cc';X.beginPath();X.moveTo(pts[4].x,pts[4].y);X.lineTo(pts[5].x,pts[5].y);X.lineTo(pts[6].x,pts[6].y);X.lineTo(pts[7].x,pts[7].y);X.closePath();X.fill();
+  X.fillStyle=P.bg+'88';X.beginPath();X.moveTo(pts[4].x,pts[4].y);X.lineTo(pts[5].x,pts[5].y);X.lineTo(pts[6].x,pts[6].y);X.lineTo(pts[7].x,pts[7].y);X.closePath();X.fill();
   X.strokeStyle=b.col;X.lineWidth=1.15;X.beginPath();edges.forEach(([a,c])=>{X.moveTo(pts[a].x,pts[a].y);X.lineTo(pts[c].x,pts[c].y);});X.stroke();
 }
 function frame(){if(!document.hidden){if(PLAY&&!RED){t+=0.016*SPD;if(!drag)yaw+=0.0028*SPD;}
-X.fillStyle=P.bg;X.fillRect(0,0,W,H);
-const g=X.createRadialGradient(W/2,H*0.58,20,W/2,H*0.58,Math.max(W,H)*0.6);g.addColorStop(0,P.c1+'24');g.addColorStop(0.55,P.c3+'0d');g.addColorStop(1,'transparent');X.fillStyle=g;X.fillRect(0,0,W,H);
+${clearBg}
+const g=X.createRadialGradient(W/2,H*0.54,12,W/2,H*0.54,Math.min(W,H)*0.44);g.addColorStop(0,P.c1+'1e');g.addColorStop(0.55,P.c3+'08');g.addColorStop(1,'transparent');X.fillStyle=g;X.fillRect(0,0,W,H);
 X.strokeStyle=P.grid;X.lineWidth=1;X.beginPath();for(let i=-5;i<=5;i++){const a=proj(i*0.75,-0.9,-3.8),b=proj(i*0.75,-0.9,3.8);X.moveTo(a.x,a.y);X.lineTo(b.x,b.y);const c=proj(-3.8,-0.9,i*0.75),d=proj(3.8,-0.9,i*0.75);X.moveTo(c.x,c.y);X.lineTo(d.x,d.y);}X.stroke();
 B.slice().sort((a,b)=>proj(a.x,0,a.z).z-proj(b.x,0,b.z).z).forEach(drawBox);
 cars.forEach(c=>{if(PLAY&&!RED)c.pos+=c.dir*0.045*SPD;if(c.pos>3.6)c.pos=-3.6;if(c.pos<-3.6)c.pos=3.6;
 const p1=proj(c.pos,c.y,c.lane*0.72),p2=proj(c.pos-c.dir*0.32,c.y,c.lane*0.72);
 X.strokeStyle=c.col+'44';X.lineWidth=5;X.beginPath();X.moveTo(p1.x,p1.y);X.lineTo(p2.x,p2.y);X.stroke();
 X.strokeStyle=c.col;X.lineWidth=2;X.beginPath();X.moveTo(p1.x,p1.y);X.lineTo(p2.x,p2.y);X.stroke();});
-X.strokeStyle=P.c1+'33';X.lineWidth=1;X.beginPath();rain.forEach(r=>{if(PLAY&&!RED)r.y=(r.y+r.v*SPD)%H;const rx=r.x%W;X.moveTo(rx,r.y);X.lineTo(rx-2,r.y+12);});X.stroke();}
+X.strokeStyle=P.c1+'3a';X.lineWidth=1;X.beginPath();rain.forEach(r=>{if(PLAY&&!RED){r.y-=r.v*SPD;if(r.y<-0.9)r.y=2.2;}const p1=proj(r.x,r.y,r.z),p2=proj(r.x,r.y+0.22,r.z);X.moveTo(p1.x,p1.y);X.lineTo(p2.x,p2.y);});X.stroke();}
 requestAnimationFrame(frame);}frame();</script></body></html>`;
     }
 
@@ -120,8 +130,8 @@ const verts=[];for(let a=0;a<12;a++){const th=a/12*Math.PI*2,rad=1.65*(0.82+Math
 const shards=Array.from({length:12},(_,i)=>({a:i/12*Math.PI*2,r:2.1+Math.sin(i*3.1)*0.5,y:-0.4+(i%5)*0.26}));
 const flies=Array.from({length:44},(_,i)=>({a:i*0.6,r:0.4+(i%9)*0.22,y:0.2+(i%7)*0.25,ph:i*0.9}));
 function frame(){if(!document.hidden){if(PLAY&&!RED){t+=0.018*SPD;if(!drag)yaw+=0.004*SPD;}const bob=Math.sin(t*1.2)*0.14;
-X.fillStyle=P.bg;X.fillRect(0,0,W,H);
-const halo=X.createRadialGradient(W/2,H*0.48,10,W/2,H*0.5,Math.min(W,H)*0.52);halo.addColorStop(0,P.c1+'28');halo.addColorStop(0.55,P.c2+'10');halo.addColorStop(1,'transparent');X.fillStyle=halo;X.fillRect(0,0,W,H);
+${clearBg}
+const halo=X.createRadialGradient(W/2,H*0.48,10,W/2,H*0.5,Math.min(W,H)*0.45);halo.addColorStop(0,P.c1+'22');halo.addColorStop(0.55,P.c2+'0a');halo.addColorStop(1,'transparent');X.fillStyle=halo;X.fillRect(0,0,W,H);
 for(let k=1;k<=4;k++){const rr=(k*0.65+(t*0.35)%0.65);X.strokeStyle=P.c1+(k<3?'44':'1e');X.lineWidth=1;X.beginPath();for(let i=0;i<=32;i++){const a=i/32*Math.PI*2,p=proj(Math.cos(a)*rr,-1.45,Math.sin(a)*rr);i?X.lineTo(p.x,p.y):X.moveTo(p.x,p.y);}X.stroke();}
 const tip=proj(0,-1.1+bob,0),topPts=verts.map(v=>proj(v[0],v[1]+bob,v[2]));
 X.strokeStyle=P.c1;X.lineWidth=1.4;X.fillStyle=P.c1+'1c';X.beginPath();topPts.forEach((p,i)=>i?X.lineTo(p.x,p.y):X.moveTo(p.x,p.y));X.closePath();X.fill();X.stroke();
@@ -137,13 +147,13 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
 
     if (presetId === 'world-blackhole') {
       return head + `
-const stars=Array.from({length:160},(_,i)=>({x:Math.sin(i*17.3)*3.6,y:Math.cos(i*11.1)*2.4,z:Math.sin(i*7.7)*3.6,r:1+(i%3)*0.6}));
+const stars=Array.from({length:110},(_,i)=>{const a=i*2.3999,r=1.35+(i%11)*0.11;return {x:Math.cos(a)*r,y:Math.sin(i*5.1)*0.95,z:Math.sin(a)*r,r:1+(i%3)*0.6};});
 const disk=Array.from({length:190},(_,i)=>({a:i*0.35,r:1.08+(i/190)*1.95,spd:0.032/(0.5+(i/190)*1.4),y:Math.sin(i*5.3)*0.06}));
 function frame(){if(!document.hidden){if(PLAY&&!RED){t+=0.018*SPD;if(!drag)yaw+=0.0025*SPD;}
-X.fillStyle=P.bg;X.fillRect(0,0,W,H);
-stars.forEach(s=>{const p=proj(s.x,s.y,s.z,4.8);X.fillStyle='rgba(230,245,255,0.55)';X.fillRect(p.x,p.y,s.r,s.r);});
+${clearBg}
+stars.forEach(s=>{const p=proj(s.x,s.y,s.z,4.8);X.fillStyle='rgba(230,245,255,0.52)';X.fillRect(p.x,p.y,s.r,s.r);});
 const ctr=proj(0,0,0),rad=Math.min(W,H)*0.145*zoom;
-const lg=X.createRadialGradient(ctr.x,ctr.y,rad*0.85,ctr.x,ctr.y,rad*2.6);lg.addColorStop(0,'#000');lg.addColorStop(0.36,P.c3+'bb');lg.addColorStop(0.58,P.c1+'66');lg.addColorStop(1,'transparent');X.fillStyle=lg;X.beginPath();X.arc(ctr.x,ctr.y,rad*2.6,0,Math.PI*2);X.fill();
+const lg=X.createRadialGradient(ctr.x,ctr.y,rad*0.85,ctr.x,ctr.y,rad*2.5);lg.addColorStop(0,'#000');lg.addColorStop(0.36,P.c3+'bb');lg.addColorStop(0.58,P.c1+'66');lg.addColorStop(1,'transparent');X.fillStyle=lg;X.beginPath();X.arc(ctr.x,ctr.y,rad*2.5,0,Math.PI*2);X.fill();
 disk.forEach((d,i)=>{if(PLAY&&!RED)d.a+=d.spd*SPD;const p1=proj(Math.cos(d.a)*d.r,d.y,Math.sin(d.a)*d.r),p2=proj(Math.cos(d.a-0.18)*d.r,d.y,Math.sin(d.a-0.18)*d.r);X.strokeStyle=i%4===0?P.c3:(i%2===0?P.c1:P.c2);X.lineWidth=1.8;X.beginPath();X.moveTo(p1.x,p1.y);X.lineTo(p2.x,p2.y);X.stroke();});
 X.fillStyle='#020308';X.beginPath();X.arc(ctr.x,ctr.y,rad,0,Math.PI*2);X.fill();X.strokeStyle=P.c2+'55';X.lineWidth=6;X.stroke();X.strokeStyle=P.c2;X.lineWidth=2;X.stroke();}
 requestAnimationFrame(frame);}frame();</script></body></html>`;
@@ -156,9 +166,9 @@ const c=Math.sin(lon*2.3+Math.cos(lat*3.1))+Math.cos(lat*2.8-lon*1.4)+0.4*Math.s
 if(c>0.28){const r=1.42;land.push([r*Math.cos(lat)*Math.cos(lon),r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon),c>1.1?1:0]);}}
 const beacons=[[0.6,0.9,0.9,'STARK-LAB'],[-0.9,0.7,0.8,'NYC-HUB'],[1.1,-0.3,0.7,'TOKYO'],[-0.5,-0.9,0.9,'KINGSTON'],[0.2,1.1,-0.8,'LONDON']];
 function frame(){if(!document.hidden){if(PLAY&&!RED){t+=0.016*SPD;if(!drag)yaw+=0.0045*SPD;}
-X.fillStyle=P.bg;X.fillRect(0,0,W,H);
+${clearBg}
 const ctr=proj(0,0,0),R=Math.min(W,H)*0.29*zoom;
-const atm=X.createRadialGradient(ctr.x,ctr.y,R*0.45,ctr.x,ctr.y,R*1.65);atm.addColorStop(0,P.c1+'28');atm.addColorStop(0.55,P.c2+'14');atm.addColorStop(1,'transparent');X.fillStyle=atm;X.fillRect(0,0,W,H);
+const atm=X.createRadialGradient(ctr.x,ctr.y,R*0.45,ctr.x,ctr.y,Math.min(W,H)*0.46);atm.addColorStop(0,P.c1+'24');atm.addColorStop(0.55,P.c2+'10');atm.addColorStop(1,'transparent');X.fillStyle=atm;X.fillRect(0,0,W,H);
 for(let k=0;k<3;k++){X.save();X.translate(ctr.x,ctr.y);X.rotate(t*(k%2?0.22:-0.16)+k);X.strokeStyle=k===2?P.c3+'55':P.c1+'44';X.lineWidth=k===0?1.6:1;X.setLineDash(k===0?[42,14,10,14]:[18,10]);X.beginPath();X.arc(0,0,R*(1.18+k*0.14),0,Math.PI*2);X.stroke();X.restore();}
 X.setLineDash([]);X.strokeStyle=P.c1+'33';X.lineWidth=1;
 for(let lat=-60;lat<=60;lat+=30){const rl=lat*Math.PI/180,y=Math.sin(rl)*1.4,cr=Math.cos(rl)*1.4;X.beginPath();for(let i=0;i<=38;i++){const a=i/38*Math.PI*2,p=proj(Math.cos(a)*cr,y,Math.sin(a)*cr);i?X.lineTo(p.x,p.y):X.moveTo(p.x,p.y);}X.stroke();}
@@ -180,41 +190,44 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     const motion = c.motion || 'pulse';
     const speed = Number(c.speed != null ? c.speed : 1.0);
     const playing = c.playing !== false;
+    const transp = c.transparent !== false;
     const themes = {
       hologram:  { bg: '#050a16', c1: '#08b6e8', c2: '#5ce5f5', c3: '#e81c2e', font: '700 44px ui-monospace,SFMono-Regular,Menlo,monospace' },
       neon:      { bg: '#07030e', c1: '#00f5ff', c2: '#ff1e8e', c3: '#ffe600', font: '900 46px system-ui,-apple-system,sans-serif' },
       cel:       { bg: '#0f0a17', c1: '#08b6e8', c2: '#e81c2e', c3: '#ffe14d', font: '900 46px Impact,system-ui,sans-serif' },
       blueprint: { bg: '#081b36', c1: '#eaf6ff', c2: '#7dc7ff', c3: '#ffffff', font: '700 44px ui-monospace,SFMono-Regular,Menlo,monospace' },
-      solid:     { bg: '#13161d', c1: '#8ab4f8', c2: '#e2e8f0', c3: '#38bdf8', font: '800 44px system-ui,-apple-system,sans-serif' }
+      solid:     { bg: '#13161d', c1: '#8ab4f8', c2: '#e2e8f0', c3: '#38bdf8', font: '800 44px system-ui,-apple-system,sans-serif' },
+      graphite:  { bg: '#14171d', c1: '#7aa7ee', c2: '#b0b7c4', c3: '#8d9199', font: '700 44px system-ui,-apple-system,sans-serif' }
     };
-    const T = themes[style] || themes.hologram;
+    const T = isGraphiteTheme() ? themes.graphite : (themes[style] || themes.hologram);
+    const clearBg = transp ? 'X.clearRect(0,0,W,H);' : 'X.fillStyle=T.bg;X.fillRect(0,0,W,H);';
     return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(text)} — Animated Sign</title><style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${T.bg}}canvas{display:block;width:100%;height:100%}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:${transp ? 'transparent' : T.bg}}canvas{display:block;width:100%;height:100%;background:transparent;cursor:pointer}
 </style></head><body><canvas id="c"></canvas><script>
 const C=document.getElementById('c'),X=C.getContext('2d');
 const TEXT=${JSON.stringify(text)},SUB=${JSON.stringify(sub)},STYLE=${JSON.stringify(style)},MOT=${JSON.stringify(motion)};
-const T=${JSON.stringify(T)},PLAY=${playing ? 'true' : 'false'},SPD=${speed.toFixed(2)};
+const T=${JSON.stringify(T)},PLAY=${playing ? 'true' : 'false'},SPD=${speed.toFixed(2)},TR=${transp ? 'true' : 'false'};
 const RED=matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 let W=1,H=1,D=1,t=0;
 function resize(){D=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;C.width=W*D;C.height=H*D;X.setTransform(D,0,0,D,0,0);}
 resize();addEventListener('resize',resize);
+C.addEventListener('pointerdown',()=>{try{parent.postMessage({assimilisHoloFocus:1},'*');}catch(_){}});
 function frame(){if(!document.hidden){if(PLAY&&!RED)t+=0.025*SPD;
-X.fillStyle=T.bg;X.fillRect(0,0,W,H);const cx=W/2,cy=H/2;
-const bg=X.createRadialGradient(cx,cy,14,cx,cy,Math.max(W,H)*0.55);bg.addColorStop(0,T.c1+'28');bg.addColorStop(0.55,T.c2+'12');bg.addColorStop(1,'transparent');X.fillStyle=bg;X.fillRect(0,0,W,H);
-X.strokeStyle=T.c1+'24';X.lineWidth=1;X.beginPath();const hy=H*0.66;
-for(let i=1;i<=7;i++){const y=hy+(H-hy)*Math.pow(i/7,1.7);X.moveTo(0,y);X.lineTo(W,y);}
-for(let i=-8;i<=8;i++){X.moveTo(cx+i*24,hy);X.lineTo(cx+i*W*0.18,H);}X.stroke();
-const fw=Math.min(W*0.86,580),fh=Math.min(H*0.58,210),fx=cx-fw/2,fy=cy-fh/2-6;
+${clearBg}const cx=W/2,cy=H/2;
+const bg=X.createRadialGradient(cx,cy,14,cx,cy,Math.min(W,H)*0.45);bg.addColorStop(0,T.c1+'22');bg.addColorStop(0.55,T.c2+'0a');bg.addColorStop(1,'transparent');X.fillStyle=bg;X.fillRect(0,0,W,H);
+const fw=Math.min(W*0.86,580),fh=Math.min(H*0.64,210),fx=cx-fw/2,fy=cy-fh/2;
 X.save();if(MOT==='tilt'){X.translate(cx,cy);X.transform(1,Math.sin(t)*0.04,Math.cos(t)*0.06,1,0,0);X.translate(-cx,-cy);}
+X.fillStyle=T.bg+(TR?'55':'cc');X.fillRect(fx,fy,fw,fh);
 X.strokeStyle=T.c1;X.lineWidth=STYLE==='cel'?3:1.8;X.strokeRect(fx,fy,fw,fh);
 if(STYLE==='cel'||STYLE==='neon'||MOT==='glitch'){const ox=MOT==='glitch'?(Math.sin(t*19)>0.75?6:2):4;X.strokeStyle=T.c2;X.strokeRect(fx+ox,fy-ox*0.5,fw,fh);}
 const b=18;X.strokeStyle=T.c3;X.lineWidth=3;X.beginPath();[[fx,fy,1,1],[fx+fw,fy,-1,1],[fx,fy+fh,1,-1],[fx+fw,fy+fh,-1,-1]].forEach(([x,y,dx,dy])=>{X.moveTo(x+dx*b,y);X.lineTo(x,y);X.lineTo(x,y+dy*b);});X.stroke();
 const fSize=Math.max(20,Math.min(54,Math.floor(fw/(Math.max(7,TEXT.length)*0.68))));
 X.font=T.font.replace(/\\d+px/,fSize+'px');X.textAlign='center';X.textBaseline='middle';
 const wy=MOT==='wave'?Math.sin(t*3)*7:0,gx=(MOT==='glitch'&&Math.sin(t*23)>0.82)?(Math.sin(t*71)*8):0;
-X.fillStyle=T.c2;X.fillText(TEXT,cx-3+gx,cy-14+wy);X.fillStyle=T.c1;X.fillText(TEXT,cx+2-gx*0.5,cy-14+wy);X.fillStyle='#ffffff';X.fillText(TEXT,cx,cy-14+wy);
-X.font='700 12px ui-monospace,SFMono-Regular,Menlo,monospace';X.fillStyle=T.c2;X.fillText(SUB.toUpperCase(),cx,cy+fh*0.28+wy*0.4);X.restore();
-if(STYLE==='hologram'||MOT==='scanline'){const sy=(t*55)%H,sg=X.createLinearGradient(0,sy-24,0,sy+24);sg.addColorStop(0,'transparent');sg.addColorStop(0.5,T.c1+'44');sg.addColorStop(1,'transparent');X.fillStyle=sg;X.fillRect(0,sy-24,W,48);}}
+X.fillStyle=T.c2;X.fillText(TEXT,cx-3+gx,cy-12+wy);X.fillStyle=T.c1;X.fillText(TEXT,cx+2-gx*0.5,cy-12+wy);X.fillStyle='#ffffff';X.fillText(TEXT,cx,cy-12+wy);
+X.font='700 12px ui-monospace,SFMono-Regular,Menlo,monospace';X.fillStyle=T.c2;X.fillText(SUB.toUpperCase(),cx,cy+fh*0.28+wy*0.4);
+if(STYLE==='hologram'||MOT==='scanline'){X.save();X.beginPath();X.rect(fx,fy,fw,fh);X.clip();const sy=fy+((t*55)%fh),sg=X.createLinearGradient(0,sy-22,0,sy+22);sg.addColorStop(0,'transparent');sg.addColorStop(0.5,T.c1+'44');sg.addColorStop(1,'transparent');X.fillStyle=sg;X.fillRect(fx,sy-22,fw,44);X.restore();}
+X.restore();}
 requestAnimationFrame(frame);}frame();</script></body></html>`;
   }
 
@@ -234,7 +247,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     stopInstance(id);
     const el = document.getElementById('dom-' + id);
     if (el) {
-      el.classList.toggle('hs-frameless', !!obj.frameless);
+      el.classList.toggle('hs-frameless', obj.frameless !== false);
       const body = el.querySelector('.obj-body');
       if (body) body.innerHTML = buildBodyHtml(obj);
       const titleEl = el.querySelector('.obj-title');
@@ -260,10 +273,14 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     const style = ex.holoStyle || ex.forgeStyle || 'hologram';
     const speed = Number(ex.holoSpeed != null ? ex.holoSpeed : (ex.forgeSpeed != null ? ex.forgeSpeed : 1.0));
     const playing = ex.holoPlaying !== false && ex.forgePlaying !== false;
-    const signConfig = ex.signConfig || { text: 'ASSIMILIS LABS', sub: 'ONE-PROMPT 3D COMMAND', style, motion: 'pulse', speed, playing };
+    const frameless = ex.frameless !== undefined ? !!ex.frameless : true;
+    const signConfig = Object.assign(
+      { text: 'ASSIMILIS LABS', sub: 'ONE-PROMPT 3D COMMAND', style, motion: 'pulse', speed, playing, transparent: frameless },
+      ex.signConfig || {}
+    );
     let codeSrc = ex.codeSrc || '';
-    if (!codeSrc && mode === 'world') codeSrc = buildWorldHtml(worldPreset, { style, speed, playing });
-    if (!codeSrc && mode === 'sign') codeSrc = buildSignHtml(signConfig);
+    if (!codeSrc && mode === 'world') codeSrc = buildWorldHtml(worldPreset, { style, speed, playing, transparent: frameless });
+    if (!codeSrc && mode === 'sign') codeSrc = buildSignHtml(Object.assign({}, signConfig, { transparent: frameless }));
     return {
       title: ex.title || (mode === 'world' ? (WORLD_PRESETS[worldPreset] || WORLD_PRESETS['world-earth']).name : 'Holo Forge'),
       studioTab: mode, // world | cad | sign | chart2d | code | media
@@ -283,7 +300,8 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       holoStyle: style,
       holoSpeed: speed,
       holoPlaying: playing,
-      frameless: ex.frameless !== undefined ? !!ex.frameless : (mode === 'cad'),
+      frameless,
+      framelessManual: !!ex.framelessManual,
       chart2d: ex.chart2d || { kind: 'bar', title: 'Telemetry', raw: 'Q1,24\nQ2,48\nQ3,76\nQ4,94' },
       codeSrc,
       mediaKind: ex.mediaKind || 'image',
@@ -301,6 +319,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     const id = esc(obj.id);
     const idJs = jsStr(obj.id);
     const mode = obj.studioTab || 'world';
+    const openAir = obj.frameless !== false;
     let inner = '';
 
     if (mode === 'cad' || mode === 'graph3d') {
@@ -326,18 +345,20 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       }
     } else {
       // world | sign | code — sandboxed live HTML/Canvas/WebGL frame (strictly allow-scripts only)
-      const doc = obj.codeSrc || buildWorldHtml(obj.worldPreset || 'world-earth', { style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying });
-      inner = `<iframe class="hs-frame" id="hs-code-frame-${id}" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>`;
+      const doc = obj.codeSrc || buildWorldHtml(obj.worldPreset || 'world-earth', {
+        style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying, transparent: openAir
+      });
+      inner = `<iframe class="hs-frame" id="hs-code-frame-${id}" allowtransparency="true" sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${esc(doc)}"></iframe>`;
     }
 
-    const floatGrip = obj.frameless ? `
+    const floatGrip = openAir ? `
       <div class="hs-float-grip" data-drag="${id}" title="Drag to move · Click to inspect in Left Panel">
         <span class="hs-fg-dot"></span>
         <span class="hs-fg-name">${esc((obj.title || '3D HOLOGRAM').slice(0, 26))}</span>
         <button type="button" class="hs-fg-btn" onclick="event.stopPropagation();AssimilisHoloStudio.inspectObject('${idJs}',true)">Inspect</button>
       </div>` : '';
 
-    return `<div class="hs-root${obj.frameless ? ' hs-open-air' : ''}" id="hs-root-${id}" data-hs-mode="${esc(mode)}" data-stop-pan="1">${inner}${floatGrip}</div>`;
+    return `<div class="hs-root${openAir ? ' hs-open-air' : ''}" id="hs-root-${id}" data-hs-mode="${esc(mode)}" data-stop-pan="1">${inner}${floatGrip}</div>`;
   }
 
   // ---- CAD Assembly Cache & WebGL2 + 2D Canvas Renderer ----
@@ -513,8 +534,30 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
   function mount(obj) {
     if (!obj) return;
     stopInstance(obj.id);
+    // Seamlessly upgrade legacy saved holograms (unless explicitly framed by the user) to ONE unified Open-Air look
+    if (!obj.framelessManual && obj.frameless === false) {
+      obj.frameless = true;
+      if (obj.studioTab === 'world') {
+        obj.codeSrc = buildWorldHtml(obj.worldPreset || 'world-earth', {
+          style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying, transparent: true
+        });
+      } else if (obj.studioTab === 'sign') {
+        obj.signConfig = Object.assign({ text: 'ASSIMILIS LABS', sub: 'MOTION STUDIO', motion: 'pulse' }, obj.signConfig || {}, {
+          style: obj.holoStyle || 'hologram', speed: obj.holoSpeed != null ? obj.holoSpeed : 1.0, playing: obj.holoPlaying !== false, transparent: true
+        });
+        obj.codeSrc = buildSignHtml(obj.signConfig);
+      }
+      const elOld = document.getElementById('dom-' + obj.id);
+      if (elOld) {
+        const body = elOld.querySelector('.obj-body');
+        if (body) body.innerHTML = buildBodyHtml(obj);
+      }
+      saveWorld();
+    } else if (obj.frameless === undefined) {
+      obj.frameless = true;
+    }
     const el = document.getElementById('dom-' + obj.id);
-    if (el) el.classList.toggle('hs-frameless', !!obj.frameless);
+    if (el) el.classList.toggle('hs-frameless', obj.frameless !== false);
     if (obj.studioTab === 'cad' || obj.studioTab === 'graph3d') {
       mountCad(obj);
     }
@@ -545,6 +588,8 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       cadParams: obj.cadParams || {},
       cadRecipe: obj.cadRecipe || null,
       holoStyle: obj.holoStyle || 'hologram',
+      frameless: obj.frameless !== false,
+      framelessManual: !!obj.framelessManual,
       chart2d: obj.chart2d || null,
       codeSrc: obj.codeSrc || ''
     });
@@ -554,13 +599,13 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
   function spawnFromLibrary(crId) {
     const rec = loadCreations().find((c) => c.id === crId);
     if (!rec) return;
-    spawnHolo(rec);
+    spawnHolo(Object.assign({ frameless: true }, rec));
   }
   function deleteFromLibrary(crId) {
     saveCreations(loadCreations().filter((c) => c.id !== crId));
   }
 
-  // ---- Unified Spawners ----
+  // ---- Unified Spawners (ALL modes default to Open-Air / Transparent) ----
   function spawnHolo(opts) {
     if (!window.AssimilisWorld || !window.AssimilisWorld.spawnObject) return null;
     const o = opts || {};
@@ -568,7 +613,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     const created = window.AssimilisWorld.spawnObject('holo_morph', undefined, undefined, Object.assign({
       w: mode === 'sign' ? 620 : (mode === 'cad' ? 560 : 640),
       h: mode === 'sign' ? 340 : 420,
-      frameless: mode === 'cad'
+      frameless: true
     }, o));
     if (created && created.id) {
       selectedObjId = created.id;
@@ -585,20 +630,20 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       studioTab: 'world',
       worldPreset: presetId,
       holoStyle: st,
-      codeSrc: buildWorldHtml(presetId, { style: st, speed: 1.0, playing: true }),
-      frameless: false
+      codeSrc: buildWorldHtml(presetId, { style: st, speed: 1.0, playing: true, transparent: true }),
+      frameless: true
     });
   }
 
   function spawnSign(cfg) {
-    const sc = Object.assign({ text: 'CYBERROCK LABS', sub: 'STARK LAB MOTION STUDIO', style: 'hologram', motion: 'pulse', speed: 1.0, playing: true }, cfg || {});
+    const sc = Object.assign({ text: 'CYBERROCK LABS', sub: 'STARK LAB MOTION STUDIO', style: 'hologram', motion: 'pulse', speed: 1.0, playing: true, transparent: true }, cfg || {});
     return spawnHolo({
       title: sc.text + ' (Sign)',
       studioTab: 'sign',
       signConfig: sc,
       holoStyle: sc.style,
       codeSrc: buildSignHtml(sc),
-      frameless: false
+      frameless: true
     });
   }
 
@@ -618,7 +663,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       title: `2D ${k.toUpperCase()} Chart`,
       studioTab: 'chart2d',
       chart2d: { kind: k, title: `2D ${k.toUpperCase()} Chart`, raw: raw || 'Q1,24\nQ2,48\nQ3,76\nQ4,94' },
-      frameless: false
+      frameless: true
     });
   }
 
@@ -655,7 +700,21 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
   function exportHtml(id) {
     const obj = getObj(id || selectedObjId);
     if (!obj) return;
-    const html = obj.codeSrc || buildWorldHtml(obj.worldPreset || 'world-earth', { style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying });
+    let html = obj.codeSrc || '';
+    // Standalone .HTML files render over a rich obsidian backdrop when opened directly in a browser tab
+    if (obj.studioTab === 'world') {
+      html = buildWorldHtml(obj.worldPreset || 'world-earth', {
+        style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying, transparent: false
+      });
+    } else if (obj.studioTab === 'sign') {
+      html = buildSignHtml(Object.assign({}, obj.signConfig || { text: obj.title, sub: 'ASSIMILIS MOTION STUDIO', motion: 'pulse' }, {
+        style: obj.holoStyle || 'hologram', speed: obj.holoSpeed != null ? obj.holoSpeed : 1.0, playing: obj.holoPlaying !== false, transparent: false
+      }));
+    } else if (!html) {
+      html = buildWorldHtml(obj.worldPreset || 'world-earth', {
+        style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying, transparent: false
+      });
+    }
     downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), slug(obj.title) + '.html');
     toast('Downloaded standalone .HTML');
   }
@@ -719,11 +778,14 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
 
   // ---- Live Updates ----
   function syncWorldOrSignDoc(obj) {
+    const openAir = obj.frameless !== false;
     if (obj.studioTab === 'world') {
-      obj.codeSrc = buildWorldHtml(obj.worldPreset || 'world-earth', { style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying });
+      obj.codeSrc = buildWorldHtml(obj.worldPreset || 'world-earth', {
+        style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying, transparent: openAir
+      });
     } else if (obj.studioTab === 'sign') {
       obj.signConfig = Object.assign({ text: 'ASSIMILIS LABS', sub: 'MOTION STUDIO', motion: 'pulse' }, obj.signConfig || {}, {
-        style: obj.holoStyle || 'hologram', speed: obj.holoSpeed != null ? obj.holoSpeed : 1.0, playing: obj.holoPlaying !== false
+        style: obj.holoStyle || 'hologram', speed: obj.holoSpeed != null ? obj.holoSpeed : 1.0, playing: obj.holoPlaying !== false, transparent: openAir
       });
       obj.codeSrc = buildSignHtml(obj.signConfig);
     }
@@ -770,7 +832,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
 
   async function generateAiCode(objId, promptText) {
     try {
-      const sys = 'Return ONLY one complete self-contained HTML5 document (<!doctype html>...</html>) with zero external CDN dependencies using pure HTML5 Canvas or WebGL2. Dark obsidian background (#050914), glowing cyan (#08b6e8) and crimson (#e81c2e) interactive 3D/visual art with mouse drag orbit and smooth 60fps animation. No prose outside HTML.';
+      const sys = 'Return ONLY one complete self-contained HTML5 document (<!doctype html>...</html>) with zero external CDN dependencies using pure HTML5 Canvas or WebGL2. Transparent background (html,body,canvas{background:transparent}, clearRect each frame), glowing cyan (#08b6e8) and crimson (#e81c2e) interactive 3D holographic visual with mouse drag orbit and smooth 60fps animation. No prose outside HTML.';
       const res = await fetch('/api/world/models/complete', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: `${sys}\n\nBuild interactive 3D visual/world: ${promptText}` })
@@ -783,7 +845,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       if (!obj) return;
       obj.studioTab = 'code';
       obj.codeSrc = m[0];
-      obj.frameless = false;
+      if (!obj.framelessManual) obj.frameless = true;
       saveWorld();
       refreshObjectDom(obj.id);
       toast('AI 3D creation materialized & saved');
@@ -817,10 +879,11 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     if (inp) inp.value = '';
     const hit = matchBuiltIn('generate ' + txt);
     if (hit) {
-      if (hit.mode === 'world') { obj.studioTab = 'world'; obj.worldPreset = hit.preset; obj.title = WORLD_PRESETS[hit.preset].name; obj.frameless = false; syncWorldOrSignDoc(obj); refreshObjectDom(obj.id); return; }
-      if (hit.mode === 'sign')  { obj.studioTab = 'sign'; obj.signConfig = hit.cfg; obj.title = hit.cfg.text + ' (Sign)'; obj.frameless = false; syncWorldOrSignDoc(obj); refreshObjectDom(obj.id); return; }
-      if (hit.mode === 'cad')   { obj.studioTab = 'cad'; obj.cadPreset = hit.preset; obj.cadRecipe = null; obj.cadSelectedPart = ''; obj.title = hit.title; obj.frameless = true; saveWorld(); refreshObjectDom(obj.id); return; }
-      if (hit.mode === 'chart2d') { obj.studioTab = 'chart2d'; obj.chart2d = { kind: hit.kind, title: obj.title, raw: hit.raw }; obj.frameless = false; saveWorld(); refreshObjectDom(obj.id); return; }
+      if (!obj.framelessManual) obj.frameless = true;
+      if (hit.mode === 'world') { obj.studioTab = 'world'; obj.worldPreset = hit.preset; obj.title = WORLD_PRESETS[hit.preset].name; syncWorldOrSignDoc(obj); refreshObjectDom(obj.id); return; }
+      if (hit.mode === 'sign')  { obj.studioTab = 'sign'; obj.signConfig = hit.cfg; obj.title = hit.cfg.text + ' (Sign)'; syncWorldOrSignDoc(obj); refreshObjectDom(obj.id); return; }
+      if (hit.mode === 'cad')   { obj.studioTab = 'cad'; obj.cadPreset = hit.preset; obj.cadRecipe = null; obj.cadSelectedPart = ''; obj.title = hit.title; saveWorld(); refreshObjectDom(obj.id); return; }
+      if (hit.mode === 'chart2d') { obj.studioTab = 'chart2d'; obj.chart2d = { kind: hit.kind, title: obj.title, raw: hit.raw }; saveWorld(); refreshObjectDom(obj.id); return; }
     }
     toast('AI Forging interactive code…');
     generateAiCode(obj.id, txt);
@@ -830,7 +893,8 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     if (!obj || !payload) return;
     const raw = typeof payload === 'string' ? payload : JSON.stringify(payload);
     if (/<!doctype html|<html/i.test(raw)) {
-      obj.studioTab = 'code'; obj.codeSrc = raw; obj.frameless = false;
+      obj.studioTab = 'code'; obj.codeSrc = raw;
+      if (!obj.framelessManual) obj.frameless = true;
       saveWorld(); refreshObjectDom(obj.id);
     } else {
       const hit = matchBuiltIn('generate ' + raw);
@@ -949,7 +1013,7 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
             <button type="button" class="aw-holo-chip on" onclick="AssimilisHoloStudio.togglePlay('${idJs}')">${playing ? '⏸ Pause' : '▶ Play'}</button>
             <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.toggleMaximize('${idJs}')">⛶ Full</button>
             <button type="button" class="aw-holo-chip" onclick="AssimilisHoloStudio.saveToLibrary('${idJs}')">★ Save</button>
-            <button type="button" class="aw-holo-chip" onclick="AssimilisHoloStudio.toggleFrameless('${idJs}')">${active.frameless ? 'Frame' : 'Open-Air'}</button>
+            <button type="button" class="aw-holo-chip" onclick="AssimilisHoloStudio.toggleFrameless('${idJs}')">${active.frameless !== false ? 'Frame' : 'Open-Air'}</button>
           </div>
           <div class="aw-holo-k">MODE</div>
           <div class="aw-holo-row-btns">
@@ -1045,8 +1109,18 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     setTab(id, tab) {
       const obj = getObj(id); if (!obj) return;
       obj.studioTab = tab;
-      obj.frameless = tab === 'cad';
-      if (tab === 'world' || tab === 'sign') syncWorldOrSignDoc(obj);
+      if (!obj.framelessManual) obj.frameless = true;
+      const openAir = obj.frameless !== false;
+      if (tab === 'world') {
+        obj.codeSrc = buildWorldHtml(obj.worldPreset || 'world-earth', {
+          style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying, transparent: openAir
+        });
+      } else if (tab === 'sign') {
+        obj.signConfig = Object.assign({ text: 'ASSIMILIS LABS', sub: 'MOTION STUDIO', motion: 'pulse' }, obj.signConfig || {}, {
+          style: obj.holoStyle || 'hologram', speed: obj.holoSpeed != null ? obj.holoSpeed : 1.0, playing: obj.holoPlaying !== false, transparent: openAir
+        });
+        obj.codeSrc = buildSignHtml(obj.signConfig);
+      }
       saveWorld(); refreshObjectDom(id);
     },
     setStyle(id, style) {
@@ -1072,12 +1146,20 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       syncWorldOrSignDoc(obj);
       const tEl = document.querySelector(`#dom-${id} .obj-title`);
       if (tEl) tEl.textContent = obj.title;
+      const gEl = document.querySelector(`#dom-${id} .hs-fg-name`);
+      if (gEl) gEl.textContent = obj.title.slice(0, 26);
     },
     setSignField(id, key, val) {
       const obj = getObj(id); if (!obj) return;
       obj.signConfig = Object.assign({ text: 'ASSIMILIS LABS', sub: 'MOTION STUDIO', motion: 'pulse' }, obj.signConfig || {});
       obj.signConfig[key] = val;
-      if (key === 'text') obj.title = (val || 'Sign') + ' (Sign)';
+      if (key === 'text') {
+        obj.title = (val || 'Sign') + ' (Sign)';
+        const tEl = document.querySelector(`#dom-${id} .obj-title`);
+        if (tEl) tEl.textContent = obj.title;
+        const gEl = document.querySelector(`#dom-${id} .hs-fg-name`);
+        if (gEl) gEl.textContent = obj.title.slice(0, 26);
+      }
       syncWorldOrSignDoc(obj);
     },
     setCadPreset(id, preset) {
@@ -1085,7 +1167,13 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       obj.cadPreset = preset; obj.cadRecipe = null; obj.cadSelectedPart = '';
       obj.cadParams = defaultCadParams(preset);
       const pr = window.AssimilisCAD && window.AssimilisCAD.PRESETS && window.AssimilisCAD.PRESETS[preset];
-      if (pr && pr.name) obj.title = pr.name;
+      if (pr && pr.name) {
+        obj.title = pr.name;
+        const tEl = document.querySelector(`#dom-${id} .obj-title`);
+        if (tEl) tEl.textContent = obj.title;
+        const gEl = document.querySelector(`#dom-${id} .hs-fg-name`);
+        if (gEl) gEl.textContent = obj.title.slice(0, 26);
+      }
       meshCache.delete(id);
       saveWorld(); renderLeftPanel();
     },
@@ -1099,7 +1187,23 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
     setCadClipVal(id, v) { const obj = getObj(id); if (obj) { obj.cadClipVal = Number(v) || 0; saveWorld(); } },
     selectCadPart(id, pid) { const obj = getObj(id); if (obj) { obj.cadSelectedPart = obj.cadSelectedPart === pid ? '' : pid; saveWorld(); renderLeftPanel(); } },
     toggleCadFlag(id, key) { const obj = getObj(id); if (obj) { obj[key] = obj[key] === false; saveWorld(); renderLeftPanel(); } },
-    toggleFrameless(id) { const obj = getObj(id); if (obj) { obj.frameless = !obj.frameless; saveWorld(); refreshObjectDom(id); } },
+    toggleFrameless(id) {
+      const obj = getObj(id); if (!obj) return;
+      obj.frameless = !(obj.frameless !== false);
+      obj.framelessManual = true;
+      const openAir = !!obj.frameless;
+      if (obj.studioTab === 'world') {
+        obj.codeSrc = buildWorldHtml(obj.worldPreset || 'world-earth', {
+          style: obj.holoStyle, speed: obj.holoSpeed, playing: obj.holoPlaying, transparent: openAir
+        });
+      } else if (obj.studioTab === 'sign') {
+        obj.signConfig = Object.assign({ text: 'ASSIMILIS LABS', sub: 'MOTION STUDIO', motion: 'pulse' }, obj.signConfig || {}, {
+          style: obj.holoStyle || 'hologram', speed: obj.holoSpeed != null ? obj.holoSpeed : 1.0, playing: obj.holoPlaying !== false, transparent: openAir
+        });
+        obj.codeSrc = buildSignHtml(obj.signConfig);
+      }
+      saveWorld(); refreshObjectDom(id);
+    },
     set2DChartKind(id, k) { const obj = getObj(id); if (obj) { obj.chart2d = Object.assign({ raw: 'Q1,24\nQ2,48\nQ3,76\nQ4,94' }, obj.chart2d || {}, { kind: k }); saveWorld(); refreshObjectDom(id); } },
     set2DChartRaw(id, raw) { const obj = getObj(id); if (obj) { obj.chart2d = Object.assign({ kind: 'bar' }, obj.chart2d || {}, { raw }); saveWorld(); refreshObjectDom(id); } },
     setMedia(id, kind, url) {
@@ -1114,6 +1218,37 @@ requestAnimationFrame(frame);}frame();</script></body></html>`;
       obj.codeSrc = ta.value; saveWorld(); refreshObjectDom(id); toast('Applied code');
     }
   };
+
+  // Focus & inspect any sandboxed 3D World / Sign hologram in the Left Holo panel when clicked directly
+  window.addEventListener('message', (e) => {
+    if (!e || !e.data || !e.data.assimilisHoloFocus) return;
+    const frames = document.querySelectorAll('iframe.hs-frame');
+    for (let i = 0; i < frames.length; i++) {
+      if (frames[i].contentWindow === e.source) {
+        const objId = String(frames[i].id || '').replace(/^hs-code-frame-/, '');
+        if (!objId) return;
+        const el = document.getElementById('dom-' + objId);
+        if (el) el.dispatchEvent(new Event('pointerdown'));
+        inspectObject(objId, true);
+        return;
+      }
+    }
+  });
+
+  // Live-sync 3D Worlds & Animated Signs when switching Core theme (e.g. Graphite flat mode <-> Hologram)
+  if (typeof MutationObserver !== 'undefined' && document.documentElement) {
+    let lastTheme = document.documentElement.dataset.coreTheme || '';
+    new MutationObserver(() => {
+      const nextTheme = document.documentElement.dataset.coreTheme || '';
+      if (nextTheme === lastTheme) return;
+      lastTheme = nextTheme;
+      document.querySelectorAll('iframe.hs-frame').forEach((ifr) => {
+        const objId = String(ifr.id || '').replace(/^hs-code-frame-/, '');
+        const obj = getObj(objId);
+        if (obj && (obj.studioTab === 'world' || obj.studioTab === 'sign')) syncWorldOrSignDoc(obj);
+      });
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-core-theme'] });
+  }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderLeftPanel);
   else renderLeftPanel();

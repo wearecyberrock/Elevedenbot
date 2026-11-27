@@ -134,6 +134,18 @@ def test_unified_holo_studio_and_webgl_cad_contracts():
     for sym in ("createCadRenderer", "uClipAxis", "uClipVal", "uClipOn", "fresnel"):
         assert sym in webgl_js, f"Missing {sym} in assimilis-holo-webgl.js"
 
+    # ONE unified Open-Air / Transparent default look for ALL hologram modes (world, cad, sign, chart2d, code)
+    studio_css = (STATIC / "assimilis-holo-studio.css").read_text(encoding="utf-8")
+    notes_css = (STATIC / "assimilis-notes.css").read_text(encoding="utf-8")
+    assert 'allowtransparency="true"' in studio_js
+    assert "assimilisHoloFocus" in studio_js
+    assert "const frameless = ex.frameless !== undefined ? !!ex.frameless : true;" in studio_js
+    assert "transparent: false" in studio_js  # standalone .HTML downloads keep obsidian backdrop
+    assert ".obj.hs-frameless:not(.maximized) > .obj-port" in studio_css
+    assert "body.aw-dragging-obj .hs-frame" in studio_css
+    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);" in notes_css
+    assert "overflow-x: hidden;" in notes_css
+
 
 def test_jarvis_agentsar_spatial_canvas_and_universal_popup_contracts():
     notes_html = (STATIC / "notes.html").read_text(encoding="utf-8")

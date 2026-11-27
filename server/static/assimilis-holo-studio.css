@@ -22,8 +22,14 @@
   height: 100%;
   display: block;
   border: 0;
-  background: transparent;
+  background: transparent !important;
+  color-scheme: normal;
   object-fit: contain;
+}
+
+body.aw-dragging-obj .hs-frame,
+.obj.is-dragging .hs-frame {
+  pointer-events: none !important;
 }
 
 .hs-canvas { cursor: grab; touch-action: none; }
@@ -53,7 +59,7 @@
   line-height: 1.5;
 }
 
-/* True Open-Air Floating 3D CAD: ZERO card box, ZERO dark fill, ZERO border */
+/* True Open-Air Floating Hologram (ALL modes): ZERO card box, ZERO dark fill, ZERO stray port dots */
 .obj.hs-frameless:not(.maximized) {
   background: transparent !important;
   border-color: transparent !important;
@@ -76,7 +82,9 @@
   height: 100% !important;
   overflow: visible !important;
 }
-.obj.hs-frameless:not(.maximized) > .obj-resize {
+.obj.hs-frameless:not(.maximized) > .obj-resize,
+.obj.hs-frameless:not(.maximized) > .obj-port,
+.obj.hs-frameless:not(.maximized) > .port-badge {
   opacity: 0;
   transition: opacity 0.15s ease;
 }
@@ -84,8 +92,16 @@
 .obj.hs-frameless:not(.maximized).selected > .obj-resize {
   opacity: 0.85;
 }
+.obj.hs-frameless:not(.maximized):hover > .obj-port,
+.obj.hs-frameless:not(.maximized).selected > .obj-port,
+body.wiring-active .obj.hs-frameless:not(.maximized) > .obj-port,
+.obj.hs-frameless:not(.maximized):hover > .port-badge,
+.obj.hs-frameless:not(.maximized).selected > .port-badge,
+body.wiring-active .obj.hs-frameless:not(.maximized) > .port-badge {
+  opacity: 1;
+}
 
-/* Hover-only minimal drag grip for Open-Air 3D CAD */
+/* Hover-only minimal drag grip for Open-Air Holograms */
 .hs-float-grip {
   position: absolute;
   top: 6px;
