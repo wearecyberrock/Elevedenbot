@@ -59,14 +59,24 @@ body.aw-dragging-obj .hs-frame,
   line-height: 1.5;
 }
 
-/* True Open-Air Floating Hologram (ALL modes): ZERO card box, ZERO dark fill, ZERO stray port dots */
+/* Smoked-Glass Open-Air Floating Hologram (ALL modes): subtle dark veil for legibility without heavy card chrome */
 .obj.hs-frameless:not(.maximized) {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+  background: rgba(6, 10, 18, 0.48) !important;
+  border: 1px solid rgba(8, 182, 232, 0.16) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
   overflow: visible !important;
+  transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.obj.hs-frameless:not(.maximized):hover,
+.obj.hs-frameless:not(.maximized).selected {
+  background: rgba(6, 10, 18, 0.58) !important;
+  border-color: rgba(8, 182, 232, 0.38) !important;
+}
+.obj.hs-frameless:not(.maximized) .hs-root.hs-open-air {
+  border-radius: 13px;
 }
 .obj.hs-frameless:not(.maximized)::before,
 .obj.hs-frameless:not(.maximized)::after {
@@ -201,6 +211,13 @@ body.wiring-active .obj.hs-frameless:not(.maximized) > .port-badge {
 .hs-btn.on { border-color: #08b6e8; background: rgba(8, 182, 232, 0.24); color: #fff; }
 .hs-btn.danger { border-color: rgba(232, 28, 46, 0.45); color: #ff8e9a; }
 
+:root[data-core-theme="graphite"] .obj.hs-frameless:not(.maximized) {
+  background: rgba(20, 22, 27, 0.62) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
 :root[data-core-theme="graphite"] .hs-ctx-pop {
   background: var(--gr-1);
   border-color: var(--gr-4);
