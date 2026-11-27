@@ -197,43 +197,50 @@ def test_hud_panels_accepts_cad_media():
     assert ans.get("ok") is True
 
 
-def test_unified_3d_world_left_inspector_and_transparent_oled():
+def test_unified_holo_forge_worlds_signs_and_right_inspector():
     notes_html = (STATIC / "notes.html").read_text(encoding="utf-8")
     sw_js = (STATIC / "sw.js").read_text(encoding="utf-8")
     svc_js = (STATIC / "service_worker.js").read_text(encoding="utf-8")
-    world3d_js = (STATIC / "assimilis-3d-world.js").read_text(encoding="utf-8")
+    forge_js = (STATIC / "assimilis-holo-forge.js").read_text(encoding="utf-8")
     notes_js = (STATIC / "assimilis-notes.js").read_text(encoding="utf-8")
     notes_css = (STATIC / "assimilis-notes.css").read_text(encoding="utf-8")
     graphite_css = (STATIC / "brand" / "assimilis-graphite.css").read_text(encoding="utf-8")
 
-    # Asset registration across shell & service workers
-    assert "assimilis-3d-world.js" in notes_html
-    assert "assimilis-3d-world.js" in sw_js
-    assert "assimilis-3d-world.js" in svc_js
+    # Duplicate free-space 3D overlay removed (3 -> 1 fusion)
+    assert not (STATIC / "assimilis-3d-world.js").exists()
+    assert "assimilis-3d-world.js" not in notes_html
+    assert "assimilis-holo-forge.js" in notes_html
+    assert "assimilis-holo-forge.js" in sw_js
+    assert "assimilis-holo-forge.js" in svc_js
 
-    # Left Sidebar Objects | Hologram tabs and inspector container
-    for el_id in ("sidebarTabObjects", "sidebarTabHologram", "sidebarHoloCount", "sidebarObjectsPane", "sidebarHoloPanel"):
+    # Left Creations vault + Right Stark-Lab Inspector Drawer
+    for el_id in (
+        "sidebarTabObjects", "sidebarTabCreations", "sidebarCreationsCount",
+        "sidebarObjectsPane", "sidebarCreationsPanel",
+        "worldRightInspector", "worldRightInspectorBody", "rightInspectorToggleBtn",
+    ):
         assert el_id in notes_html, f"Missing {el_id} in notes.html"
 
-    # Shared 3D WebGL2 World + 3D XYZ Gizmo + Chat-first spawner + Stacking + Right-Click -> Left Inspector
+    # 4 Interactive 3D Worlds + Animated Sign Studio + Downloads + AI Remix + Creations Vault
     for sym in (
-        "window.Assimilis3DWorld", "hitTestGizmo", "hitTestItem",
-        "stackSelectedOnPrevious", "handlePrompt", "exportSelected",
-        "renderInspector", "openLeftHoloPanel", "aw-holo-chart2d",
-        "WORLD_FACE_VS", "WORLD_FACE_FS",
+        "window.AssimilisHoloForge", "world-earth", "world-cybercity",
+        "world-island", "world-blackhole", "buildWorldHtml", "buildSignHtml",
+        "spawnWorld", "spawnSign", "spawnCad", "inspectObject",
+        "saveObjectToLibrary", "spawnFromCreation", "handlePrompt",
+        "remixObject", "exportHtml", "exportPng", "toggleRecordWebm",
     ):
-        assert sym in world3d_js, f"Missing {sym} in assimilis-3d-world.js"
+        assert sym in forge_js, f"Missing {sym} in assimilis-holo-forge.js"
 
-    # Wiring inside assimilis-notes.js
-    assert "setSidebarTab(" in notes_js
-    assert "Assimilis3DWorld.handlePrompt" in notes_js
-    assert "Assimilis3DWorld.syncWorldCamera" in notes_js
-    assert "Assimilis3DWorld.addItem(" in notes_js
+    # Wiring inside assimilis-notes.js (click hologram -> Right Inspector, prompt -> Holo Forge)
+    assert "AssimilisHoloForge.inspectObject" in notes_js
+    assert "AssimilisHoloForge.handlePrompt" in notes_js
+    assert "AssimilisHoloForge.spawnWorld(" in notes_js
 
-    # Transparent-OLED JARVIS x Agentsar styling for all Canvas objects + Graphite flat zero-glow overrides
+    # Right Inspector & Transparent-OLED CSS + Graphite flat zero-glow overrides
+    assert ".aw-right-inspector" in notes_css
+    assert ".aw-forge-headcard" in notes_css
     assert '.obj:not(.hs-frameless):not(.maximized)' in notes_css
-    assert '.aw-side-tabs' in notes_css
-    assert '.aw-holo-card' in notes_css
-    assert ':root[data-core-theme="graphite"] .aw-holo-card' in graphite_css
-    assert ':root[data-core-theme="graphite"] .aw-side-tab.on' in graphite_css
+    assert ':root[data-core-theme="graphite"] .aw-right-inspector' in graphite_css
+    assert ':root[data-core-theme="graphite"] .aw-forge-headcard' in graphite_css
+
 

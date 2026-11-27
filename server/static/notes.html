@@ -87,6 +87,7 @@
     <div class="aw-spacer"></div>
 
     <button class="aw-btn" id="worldDelegHudBtn" onclick="window.AssimilisDelegation&&AssimilisDelegation.toggleHud()" title="Delegation Hub — pick a Manager, delegate &amp; watch live agent thoughts" aria-label="Open Delegation Hub"><span class="lbl">Delegation</span></button>
+    <button class="aw-btn" id="rightInspectorToggleBtn" onclick="window.AssimilisHoloForge&&AssimilisHoloForge.toggleInspector()" title="Toggle Right Hologram &amp; 3D World Inspector Panel" aria-label="Toggle Hologram Inspector"><span data-ic="radar"></span><span class="lbl">Forge</span></button>
     <button class="aw-btn aw-search-btn" id="searchBtn" onclick="AssimilisWorld.openSearch()" title="Find an object (Ctrl+K or /)" aria-label="Find an object"><span data-ic="search"></span><span class="lbl">Find</span><kbd class="lbl">Ctrl K</kbd></button>
     <button class="aw-btn icon disabled" id="undoCanvasBtn" onclick="AssimilisWorld.undo()" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><span data-ic="undo"></span></button>
     <button class="aw-btn icon disabled" id="redoCanvasBtn" onclick="AssimilisWorld.redo()" title="Redo (Ctrl+Y)" aria-label="Redo" disabled><span data-ic="redo"></span></button>
@@ -100,11 +101,11 @@
   <nav class="aw-crumbs hidden" id="worldCrumbs" aria-label="Sub-canvas path"></nav>
   <div class="aw-proposals hidden" id="worldProposals" role="status" aria-live="polite"></div>
 
-  <!-- Resizable & Collapsible Sidebar: Objects & Transparent-OLED Hologram CAD Inspector -->
+  <!-- Resizable & Collapsible Left Sidebar: Objects & Permanent Saved Creations Library -->
   <aside class="aw-sidebar" id="worldSidebar" data-tab="objects">
     <div class="aw-side-tabs" role="tablist" aria-label="Sidebar mode">
       <button type="button" class="aw-side-tab on" id="sidebarTabObjects" role="tab" aria-selected="true" onclick="AssimilisWorld.setSidebarTab('objects')">Objects</button>
-      <button type="button" class="aw-side-tab" id="sidebarTabHologram" role="tab" aria-selected="false" onclick="AssimilisWorld.setSidebarTab('hologram')">Hologram <span class="aw-side-badge" id="sidebarHoloCount">0</span></button>
+      <button type="button" class="aw-side-tab" id="sidebarTabCreations" role="tab" aria-selected="false" onclick="AssimilisWorld.setSidebarTab('creations')">Creations <span class="aw-side-badge" id="sidebarCreationsCount">0</span></button>
     </div>
     <div class="aw-side-pane aw-side-pane-objects" id="sidebarObjectsPane">
       <div class="aw-side-head aw-canvases-head">
@@ -119,10 +120,19 @@
       <div class="aw-side-body" id="sidebarTree"></div>
       <div class="aw-side-foot" id="sidebarStats">0 objects · 0 wires</div>
     </div>
-    <div class="aw-side-pane aw-side-pane-holo hidden" id="sidebarHoloPanel" role="tabpanel" aria-label="Hologram 3D CAD Inspector"></div>
+    <div class="aw-side-pane aw-side-pane-holo hidden" id="sidebarCreationsPanel" role="tabpanel" aria-label="Saved 3D Worlds, Signs &amp; CAD Creations"></div>
     <div class="aw-side-resizer" id="sidebarResizer" title="Drag to resize sidebar"></div>
   </aside>
   <div class="aw-backdrop hidden" id="sidebarBackdrop" onclick="AssimilisWorld.toggleSidebar(false)"></div>
+
+  <!-- Collapsible Right Stark-Lab Inspector Panel (auto-opens when clicking any Hologram) -->
+  <aside class="aw-right-inspector" id="worldRightInspector" aria-label="Hologram Forge Inspector">
+    <div class="aw-ri-head">
+      <span class="aw-ri-title">HOLO FORGE // INSPECTOR</span>
+      <button type="button" class="aw-ri-close" onclick="window.AssimilisHoloForge&&AssimilisHoloForge.setPanelOpen(false)" title="Close inspector" aria-label="Close inspector">&times;</button>
+    </div>
+    <div class="aw-ri-body" id="worldRightInspectorBody"></div>
+  </aside>
 
   <!-- Infinite Object World Viewport -->
   <main class="aw-viewport" id="worldViewport">
@@ -311,9 +321,9 @@
   <script src="assimilis-holo-output.js?v=0.50.64"></script>
   <script src="assimilis-cad.js?v=0.50.64"></script>
   <script src="assimilis-spatial-stage.js?v=0.50.64"></script>
-  <script src="assimilis-3d-world.js?v=0.50.64"></script>
   <script src="assimilis-holo-webgl.js?v=0.50.64"></script>
   <script src="assimilis-holo-studio.js?v=0.50.64"></script>
+  <script src="assimilis-holo-forge.js?v=0.50.64"></script>
   <script src="assimilis-notes.js?v=0.50.64"></script>
   <script src="assimilis-holo.js?v=0.50.64"></script>
   <script>

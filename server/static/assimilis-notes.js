@@ -9567,9 +9567,6 @@
         onTwos: spatialCam.onTwos
       });
     }
-    if (window.Assimilis3DWorld && typeof window.Assimilis3DWorld.syncWorldCamera === 'function') {
-      window.Assimilis3DWorld.syncWorldCamera({ zoom: state.zoom, panX: state.panX, panY: state.panY });
-    }
   }
 
   // ---- Zoom levels -------------------------------------------------------
@@ -9913,8 +9910,8 @@
     if (said) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(said); return; }
     const compHandled = stagedFiles.length || typeof maybeHandleCompanionCommand !== 'function' ? '' : maybeHandleCompanionCommand(text);
     if (compHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(compHandled); return; }
-    const holoHandled = stagedFiles.length || !(window.Assimilis3DWorld && typeof window.Assimilis3DWorld.handlePrompt === 'function')
-      ? '' : window.Assimilis3DWorld.handlePrompt(text);
+    const holoHandled = stagedFiles.length || !(window.AssimilisHoloForge && typeof window.AssimilisHoloForge.handlePrompt === 'function')
+      ? '' : window.AssimilisHoloForge.handlePrompt(text);
     if (holoHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(holoHandled); return; }
     const done = stagedFiles.length ? null : runLocalCommand(text);
     if (input) { input.value = ''; autosizeCommand(); }
@@ -22941,8 +22938,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function renderEmptyState() {
     const empty = document.getElementById('worldEmptyState');
     if (empty) {
-      const hasHolo = !!(window.Assimilis3DWorld && typeof window.Assimilis3DWorld.count === 'function' && window.Assimilis3DWorld.count() > 0);
-      const hasObj = hasHolo || state.objects.some((o) => !(o.isConversation && !o.pinned));
+      const hasObj = state.objects.some((o) => !(o.isConversation && !o.pinned));
       empty.classList.toggle('hidden', hasObj);
       if (!hasObj) { updateWelcomeGreeting(); if (logoCtrl) logoCtrl.wake(); }
     }
@@ -28666,6 +28662,9 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     document.querySelectorAll('.aw-obj-item').forEach((el) => {
       el.classList.toggle('selected', el.getAttribute('onclick')?.includes(objId));
     });
+    if ((obj.type === 'holo_morph' || obj.type === 'output') && window.AssimilisHoloForge && typeof window.AssimilisHoloForge.inspectObject === 'function') {
+      window.AssimilisHoloForge.inspectObject(objId, true);
+    }
   }
 
   // ==========================================================================
@@ -28834,25 +28833,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         </div>
         <div class="hs-ctx-body">
           <div class="hs-ctx-sec">
-            <div class="hs-ctx-k">Raw 3D CAD &amp; Holograms (Shared 3D Space)</div>
+            <div class="hs-ctx-k">One-Prompt 3D Worlds &amp; Animated Signs</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn on" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'BLDC Motor CAD',cadPreset:'cad-motor'})">3D Motor</button>
-              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Planetary Gearbox',cadPreset:'cad-gearbox'})">3D Gearbox</button>
-              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Sports Car CAD',cadPreset:'cad-car'})">3D Car</button>
-              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Jet Turbine CAD',cadPreset:'cad-turbine'})">3D Turbine</button>
-              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Controller PCB',cadPreset:'cad-pcb'})">3D PCB</button>
-              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'graph3d',title:'3D Surface Graph',cadPreset:'cad-surface'})">3D Surface</button>
+              <button type="button" class="hs-btn on" onclick="${cls}AssimilisHoloForge.spawnWorld('world-earth')">Holo-Earth</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnWorld('world-cybercity')">CyberCity</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnWorld('world-island')">Neon Island</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnWorld('world-blackhole')">Black Hole</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnSign({text:'CYBERROCK',sub:'STARK LAB 3D SIGN',style:'hologram',motion:'pulse'})">Animated Sign</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnCad('cad-motor','BLDC Motor CAD')">3D Motor CAD</button>
             </div>
           </div>
           <div class="hs-ctx-sec">
-            <div class="hs-ctx-k">2D Hologram Charts &amp; Transparent-OLED Objects</div>
+            <div class="hs-ctx-k">Transparent-OLED Agents &amp; Tools</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'chart2d',title:'2D Telemetry Chart',chart2d:{kind:'bar',title:'2D Telemetry Chart',raw:'Q1,24\\nQ2,48\\nQ3,76\\nQ4,94'}})">2D Chart</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('ai',${wx},${wy})">AI Brain</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('delegation',${wx},${wy})">Delegation</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('asci',${wx},${wy})">Code / ASCI</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('note',${wx},${wy})">Note</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('audio',${wx},${wy})">Audio</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnCad('cad-car','Sports Car CAD')">3D Car CAD</button>
             </div>
           </div>
           <div class="hs-ctx-row" style="padding-top:4px;border-top:1px solid rgba(255,255,255,.09)">
@@ -29811,24 +29810,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
 
     setSidebarTab(tab, ensureOpen) {
-      const next = tab === 'hologram' ? 'hologram' : 'objects';
+      const next = (tab === 'creations' || tab === 'hologram') ? 'creations' : 'objects';
       const sb = document.getElementById('worldSidebar');
       const tObj = document.getElementById('sidebarTabObjects');
-      const tHolo = document.getElementById('sidebarTabHologram');
+      const tCr = document.getElementById('sidebarTabCreations');
       const pObj = document.getElementById('sidebarObjectsPane');
-      const pHolo = document.getElementById('sidebarHoloPanel');
+      const pCr = document.getElementById('sidebarCreationsPanel');
       if (sb) sb.dataset.tab = next;
       if (tObj) { tObj.classList.toggle('on', next === 'objects'); tObj.setAttribute('aria-selected', next === 'objects' ? 'true' : 'false'); }
-      if (tHolo) { tHolo.classList.toggle('on', next === 'hologram'); tHolo.setAttribute('aria-selected', next === 'hologram' ? 'true' : 'false'); }
+      if (tCr) { tCr.classList.toggle('on', next === 'creations'); tCr.setAttribute('aria-selected', next === 'creations' ? 'true' : 'false'); }
       if (pObj) pObj.classList.toggle('hidden', next !== 'objects');
-      if (pHolo) pHolo.classList.toggle('hidden', next !== 'hologram');
+      if (pCr) pCr.classList.toggle('hidden', next !== 'creations');
       if (ensureOpen && !state.sidebarOpen) {
         state.sidebarOpen = true;
         renderSidebar();
         saveWorld();
       }
-      if (next === 'hologram' && window.Assimilis3DWorld && typeof window.Assimilis3DWorld.renderInspector === 'function') {
-        window.Assimilis3DWorld.renderInspector();
+      if (next === 'creations' && window.AssimilisHoloForge && typeof window.AssimilisHoloForge.renderCreationsLibrary === 'function') {
+        window.AssimilisHoloForge.renderCreationsLibrary();
       }
     },
 

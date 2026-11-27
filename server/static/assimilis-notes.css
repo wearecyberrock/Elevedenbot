@@ -5789,57 +5789,8 @@ body.core-on .aw-roamie-dock {
 }
 
 /* ==========================================================================
-   Unified Shared 3D CAD Hologram Space + Left Hologram Inspector +
-   Transparent-OLED JARVIS x Agentsar Ecosystem for ALL Canvas Objects
+   Unified Holo Forge — Left Creations Vault + Right Stark-Lab Inspector
    ========================================================================== */
-.aw-world3d-canvas,
-.aw-world3d-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 1;
-}
-.aw-world3d-overlay { z-index: 2; }
-.aw-world3d-charts {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 3;
-  overflow: hidden;
-}
-.aw-holo-chart2d {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 310px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(7, 12, 22, 0.78);
-  border: 1px solid rgba(8, 182, 232, 0.42);
-  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.52), 0 0 18px rgba(8, 182, 232, 0.14), inset 0 0 0 1px rgba(232, 28, 46, 0.16);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  pointer-events: auto;
-  cursor: pointer;
-  user-select: none;
-}
-.aw-holo-chart2d.selected {
-  border-color: rgba(92, 229, 245, 0.9);
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.62), 0 0 24px rgba(8, 182, 232, 0.28), -2px 0 0 rgba(232, 28, 46, 0.45);
-}
-.aw-holo-chart2d-tag {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #5ce5f5;
-  margin-bottom: 6px;
-}
-
-/* Left Sidebar: Objects | Hologram Segmented Tabs */
 .aw-side-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -5886,56 +5837,93 @@ body.core-on .aw-roamie-dock {
   background: rgba(255, 255, 255, 0.08);
   color: var(--muted);
 }
-.aw-side-badge.has-items {
-  background: rgba(8, 182, 232, 0.28);
-  color: #5ce5f5;
-}
-.aw-side-pane {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-}
+.aw-side-badge.has-items { background: rgba(8, 182, 232, 0.28); color: #5ce5f5; }
+.aw-side-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .aw-side-pane.hidden { display: none !important; }
+.aw-side-pane-holo { overflow-y: auto; padding: 10px 9px 18px; gap: 10px; }
 
-/* Left Hologram / CAD Inspector Panel */
-.aw-side-pane-holo {
-  overflow-y: auto;
-  padding: 10px 9px 18px;
-  gap: 10px;
-}
-.aw-holo-sec {
+/* Collapsible Right Stark-Lab Inspector Drawer */
+.aw-right-inspector {
+  position: fixed;
+  top: var(--topbar-h, 52px);
+  right: 0;
+  bottom: 0;
+  width: 300px;
+  max-width: 90vw;
+  z-index: 42;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  background: rgba(7, 11, 20, 0.86);
+  border-left: 1px solid rgba(8, 182, 232, 0.32);
+  backdrop-filter: blur(16px) saturate(1.18);
+  -webkit-backdrop-filter: blur(16px) saturate(1.18);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.52);
+  transform: translateX(104%);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
-.aw-holo-k {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #5ce5f5;
-  opacity: 0.88;
-  margin-top: 2px;
+.aw-right-inspector.open {
+  transform: translateX(0);
+  pointer-events: auto;
 }
-.aw-holo-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-}
-.aw-holo-row-btns {
+.aw-ri-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(8, 182, 232, 0.24);
+  background: rgba(5, 9, 18, 0.72);
+  flex: 0 0 auto;
 }
-.aw-holo-chip {
+.aw-ri-title {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #5ce5f5;
+}
+.aw-ri-close {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d8eeff;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+.aw-ri-close:hover { border-color: #e81c2e; color: #fff; }
+.aw-ri-body {
   flex: 1 1 auto;
-  min-width: 54px;
+  overflow-y: auto;
+  padding: 10px 11px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+/* Holo Forge Inspector & Creations Controls */
+.aw-forge-headcard {
+  padding: 10px;
+  border-radius: 9px;
+  background: rgba(8, 15, 28, 0.78);
+  border: 1px solid rgba(8, 182, 232, 0.36);
+  box-shadow: inset 0 0 0 1px rgba(232, 28, 46, 0.14);
+}
+.aw-forge-title { font-size: 13px; font-weight: 700; color: #f2fbff; }
+.aw-forge-sub { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; color: #5ce5f5; margin-top: 2px; letter-spacing: 0.06em; }
+.aw-forge-sec { display: flex; flex-direction: column; gap: 6px; }
+.aw-forge-k { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; color: #5ce5f5; opacity: 0.9; }
+.aw-forge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.aw-forge-row-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+.aw-forge-chip {
+  flex: 1 1 auto;
+  min-width: 52px;
   padding: 5px 7px;
   border-radius: 6px;
-  border: 1px solid rgba(8, 182, 232, 0.26);
-  background: rgba(10, 18, 32, 0.72);
+  border: 1px solid rgba(8, 182, 232, 0.28);
+  background: rgba(10, 18, 32, 0.76);
   color: #d6eef8;
   font-family: var(--mono, ui-monospace, monospace);
   font-size: 10.5px;
@@ -5944,155 +5932,38 @@ body.core-on .aw-roamie-dock {
   text-align: center;
   transition: border-color 0.12s ease, background 0.12s ease;
 }
-.aw-holo-chip:hover {
-  border-color: rgba(92, 229, 245, 0.7);
-  background: rgba(8, 182, 232, 0.16);
-}
-.aw-holo-chip.on {
+.aw-forge-chip:hover { border-color: rgba(92, 229, 245, 0.75); background: rgba(8, 182, 232, 0.18); }
+.aw-forge-chip.on {
   border-color: #08b6e8;
-  background: rgba(8, 182, 232, 0.22);
+  background: rgba(8, 182, 232, 0.24);
   color: #ffffff;
-  box-shadow: -1.5px 0 0 rgba(232, 28, 46, 0.55);
+  box-shadow: -1.5px 0 0 rgba(232, 28, 46, 0.58);
 }
-.aw-holo-empty {
-  padding: 10px;
-  border-radius: 8px;
-  border: 1px dashed rgba(8, 182, 232, 0.24);
-  background: rgba(8, 14, 24, 0.5);
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.45;
-}
-.aw-holo-empty code { color: #5ce5f5; font-size: 10.5px; }
-.aw-holo-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.aw-holo-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 7px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(10, 16, 28, 0.65);
-  cursor: pointer;
-  font-size: 11.5px;
-}
-.aw-holo-row.on {
-  border-color: rgba(8, 182, 232, 0.68);
-  background: rgba(8, 182, 232, 0.14);
-}
-.aw-holo-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #08b6e8;
-  box-shadow: 0 0 6px #08b6e8;
-  flex: 0 0 auto;
-}
-.aw-holo-row.on .aw-holo-dot { background: #e81c2e; box-shadow: 0 0 6px #e81c2e; }
-.aw-holo-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #eaf6ff;
-  font-weight: 600;
-}
-.aw-holo-mini {
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  padding: 1px 4px;
-  font-size: 12px;
-  border-radius: 4px;
-}
-.aw-holo-mini:hover { color: #ffffff; background: rgba(255, 255, 255, 0.1); }
-.aw-holo-card {
-  padding: 9px;
-  border-radius: 9px;
-  background: rgba(7, 12, 22, 0.78);
-  border: 1px solid rgba(8, 182, 232, 0.34);
-  box-shadow: inset 0 0 0 1px rgba(232, 28, 46, 0.14);
-}
-.aw-holo-card-title {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #f0faff;
-}
-.aw-holo-card-sub {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10px;
-  color: #5ce5f5;
-  margin-top: 2px;
-}
-.aw-holo-stats {
-  display: flex;
-  justify-content: space-between;
-  padding: 5px 7px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10px;
-  color: var(--muted);
-}
-.aw-holo-stats b { color: #e8faff; }
-.aw-holo-xyz {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-}
-.aw-holo-xyz label {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10px;
-  font-weight: 700;
-}
-.aw-holo-xyz label.ax-x { color: #ff5468; }
-.aw-holo-xyz label.ax-y { color: #3df296; }
-.aw-holo-xyz label.ax-z { color: #38cfff; }
-.aw-holo-xyz input {
+.aw-forge-input, .aw-forge-ta {
   width: 100%;
-  min-width: 0;
   box-sizing: border-box;
-  padding: 4px 5px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(5, 9, 17, 0.85);
-  color: #ffffff;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(8, 182, 232, 0.3);
+  background: rgba(5, 9, 17, 0.88);
+  color: #eefaff;
   font-family: var(--mono, ui-monospace, monospace);
   font-size: 11px;
 }
-.aw-holo-slider {
+.aw-forge-ta { resize: vertical; line-height: 1.4; }
+.aw-forge-remix { display: flex; gap: 5px; }
+.aw-forge-slider {
   display: grid;
-  grid-template-columns: 74px 1fr 38px;
+  grid-template-columns: 78px 1fr 38px;
   align-items: center;
   gap: 6px;
   font-size: 10.5px;
   color: var(--muted);
 }
-.aw-holo-slider input[type="range"] { width: 100%; accent-color: #08b6e8; }
-.aw-holo-slider b {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10px;
-  color: #d8f6ff;
-  text-align: right;
-}
-.aw-holo-parts {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  max-height: 140px;
-  overflow-y: auto;
-}
-.aw-holo-part {
+.aw-forge-slider input[type="range"] { width: 100%; accent-color: #08b6e8; }
+.aw-forge-slider b { font-family: var(--mono, ui-monospace, monospace); font-size: 10px; color: #d8f6ff; text-align: right; }
+.aw-forge-parts { display: flex; flex-direction: column; gap: 3px; max-height: 132px; overflow-y: auto; }
+.aw-forge-part {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -6105,27 +5976,45 @@ body.core-on .aw-roamie-dock {
   text-align: left;
   cursor: pointer;
 }
-.aw-holo-part span {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 9.5px;
-  color: #5ce5f5;
-}
-.aw-holo-part.on {
-  border-color: #e81c2e;
-  background: rgba(232, 28, 46, 0.16);
-  color: #ffffff;
-}
-.aw-holo-ta {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px;
-  border-radius: 6px;
-  border: 1px solid rgba(8, 182, 232, 0.3);
-  background: rgba(5, 9, 17, 0.85);
-  color: #e8faff;
-  font-family: var(--mono, ui-monospace, monospace);
+.aw-forge-part span { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; color: #5ce5f5; }
+.aw-forge-part.on { border-color: #e81c2e; background: rgba(232, 28, 46, 0.16); color: #ffffff; }
+.aw-forge-empty {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(8, 182, 232, 0.25);
+  background: rgba(8, 14, 24, 0.5);
+  color: var(--muted);
   font-size: 11px;
-  resize: vertical;
+  line-height: 1.45;
+}
+.aw-forge-list { display: flex; flex-direction: column; gap: 4px; }
+.aw-forge-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 16, 28, 0.65);
+  cursor: pointer;
+  font-size: 11.5px;
+}
+.aw-forge-row:hover { border-color: rgba(8, 182, 232, 0.62); background: rgba(8, 182, 232, 0.12); }
+.aw-forge-dot { width: 7px; height: 7px; border-radius: 50%; background: #08b6e8; box-shadow: 0 0 6px #08b6e8; flex: 0 0 auto; }
+.aw-forge-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eaf6ff; font-weight: 600; }
+.aw-forge-tag { font-family: var(--mono, ui-monospace, monospace); font-size: 9px; color: #5ce5f5; opacity: 0.85; }
+.aw-forge-mini { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 1px 4px; font-size: 12px; border-radius: 4px; }
+.aw-forge-mini:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+#rightInspectorToggleBtn.on {
+  border-color: rgba(8, 182, 232, 0.72);
+  background: rgba(8, 182, 232, 0.18);
+  color: #e8faff;
+}
+.hs-root.hs-forge-clean > .hs-tabs,
+.hs-root.hs-forge-clean > .hs-bar,
+.hs-root.hs-forge-clean > .hs-bar-sub,
+.hs-root.hs-forge-clean > .hs-slots {
+  display: none !important;
 }
 
 /* ==========================================================================

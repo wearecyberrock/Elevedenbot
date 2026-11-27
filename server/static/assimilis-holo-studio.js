@@ -687,7 +687,7 @@ requestAnimationFrame(f);})();</script></body></html>`
       </div>` : '';
 
     return `
-      <div class="hs-root${obj.frameless ? ' hs-open-air' : ''}" id="hs-root-${id}" data-hs-theme="${esc(theme)}" data-hs-tab="${esc(tab)}" data-stop-pan="1">
+      <div class="hs-root${obj.frameless ? ' hs-open-air' : ''}${obj.forgeKind ? ' hs-forge-clean' : ''}" id="hs-root-${id}" data-hs-theme="${esc(theme)}" data-hs-tab="${esc(tab)}" data-stop-pan="1">
         ${tabsHtml}
         ${barHtml}
         ${subBarHtml}
@@ -2102,10 +2102,19 @@ requestAnimationFrame(f);})();</script></body></html>`
     obj.codeSrc = CODE_TEMPLATES[key];
     saveWorld(); refreshBody(id);
   }
-  function applyCodeSrc(id) {
+  function applyCodeSrc(id, nextCode) {
     const obj = getObj(id);
+    if (!obj) return;
+    if (typeof nextCode === 'string') {
+      obj.codeSrc = nextCode;
+      const ifr = document.getElementById('hs-code-frame-' + id);
+      if (ifr) ifr.srcdoc = nextCode;
+      else refreshBody(id);
+      saveWorld();
+      return;
+    }
     const ta = document.getElementById('hs-code-ta-' + id);
-    if (!obj || !ta) return;
+    if (!ta) return;
     obj.codeSrc = ta.value;
     saveWorld(); refreshBody(id);
   }
