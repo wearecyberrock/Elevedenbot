@@ -222,9 +222,10 @@ def test_hud_panels_accepts_3d_html_and_audio(tmp_path, monkeypatch):
 def test_core_and_canvas_static_wiring():
     cmd_js = (SERVER_DIR / "static" / "assimilis-command.js").read_text(encoding="utf-8")
     assert "id: 'hermes-ui'" in cmd_js
-    assert "id: 'holo-output'" in cmd_js
+    assert "id: 'holo-studio'" in cmd_js
+    assert "id: 'holo-output'" not in cmd_js
     assert "../hermes-ui/" in cmd_js
-    assert "../world?solo=output" in cmd_js
+    assert "../world?solo=holo_morph" in cmd_js
 
     notes_js = (SERVER_DIR / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
     assert "output:      { type: 'output' }" in notes_js

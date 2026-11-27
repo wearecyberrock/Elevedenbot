@@ -96,23 +96,12 @@
       "url": "/higgsfield"
     },
     {
-      "id": "holo-output",
-      "name": "Holo Output",
-      "category": "tool",
-      "subcategory": "3d",
-      "icon": "HO",
-      "desc": "Tool object · Iron Man / JARVIS hologram stage for 3D CAD, live code, charts, video & audio",
-      "status": "live",
-      "label": "tool · Canvas & Core",
-      "url": "/world?solo=output"
-    },
-    {
       "id": "holo-studio",
-      "name": "Holo Studio",
+      "name": "Holo Forge",
       "category": "tool",
       "subcategory": "3d",
-      "icon": "HS",
-      "desc": "Tool object · interactive 3D particle morph lab, AI shape chat, Image-to-Hologram & callouts",
+      "icon": "HF",
+      "desc": "Tool object · unified one-prompt 3D worlds, parametric CAD, animated signs, live code, charts & media",
       "status": "live",
       "label": "tool · Canvas & Core",
       "url": "/world?solo=holo_morph"

@@ -79,8 +79,7 @@
       <button class="aw-btn icon" id="quickPpuBtn" onclick="AssimilisWorld.spawnObject('ppu')" title="Add PPU (prompt processing unit)" aria-label="Add PPU"><span data-ic="chip"></span></button>
       <button class="aw-btn icon" id="quickNoteBtn" onclick="AssimilisWorld.spawnObject('note')" title="Add Note" aria-label="Add Note"><span data-ic="note"></span></button>
       <button class="aw-btn icon" id="quickAsciBtn" onclick="AssimilisWorld.spawnObject('asci')" title="Add ASCI (code: compile and run)" aria-label="Add ASCI"><span data-ic="code"></span></button>
-      <button class="aw-btn icon" id="quickHoloOutputBtn" onclick="AssimilisWorld.spawnObject('output')" title="Add Holo Output (Iron Man 3D / Code / Charts / Video / Audio)" aria-label="Add Holo Output"><span data-ic="galaxy"></span></button>
-      <button class="aw-btn icon" id="quickHoloStudioBtn" onclick="AssimilisWorld.spawnObject('holo_morph')" title="Add Holo Studio (Parametric 3D CAD · 3D/2D Graphs · Live Code · Media · 25K Swarm)" aria-label="Add Holo Studio"><span data-ic="radar"></span></button>
+      <button class="aw-btn icon" id="quickHoloStudioBtn" onclick="window.AssimilisHoloForge?AssimilisHoloForge.spawnWorld('world-earth'):AssimilisWorld.spawnObject('holo_morph')" title="Add Holo Forge (One-Prompt 3D Worlds · CAD · Animated Signs · Charts · Code · Media)" aria-label="Add Holo Forge"><span data-ic="radar"></span></button>
       <button class="aw-btn icon" id="quickFrameBtn" onclick="AssimilisWorld.spawnObject('frame')" title="Add Frame (group objects)" aria-label="Add Frame"><span data-ic="frame"></span></button>
     </span>
 

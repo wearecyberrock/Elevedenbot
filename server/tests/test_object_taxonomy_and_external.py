@@ -27,8 +27,8 @@ def test_four_pillar_taxonomy_strictly_separates_agents_tools_systems_and_extern
 
     # Exactly 8 real autonomous agents
     assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
-    # Tools are studios/editors/readers, NEVER agents
-    assert {"carmic", "higgsfield", "voicestudio", "openwhispr", "cap", "agent-reach", "holo-studio", "holo-output"} == tool_ids
+    # Tools are studios/editors/readers, NEVER agents (Holo Studio + Holo Output fused into single Holo Forge tool)
+    assert {"carmic", "higgsfield", "voicestudio", "openwhispr", "cap", "agent-reach", "holo-studio"} == tool_ids
     # Systems are OS centers/modes (Wha Gwan, Memory, Chappa, HES, UWI, Hermes WebUI), NEVER agents
     assert {"wahgwan", "memory", "chappa", "hes", "uwi", "hermes-ui"} == system_ids
     # Zero overlap across pillars
