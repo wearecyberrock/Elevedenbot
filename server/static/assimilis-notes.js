@@ -28729,7 +28729,137 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         openPortContextMenu(e.clientX, e.clientY, portEl.dataset.obj, portEl.dataset.port);
         return;
       }
+      if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const objEl = e.target.closest('.obj[data-obj-id]');
+      if (objEl) {
+        const objId = objEl.dataset.objId;
+        const obj = getObject(objId);
+        if (!obj) return;
+        e.preventDefault();
+        e.stopPropagation();
+        focusObjectZ(objId);
+        if (obj.type === 'holo_morph' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.openContextInspector === 'function') {
+          window.AssimilisHoloStudio.openContextInspector(objId, e.clientX, e.clientY);
+          return;
+        }
+        openCanvasObjectContextMenu(obj, e.clientX, e.clientY);
+        return;
+      }
+      // Right-click on open 3D space: summon any 3D CAD, 3D/2D graph, media, note, or agent right where clicked!
+      e.preventDefault();
+      e.stopPropagation();
+      openCanvasSpaceContextMenu(e.clientX, e.clientY);
     });
+
+    function openCanvasObjectContextMenu(obj, cx, cy) {
+      if (window.AssimilisHoloStudio && window.AssimilisHoloStudio.closeContextInspector) {
+        window.AssimilisHoloStudio.closeContextInspector();
+      }
+      const existing = document.getElementById('hsCtxPopover');
+      if (existing) existing.remove();
+      const pop = document.createElement('aside');
+      pop.id = 'hsCtxPopover';
+      pop.className = 'hs-ctx-pop';
+      pop.style.left = Math.max(12, Math.min(window.innerWidth - 290, cx)) + 'px';
+      pop.style.top = Math.max(60, Math.min(window.innerHeight - 320, cy)) + 'px';
+      pop.style.width = '276px';
+      const idJs = jsStr(obj.id);
+      const meta = TYPE_META[obj.type] || TYPE_META.note;
+      const zv = Math.round(Number(obj.zDepth) || 0);
+      pop.innerHTML = `
+        <div class="hs-ctx-head">
+          <div>
+            <div class="hs-ctx-title">${escHtml((obj.title || meta.label || obj.type).slice(0, 28))}</div>
+            <div class="hs-ctx-sub">${escHtml(String(obj.type || '').toUpperCase())} · DEPTH ${zv === 0 ? '0z' : (zv > 0 ? '+' + zv + 'z' : zv + 'z')}</div>
+          </div>
+          <button type="button" class="hs-btn" onclick="const p=document.getElementById('hsCtxPopover');if(p)p.remove()" aria-label="Close">×</button>
+        </div>
+        <div class="hs-ctx-body">
+          <div class="hs-ctx-sec">
+            <div class="hs-ctx-k">3D Spatial Depth</div>
+            <div class="hs-ctx-row">
+              <button type="button" class="hs-btn" style="flex:1" onclick="AssimilisWorld.nudgeObjectZ('${idJs}',-40)">Push Back (Z-)</button>
+              <button type="button" class="hs-btn" style="flex:1" onclick="AssimilisWorld.nudgeObjectZ('${idJs}',40)">Pull Front (Z+)</button>
+            </div>
+          </div>
+          <div class="hs-ctx-sec">
+            <div class="hs-ctx-k">Actions</div>
+            <div class="hs-ctx-row">
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.renameObject('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Rename</button>
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.openBeside('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Beside</button>
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.toggleMaximize('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Full View</button>
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.toggleCollapse('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">${obj.collapsed ? 'Expand' : 'Collapse'}</button>
+              <button type="button" class="hs-btn danger" onclick="AssimilisWorld.deleteObject('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Delete</button>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(pop);
+      const closePop = (ev) => {
+        if (!document.getElementById('hsCtxPopover')) { document.removeEventListener('pointerdown', closePop, true); return; }
+        if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener('pointerdown', closePop, true); }
+      };
+      setTimeout(() => document.addEventListener('pointerdown', closePop, true), 20);
+    }
+
+    function openCanvasSpaceContextMenu(cx, cy) {
+      if (window.AssimilisHoloStudio && window.AssimilisHoloStudio.closeContextInspector) {
+        window.AssimilisHoloStudio.closeContextInspector();
+      }
+      const existing = document.getElementById('hsCtxPopover');
+      if (existing) existing.remove();
+      const pt = clientToWorld(cx, cy);
+      const wx = Math.round(pt.x - 240);
+      const wy = Math.round(pt.y - 200);
+      const pop = document.createElement('aside');
+      pop.id = 'hsCtxPopover';
+      pop.className = 'hs-ctx-pop';
+      pop.style.left = Math.max(12, Math.min(window.innerWidth - 300, cx)) + 'px';
+      pop.style.top = Math.max(60, Math.min(window.innerHeight - 360, cy)) + 'px';
+      pop.style.width = '286px';
+      const cls = "const p=document.getElementById('hsCtxPopover');if(p)p.remove();";
+      pop.innerHTML = `
+        <div class="hs-ctx-head">
+          <div>
+            <div class="hs-ctx-title">Summon Into 3D Space</div>
+            <div class="hs-ctx-sub">OPEN SPACE · (${Math.round(pt.x)}, ${Math.round(pt.y)})</div>
+          </div>
+          <button type="button" class="hs-btn" onclick="${cls}" aria-label="Close">×</button>
+        </div>
+        <div class="hs-ctx-body">
+          <div class="hs-ctx-sec">
+            <div class="hs-ctx-k">Open-Air 3D CAD &amp; Graphs (No Card Box)</div>
+            <div class="hs-ctx-row">
+              <button type="button" class="hs-btn on" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-motor',frameless:true,title:'BLDC Motor CAD'})">3D Motor CAD</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-car',frameless:true,title:'Sports Car CAD'})">3D Car CAD</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-gearbox',frameless:true,title:'Planetary Gearbox'})">3D Gearbox</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-turbine',frameless:true,title:'Jet Turbine'})">3D Turbine</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-pcb',frameless:true,title:'Controller PCB'})">3D PCB</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'graph3d',cadPreset:'cad-surface',frameless:true,title:'3D Surface Graph'})">3D Surface</button>
+            </div>
+          </div>
+          <div class="hs-ctx-sec">
+            <div class="hs-ctx-k">2D Charts, Media &amp; Tools</div>
+            <div class="hs-ctx-row">
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:620,h:420,studioTab:'chart2d',frameless:false,drawer:'closed',title:'2D Chart'})">2D Chart</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('image',${wx},${wy})">Image</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('video',${wx},${wy})">Video</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('audio',${wx},${wy})">Audio</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('note',${wx},${wy})">Note</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('ai',${wx},${wy})">AI Brain</button>
+            </div>
+          </div>
+          <div class="hs-ctx-row" style="padding-top:4px;border-top:1px solid rgba(255,255,255,.09)">
+            <button type="button" class="hs-btn" style="flex:1" onclick="${cls}AssimilisWorld.toggleSpatial3D()">${spatialCam.enabled ? 'Switch 2D Flat' : 'Enable 3D Orbit'}</button>
+            <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.fitWorld()">Fit All</button>
+          </div>
+        </div>`;
+      document.body.appendChild(pop);
+      const closePop = (ev) => {
+        if (!document.getElementById('hsCtxPopover')) { document.removeEventListener('pointerdown', closePop, true); return; }
+        if (!pop.contains(ev.target)) { pop.remove(); document.removeEventListener('pointerdown', closePop, true); }
+      };
+      setTimeout(() => document.addEventListener('pointerdown', closePop, true), 20);
+    }
 
     // Double-click blank canvas to spawn a Note object; double-click port to cycle port mode
     vp.addEventListener('dblclick', (e) => {
@@ -28768,7 +28898,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         return;
       }
 
-      // 3) Object header drag
+      // 3) Object header / floating 3D grip drag (or Alt+Drag on any open-air 3D object)
       const headEl = e.target.closest('[data-drag]');
       if (headEl && !e.target.closest('button')) {
         const objId = headEl.dataset.drag;
@@ -28777,6 +28907,15 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         e.stopPropagation();
         startObjectDrag(e, objId);
         return;
+      }
+      if (e.altKey) {
+        const floatObj = e.target.closest('.obj.obj-holo-frameless[data-obj-id]');
+        if (floatObj) {
+          e.preventDefault();
+          e.stopPropagation();
+          startObjectDrag(e, floatObj.dataset.objId);
+          return;
+        }
       }
 
       // 4) Blank canvas pan (or Shift/Alt + Drag to 3D Spatial Orbit)

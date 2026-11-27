@@ -117,7 +117,7 @@ requestAnimationFrame(f);})();</script></body></html>`
       cadShowCallouts: ex.cadShowCallouts !== false,
       cadSelectedPart: ex.cadSelectedPart || '',
       cadOnTwos: !!ex.cadOnTwos,
-      frameless: !!ex.frameless,
+      frameless: ex.frameless !== undefined ? !!ex.frameless : true,
 
       // 2D Normal Chart state
       chart2dKind: ex.chart2dKind || 'line', // line | bar | area | scatter | donut | pie
@@ -146,12 +146,12 @@ requestAnimationFrame(f);})();</script></body></html>`
       particles: Number(ex.particles) || 2400,
       wireframe: ex.wireframe === false ? false : true,
       autoSpin: ex.autoSpin === false ? false : true,
-      showRings: ex.showRings === false ? false : true,
+      showRings: !!ex.showRings,
       tool: 'orbit',
       shapeKind: 'reticle',
       pin3d: true,
       selectedAnnId: null,
-      drawer: ex.drawer || 'params', // params | chat | spec | closed
+      drawer: ex.drawer || 'closed', // params | chat | spec | closed
       chat: Array.isArray(ex.chat) ? ex.chat : [
         { role: 'ai', text: 'Holo Studio online (Parametric CAD · 3D/2D Graphs · Live Code · Media · 25K GPU Swarm). Try "explode 80%", "gearbox", "2d bar chart 18 44 62 91", or ask AI to engineer any custom 3D CAD assembly.' }
       ],
@@ -679,14 +679,22 @@ requestAnimationFrame(f);})();</script></body></html>`
         ${(obj.slots.length > 1) ? `<span class="hs-slot-x" title="Delete slot" onclick="event.stopPropagation();AssimilisHoloStudio.deleteSlot('${idJs}',${idx})">×</span>` : ''}
       </span>`).join('');
 
+    const floatGrip = obj.frameless ? `
+      <div class="hs-float-grip" data-drag="${id}" title="Drag to move in 3D space · Drag model to rotate · Right-click anywhere for CAD Info &amp; Controls">
+        <span class="hs-fg-dot"></span>
+        <span class="hs-fg-name">${esc((obj.title || '3D HOLOGRAM').slice(0, 26))}</span>
+        <button type="button" class="hs-fg-btn" onclick="event.stopPropagation();const r=this.getBoundingClientRect();AssimilisHoloStudio.openContextInspector('${idJs}',r.left,r.bottom+6)" title="Open Info &amp; CAD Inspector (or Right-click anywhere)">⋮ Info</button>
+      </div>` : '';
+
     return `
-      <div class="hs-root" id="hs-root-${id}" data-hs-theme="${esc(theme)}" data-hs-tab="${esc(tab)}" data-stop-pan="1">
+      <div class="hs-root${obj.frameless ? ' hs-open-air' : ''}" id="hs-root-${id}" data-hs-theme="${esc(theme)}" data-hs-tab="${esc(tab)}" data-stop-pan="1">
         ${tabsHtml}
         ${barHtml}
         ${subBarHtml}
         <div class="hs-main">
           <div class="hs-stage" id="hs-stage-${id}" data-tool="${esc(obj.tool || 'orbit')}" tabindex="0">
             ${stageInnerHtml}
+            ${floatGrip}
           </div>
           <aside class="hs-drawer${drawer === 'closed' ? ' hidden' : ''}">
             <div class="hs-drawer-head">
@@ -944,7 +952,7 @@ requestAnimationFrame(f);})();</script></body></html>`
     }
 
     const onDown = (e) => {
-      if (e.button === 2) return;
+      if (e.button === 2 || e.altKey) return;
       e.stopPropagation();
       const r = cv.getBoundingClientRect();
       const mx = e.clientX - r.left, my = e.clientY - r.top;
@@ -1083,25 +1091,18 @@ requestAnimationFrame(f);})();</script></body></html>`
         ctx.stroke();
       }
 
-      // 2. Agentsar CMYK × JARVIS Orbital Rings (disabled in Graphite)
-      if (!C.flat && live.showRings !== false) {
-        const ringR = Math.min(w, h) * 0.38;
-        [
-          { r: ringR,        col: C.ringA, dash: [8, 9],  ang: t * 0.18,  tilt: 0.34, ox: 2.5 },
-          { r: ringR * 1.12, col: C.ringB, dash: [14, 11], ang: -t * 0.14, tilt: 0.26, ox: -2.5 },
-          { r: ringR * 1.24, col: C.ringC, dash: [3, 8],  ang: t * 0.09,  tilt: 0.42, ox: 0 }
-        ].forEach((rg) => {
-          ctx.save();
-          ctx.translate(cx + rg.ox, cy);
-          ctx.strokeStyle = rg.col;
-          ctx.globalAlpha = 0.28;
-          ctx.lineWidth = 1.2;
-          ctx.setLineDash(rg.dash);
-          ctx.beginPath();
-          ctx.ellipse(0, 0, rg.r, rg.r * rg.tilt, Math.sin(rg.ang) * 0.18, 0, TAU);
-          ctx.stroke();
-          ctx.restore();
-        });
+      // 2. Subtle static holographic floor projection under the 3D object (zero spinning background clutter)
+      if (!C.flat && live.frameless) {
+        ctx.save();
+        const gr = ctx.createRadialGradient(cx, h * 0.80, 4, cx, h * 0.80, Math.min(w, h) * 0.34);
+        gr.addColorStop(0, `rgba(${C.c1[0]},${C.c1[1]},${C.c1[2]},0.16)`);
+        gr.addColorStop(0.55, `rgba(${C.c2[0]},${C.c2[1]},${C.c2[2]},0.05)`);
+        gr.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.ellipse(cx, h * 0.80, Math.min(w, h) * 0.34, Math.min(w, h) * 0.09, 0, 0, TAU);
+        ctx.fill();
+        ctx.restore();
       }
 
       // 3. Render CAD 3D Geometry (WebGL2 Fresnel + Laser Slice OR 2D Canvas Fallback)
@@ -2347,10 +2348,203 @@ requestAnimationFrame(f);})();</script></body></html>`
     obj.studioTab = 'swarm'; obj.mode = 'text'; obj.text = s.toUpperCase().slice(0, 16);
     saveWorld(); refreshBody(obj.id); return true;
   }
+  // ---- JARVIS × Agentsar Right-Click Holographic Inspector Popup (Open-Space 3D Controls) --------------------------
+  let ctxPopObjId = null;
+  let ctxPopPos = { x: 240, y: 140 };
+
+  function closeContextInspector() {
+    ctxPopObjId = null;
+    const el = document.getElementById('hsCtxPopover');
+    if (el) el.remove();
+  }
+
+  function refreshOpenInspector(id) {
+    if (ctxPopObjId && ctxPopObjId === id && document.getElementById('hsCtxPopover')) {
+      openContextInspector(id, ctxPopPos.x, ctxPopPos.y, true);
+    }
+  }
+
+  const _origRefreshBody = refreshBody;
+  refreshBody = function (id) {
+    _origRefreshBody(id);
+    refreshOpenInspector(id);
+  };
+
+  function runCtxPrompt(id) {
+    const obj = getObj(id);
+    const inp = document.getElementById('hs-ctx-prompt');
+    if (!obj || !inp) return;
+    const prompt = inp.value.trim();
+    if (!prompt) return;
+    inp.value = '';
+    const instant = tryInstantLocalCommand(obj, prompt);
+    if (instant) {
+      obj.chat = (obj.chat || []).concat([{ role: 'user', text: prompt }, { role: 'ai', text: instant }]);
+      saveWorld();
+      refreshBody(id);
+      return;
+    }
+    // Delegate to full AI CAD generator
+    const chatInp = document.getElementById('hs-chatinput-' + id);
+    if (chatInp) { chatInp.value = prompt; sendChat(id); }
+    else {
+      const fb = proceduralFallbackSpec(prompt);
+      applyParsedHolo(obj, fb);
+      obj.chat = (obj.chat || []).concat([{ role: 'user', text: prompt }, { role: 'ai', text: fb.reply }]);
+      saveWorld();
+      refreshBody(id);
+    }
+  }
+
+  function openContextInspector(id, clientX, clientY, keepPos) {
+    const obj = getObj(id);
+    if (!obj) return;
+    ctxPopObjId = id;
+    if (!keepPos) {
+      ctxPopPos = {
+        x: Math.max(12, Math.min(window.innerWidth - 336, Number(clientX) || 240)),
+        y: Math.max(60, Math.min(window.innerHeight - 460, Number(clientY) || 140))
+      };
+    }
+
+    let pop = document.getElementById('hsCtxPopover');
+    if (!pop) {
+      pop = document.createElement('aside');
+      pop.id = 'hsCtxPopover';
+      pop.className = 'hs-ctx-pop';
+      pop.setAttribute('role', 'dialog');
+      pop.setAttribute('aria-label', '3D Object Inspector');
+      document.body.appendChild(pop);
+      const onOutside = (e) => {
+        if (!document.getElementById('hsCtxPopover')) {
+          document.removeEventListener('pointerdown', onOutside, true);
+          return;
+        }
+        if (!pop.contains(e.target)) closeContextInspector();
+      };
+      const onEsc = (e) => {
+        if (e.key === 'Escape') {
+          closeContextInspector();
+          document.removeEventListener('keydown', onEsc);
+        }
+      };
+      setTimeout(() => {
+        document.addEventListener('pointerdown', onOutside, true);
+        document.addEventListener('keydown', onEsc);
+      }, 20);
+    }
+
+    const idJs = jsStr(obj.id);
+    const tab = resolveTab(obj);
+    const isCad = tab === 'cad' || tab === 'graph3d';
+    const asm = isCad ? buildCurrentAssembly(obj) : null;
+    const tris = asm ? (asm.parts || []).reduce((a, p) => a + ((p.mesh && (p.mesh.tris || p.mesh.F)) ? (p.mesh.tris || p.mesh.F).length : 0), 0) : 0;
+    const edges = asm ? (asm.parts || []).reduce((a, p) => a + ((p.mesh && (p.mesh.edges || p.mesh.E)) ? (p.mesh.edges || p.mesh.E).length : 0), 0) : 0;
+    const zv = Math.round(Number(obj.zDepth) || 0);
+    const explodePct = Math.round((obj.cadExplode || 0) * 100);
+    const clipAxis = obj.cadClipAxis || 'off';
+    const clipVal = typeof obj.cadClipVal === 'number' ? obj.cadClipVal : 0.15;
+
+    const presets = tab === 'graph3d'
+      ? [['cad-surface', '3D Surface z=f(x,y)'], ['cad-bars3d', '3D Bar Matrix']]
+      : [['cad-motor', 'BLDC Motor'], ['cad-turbine', 'Jet Turbine'], ['cad-gearbox', 'Planetary Gearbox'], ['cad-car', 'Sports Car'], ['cad-pcb', 'Controller PCB']]
+          .concat(obj.cadRecipe ? [['custom-cad', 'AI: ' + (obj.cadRecipe.name || 'Custom')]] : []);
+    const curPreset = (obj.cadRecipe && obj.cadPreset === 'custom-cad') ? 'custom-cad' : ((asm && asm.id) || 'cad-motor');
+
+    const slidersHtml = (asm && asm.params && asm.params.length)
+      ? `<div class="hs-ctx-sec"><div class="hs-ctx-k">Live Parameters</div>${asm.params.map((pm) => {
+          const val = (obj.cadParams && obj.cadParams[pm.key] != null) ? Number(obj.cadParams[pm.key]) : Number(pm.val);
+          return `<label class="hs-param-row"><span class="hs-param-head"><span>${esc(pm.label)}</span><span class="hs-param-val" id="hs-ctx-pv-${esc(pm.key)}">${val}</span></span>
+            <input type="range" min="${pm.min}" max="${pm.max}" step="${pm.step}" value="${val}"
+              oninput="const s=document.getElementById('hs-ctx-pv-${jsStr(pm.key)}');if(s)s.textContent=this.value;AssimilisHoloStudio.setCadParam('${idJs}','${jsStr(pm.key)}',Number(this.value))"></label>`;
+        }).join('')}</div>` : '';
+
+    const partsHtml = (asm && asm.parts && asm.parts.length)
+      ? `<div class="hs-ctx-sec"><div class="hs-ctx-k"><span>Part Tree (${asm.parts.length})</span>${obj.cadSelectedPart ? `<button type="button" class="hs-btn" onclick="AssimilisHoloStudio.selectCadPart('${idJs}','')">All</button>` : ''}</div>
+          <div class="hs-part-list">${asm.parts.map((pt, idx) => `
+            <button type="button" class="hs-part-item${obj.cadSelectedPart === pt.id ? ' on' : ''}" onclick="AssimilisHoloStudio.selectCadPart('${idJs}','${jsStr(pt.id)}')">
+              <span><strong>${String(idx + 1).padStart(2, '0')}</strong> ${esc(pt.name)}</span>
+              <span class="hs-part-spec">${esc(pt.spec || '')}</span>
+            </button>`).join('')}</div></div>` : '';
+
+    const cadSection = isCad ? `
+      <div class="hs-ctx-sec">
+        <div class="hs-ctx-k"><span>Assembly / Model</span><span>${tris.toLocaleString()} tris · ${edges.toLocaleString()} edges</span></div>
+        <select class="hs-select" style="width:100%" onchange="AssimilisHoloStudio.setCadPreset('${idJs}',this.value)">
+          ${presets.map(([k, lbl]) => `<option value="${esc(k)}"${curPreset === k ? ' selected' : ''}>${esc(lbl)}</option>`).join('')}
+        </select>
+        <label class="hs-param-row" style="margin-top:4px">
+          <span class="hs-param-head"><span>Explode Assembly</span><span class="hs-param-val" id="hs-ctx-exv">${explodePct}%</span></span>
+          <input type="range" min="0" max="100" value="${explodePct}" oninput="const e=document.getElementById('hs-ctx-exv');if(e)e.textContent=this.value+'%';AssimilisHoloStudio.setCadExplode('${idJs}',this.value/100)">
+        </label>
+        <div class="hs-ctx-row" style="margin-top:4px">
+          <span style="font-size:10px;opacity:.72;min-width:42px">Slice:</span>
+          ${['off', 'x', 'y', 'z'].map((ax) => `<button type="button" class="hs-btn${clipAxis === ax ? ' on' : ''}" style="flex:1" onclick="AssimilisHoloStudio.setCadClipAxis('${idJs}','${ax}')">${ax.toUpperCase()}</button>`).join('')}
+        </div>
+        ${clipAxis !== 'off' ? `<input type="range" min="-120" max="120" value="${Math.round(clipVal * 100)}" style="width:100%;accent-color:var(--hs-c1);margin-top:3px" oninput="AssimilisHoloStudio.setCadClipVal('${idJs}',this.value/100)">` : ''}
+      </div>
+      ${slidersHtml}
+      ${partsHtml}
+      <div class="hs-ctx-sec">
+        <div class="hs-ctx-k">Display &amp; Export</div>
+        <div class="hs-ctx-row">
+          <button type="button" class="hs-btn${obj.cadShowSolid !== false ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleCadFlag('${idJs}','cadShowSolid')">Glass</button>
+          <button type="button" class="hs-btn${obj.cadShowWire !== false ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleCadFlag('${idJs}','cadShowWire')">Wire</button>
+          <button type="button" class="hs-btn${obj.cadShowCallouts !== false ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleCadFlag('${idJs}','cadShowCallouts')">Labels</button>
+          <button type="button" class="hs-btn${obj.autoSpin !== false ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleField('${idJs}','autoSpin')">Spin</button>
+          <button type="button" class="hs-btn${obj.cadOnTwos ? ' on' : ''}" onclick="AssimilisHoloStudio.toggleCadFlag('${idJs}','cadOnTwos')">${obj.cadOnTwos ? '12fps' : '60fps'}</button>
+        </div>
+        <div class="hs-ctx-row" style="margin-top:4px">
+          <button type="button" class="hs-btn" onclick="AssimilisHoloStudio.exportCad('${idJs}','stl')">Export .STL</button>
+          <button type="button" class="hs-btn" onclick="AssimilisHoloStudio.exportCad('${idJs}','obj')">Export .OBJ</button>
+          <button type="button" class="hs-btn" onclick="AssimilisHoloStudio.projectToCore('${idJs}')">→ Core</button>
+        </div>
+      </div>` : '';
+
+    pop.style.left = ctxPopPos.x + 'px';
+    pop.style.top = ctxPopPos.y + 'px';
+    pop.innerHTML = `
+      <div class="hs-ctx-head">
+        <div>
+          <div class="hs-ctx-title">${esc((asm ? asm.name : obj.title || '3D Object').slice(0, 30))}</div>
+          <div class="hs-ctx-sub">${esc(tab.toUpperCase())} · DEPTH ${zv === 0 ? '0z' : (zv > 0 ? '+' + zv + 'z' : zv + 'z')}</div>
+        </div>
+        <div style="display:flex;gap:3px;align-items:center">
+          <button type="button" class="hs-btn" onclick="AssimilisWorld.nudgeObjectZ('${idJs}',-40);AssimilisHoloStudio.openContextInspector('${idJs}',0,0,true)" title="Push back in 3D space">Z-</button>
+          <button type="button" class="hs-btn" onclick="AssimilisWorld.nudgeObjectZ('${idJs}',40);AssimilisHoloStudio.openContextInspector('${idJs}',0,0,true)" title="Pull forward in 3D space">Z+</button>
+          <button type="button" class="hs-btn" onclick="AssimilisHoloStudio.closeContextInspector()" aria-label="Close">×</button>
+        </div>
+      </div>
+      <div class="hs-ctx-body">
+        <div class="hs-ctx-sec">
+          <div class="hs-ctx-k">Workspace Mode</div>
+          <div class="hs-ctx-row">
+            ${[['cad', 'CAD 3D'], ['graph3d', '3D Graph'], ['chart2d', '2D Chart'], ['code', 'Code'], ['media', 'Media'], ['swarm', 'Swarm']].map(([k, l]) =>
+              `<button type="button" class="hs-btn${tab === k ? ' on' : ''}" onclick="AssimilisHoloStudio.setTab('${idJs}','${k}')">${l}</button>`).join('')}
+          </div>
+        </div>
+        ${cadSection}
+        <div class="hs-ctx-sec">
+          <div class="hs-ctx-k">AI Command (CAD / Explode / Slice / Chart)</div>
+          <form style="display:flex;gap:4px" onsubmit="event.preventDefault();AssimilisHoloStudio.runCtxPrompt('${idJs}')">
+            <input class="hs-input" id="hs-ctx-prompt" style="flex:1" placeholder="e.g. gearbox, explode 70%, 2d bar 12 45 88…">
+            <button type="submit" class="hs-btn on">Go</button>
+          </form>
+        </div>
+        <div class="hs-ctx-row" style="padding-top:4px;border-top:1px solid rgba(255,255,255,.09)">
+          <button type="button" class="hs-btn" style="flex:1" onclick="AssimilisHoloStudio.toggleFrameless('${idJs}')">${obj.frameless ? 'Open Workbench' : 'Float Open-Air'}</button>
+          <button type="button" class="hs-btn" onclick="AssimilisWorld.renameObject('${idJs}');AssimilisHoloStudio.closeContextInspector()">Rename</button>
+          <button type="button" class="hs-btn danger" onclick="AssimilisHoloStudio.closeContextInspector();AssimilisWorld.deleteObject('${idJs}')">Delete</button>
+        </div>
+      </div>`;
+  }
+
   function outputText(obj) { return obj ? currentSpecJson(obj) : ''; }
 
   window.AssimilisHoloStudio = {
     defaultData, buildBodyHtml, mount, stopInstance,
+    // Open-space Right-Click Holographic Inspector
+    openContextInspector, closeContextInspector, runCtxPrompt,
     // Unified CAD / 3D Graph / 2D Chart / Code / Media / Frameless controls
     setTab, setCadPreset, setCadParam, resetCadParams, setCadExplode, setCadClipAxis, setCadClipVal,
     selectCadPart, toggleCadFlag, toggleFrameless, exportCad,

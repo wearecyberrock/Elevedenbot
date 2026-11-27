@@ -153,18 +153,25 @@ def test_jarvis_agentsar_spatial_canvas_and_universal_popup_contracts():
     for el_id in ("worldSpatialBg", "spatial3dToggleBtn", "spatialResetBtn", "spatialCadenceBtn"):
         assert el_id in notes_html
 
-    # Agentsar / Spider-Verse CMYK palette + reduced-motion + hidden-tab pause + Graphite flat
-    assert "#08B6E8" in stage_js
-    assert "#E81C2E" in stage_js
-    assert "document.hidden" in stage_js
-    assert "prefers-reduced-motion" in stage_js
+    # Still 3D spatial background: ZERO idle requestAnimationFrame loops, clean Agentsar CMYK axes & Graphite flat
+    assert "requestAnimationFrame" not in stage_js
+    assert "rgba(8,182,232" in stage_js
+    assert "rgba(232,28,46" in stage_js
     assert "P.flat" in stage_js
 
-    # 3D Spatial Canvas camera + Z-depth + Universal Holo Popup Entrance on ALL objects
+    # Open-air 3D objects + Right-click holographic inspector popups
+    studio_js = (STATIC / "assimilis-holo-studio.js").read_text(encoding="utf-8")
+    assert "openContextInspector" in studio_js
+    assert "closeContextInspector" in studio_js
+    assert "hs-float-grip" in studio_js
+    assert "hs-ctx-pop" in studio_js
+
+    # 3D Spatial Canvas camera + Z-depth + Universal Holo Popup Entrance + Right-Click Space & Object Menus
     for sym in (
         "toggleSpatial3D", "resetSpatialAngle", "toggleSpatialCadence",
         "nudgeObjectZ", "getIncomingWireText", "startSpatialOrbit",
         "holo-spawn-in", "holo-spawn-fx", "--obj-z",
+        "openContextInspector", "openCanvasObjectContextMenu", "openCanvasSpaceContextMenu",
     ):
         assert sym in notes_js, f"Missing {sym} in assimilis-notes.js"
 

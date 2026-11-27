@@ -458,45 +458,165 @@
 }
 .hs-media-empty strong { display: block; color: var(--hs-c1, #e61478); margin-bottom: 4px; }
 
-/* Frameless Floating 3D Mode on Canvas (Stark Lab open-air projection) */
+/* True Open-Air 3D Mode on Canvas (ZERO card box, ZERO header, ZERO toolbars — Right-Click for Info & CAD!) */
 .obj.obj-holo-frameless {
   background: transparent !important;
-  border-color: transparent !important;
+  border: 0 !important;
   box-shadow: none !important;
   backdrop-filter: none !important;
+  overflow: visible !important;
 }
-.obj.obj-holo-frameless > .obj-head {
-  opacity: 0.14;
-  background: rgba(8, 6, 18, 0.76) !important;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--hs-c1, var(--core-glow, #e61478)) 48%, transparent);
-  transition: opacity 0.18s ease;
+.obj.obj-holo-frameless::after { display: none !important; }
+.obj.obj-holo-frameless > .obj-head,
+.obj.obj-holo-frameless > .obj-port,
+.obj.obj-holo-frameless > .port-badge,
+.obj.obj-holo-frameless > .obj-edge-r,
+.obj.obj-holo-frameless > .obj-edge-b {
+  display: none !important;
 }
-.obj.obj-holo-frameless:hover > .obj-head,
-.obj.obj-holo-frameless.selected > .obj-head { opacity: 1; }
+.obj.obj-holo-frameless > .obj-resize {
+  opacity: 0;
+  transition: opacity 0.16s ease;
+}
+.obj.obj-holo-frameless:hover > .obj-resize { opacity: 0.65; }
+.obj.obj-holo-frameless > .obj-body {
+  padding: 0 !important;
+  background: transparent !important;
+  height: 100% !important;
+}
 .obj.obj-holo-frameless .hs-root,
-.obj.obj-holo-frameless .hs-stage { background: transparent !important; }
+.obj.obj-holo-frameless .hs-stage {
+  background: transparent !important;
+}
 .obj.obj-holo-frameless .hs-tabs,
 .obj.obj-holo-frameless .hs-bar,
 .obj.obj-holo-frameless .hs-bar-sub,
 .obj.obj-holo-frameless .hs-drawer,
-.obj.obj-holo-frameless .hs-slots {
+.obj.obj-holo-frameless .hs-slots,
+.obj.obj-holo-frameless .hs-hud-pill {
+  display: none !important;
+}
+
+/* Subtle hover-only floating drag & inspect chip above open-air 3D objects */
+.hs-float-grip {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 9px;
+  border-radius: 999px;
+  background: rgba(8, 10, 22, 0.78);
+  border: 1px solid rgba(8, 182, 232, 0.44);
+  box-shadow: -2px 2px 0 rgba(232, 28, 46, 0.42), 2px -2px 0 rgba(8, 182, 232, 0.44);
+  color: #eef6ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  cursor: grab;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity 0.16s ease;
+  z-index: 8;
+  white-space: nowrap;
 }
-.obj.obj-holo-frameless:hover .hs-tabs,
-.obj.obj-holo-frameless:hover .hs-bar,
-.obj.obj-holo-frameless:hover .hs-bar-sub,
-.obj.obj-holo-frameless:hover .hs-drawer,
-.obj.obj-holo-frameless:hover .hs-slots,
-.obj.obj-holo-frameless.selected .hs-tabs,
-.obj.obj-holo-frameless.selected .hs-bar,
-.obj.obj-holo-frameless.selected .hs-bar-sub,
-.obj.obj-holo-frameless.selected .hs-drawer,
-.obj.obj-holo-frameless.selected .hs-slots {
+.hs-float-grip:active { cursor: grabbing; }
+.obj.obj-holo-frameless:hover .hs-float-grip,
+.obj.obj-holo-frameless.selected .hs-float-grip {
   opacity: 1;
   pointer-events: auto;
+}
+.hs-fg-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #08b6e8;
+  box-shadow: 0 0 6px #08b6e8;
+}
+.hs-fg-btn {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #5ce5f5;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 9.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+.hs-fg-btn:hover { background: rgba(8, 182, 232, 0.24); color: #fff; }
+
+/* JARVIS × Agentsar Right-Click Holographic Inspector Popover (open-space 3D controls) */
+.hs-ctx-pop {
+  position: fixed;
+  width: 316px;
+  max-width: calc(100vw - 24px);
+  max-height: min(76vh, 560px);
+  display: flex;
+  flex-direction: column;
+  z-index: 100020;
+  border-radius: 10px;
+  background: rgba(9, 10, 22, 0.94);
+  border: 1px solid rgba(8, 182, 232, 0.56);
+  box-shadow: -4px 4px 0 rgba(232, 28, 46, 0.50), 4px -4px 0 rgba(8, 182, 232, 0.52), 0 22px 54px rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(16px);
+  color: #f3f6ff;
+  font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-size: 11.5px;
+  overflow: hidden;
+  animation: holoPopIn 0.28s cubic-bezier(.22, 1.28, .36, 1) both;
+}
+.hs-ctx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(90deg, rgba(8, 182, 232, 0.14), rgba(232, 28, 46, 0.10));
+}
+.hs-ctx-title {
+  font-weight: 700;
+  font-size: 12px;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+}
+.hs-ctx-sub {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  color: #5ce5f5;
+  letter-spacing: 0.06em;
+  margin-top: 2px;
+}
+.hs-ctx-body {
+  padding: 9px 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.hs-ctx-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hs-ctx-k {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #5ce5f5;
+}
+.hs-ctx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 
 @keyframes hsLineDraw {
@@ -514,6 +634,23 @@
 }
 
 /* Flat Graphite theme override (AGENTS.md: quiet professional look, zero glow) */
+:root[data-core-theme="graphite"] .hs-ctx-pop {
+  background: #17181b;
+  border-color: #3a3d44;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  backdrop-filter: none;
+  animation: none;
+}
+:root[data-core-theme="graphite"] .hs-ctx-head { background: #1e2023; }
+:root[data-core-theme="graphite"] .hs-ctx-sub,
+:root[data-core-theme="graphite"] .hs-ctx-k,
+:root[data-core-theme="graphite"] .hs-fg-btn { color: #7aa7ee; }
+:root[data-core-theme="graphite"] .hs-float-grip {
+  background: #17181b;
+  border-color: #3a3d44;
+  box-shadow: none;
+}
+:root[data-core-theme="graphite"] .hs-fg-dot { background: #7aa7ee; box-shadow: none; }
 :root[data-core-theme="graphite"] .hs-root,
 .hs-root[data-hs-theme="graphite"] {
   background: #141518;
