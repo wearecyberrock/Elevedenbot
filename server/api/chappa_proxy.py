@@ -26,15 +26,18 @@ CHAPPA_PREFIX = "/chappa-v2"
 HOST = os.getenv("ASSIMILIS_CHAPPA_HOST", "127.0.0.1")
 PORT = int(os.getenv("ASSIMILIS_CHAPPA_PORT", "7480"))
 TIMEOUT = 60
-MAX_BODY = 4 * 1024 * 1024
-MAX_RESPONSE = 16 * 1024 * 1024
+MAX_BODY = 16 * 1024 * 1024
+MAX_RESPONSE = 32 * 1024 * 1024
 
 _HOP_HEADERS = frozenset({
     "connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
     "te", "trailer", "trailers", "transfer-encoding", "upgrade",
 })
 _DROP_IN = _HOP_HEADERS | {"host", "cookie", "authorization", "accept-encoding", "content-length", "x-hermes-csrf-token"}
-_DROP_OUT = _HOP_HEADERS | {"set-cookie", "content-length", "content-encoding", "content-security-policy", "x-frame-options"}
+_DROP_OUT = _HOP_HEADERS | {
+    "set-cookie", "content-length", "content-encoding",
+    "content-security-policy", "content-security-policy-report-only", "x-frame-options",
+}
 
 _SPAWN_LOCK = threading.Lock()
 _SPAWNED_PROC: subprocess.Popen | None = None
@@ -147,7 +150,10 @@ def status() -> dict[str, Any]:
         "mask_state": remote.get("mask_state", "IDLE"),
         "active_target": remote.get("active_target", ""),
         "open_alerts": remote.get("open_alerts", 0),
+        "findings_count": remote.get("findings_count", 0),
+        "workflows_count": remote.get("workflows_count", 0),
         "pins_count": remote.get("pins_count", 0),
+        "services": remote.get("services", {}),
         "bridges": remote.get("bridges", {}),
     }
 
@@ -170,6 +176,14 @@ def focus_globe(lat: float, lon: float, label: str = "TARGET") -> dict[str, Any]
 
 def defensive_check(host: str) -> dict[str, Any]:
     return _rpc("POST", "/api/chappa/telemetry/check", {"host": host})
+
+
+def list_vigil_workflows() -> dict[str, Any]:
+    return _rpc("GET", "/api/chappa/vigil/workflows")
+
+
+def list_vigil_findings() -> dict[str, Any]:
+    return _rpc("GET", "/api/chappa/vigil/findings")
 
 
 def proxy_http(handler: Any, method: str, parsed: Any) -> None:
@@ -197,7 +211,7 @@ def proxy_http(handler: Any, method: str, parsed: Any) -> None:
     if rel == "/api/chappa/events" and method == "GET":
         try:
             conn = http.client.HTTPConnection(HOST, PORT, timeout=60)
-            conn.request("GET", target_path, headers={"Accept": "text/event-stream"})
+            conn.request("GET", target_path, headers={"Accept": "text/event-stream", "X-Forwarded-Prefix": CHAPPA_PREFIX})
             resp = conn.getresponse()
             handler.send_response(resp.status)
             handler.send_header("Content-Type", "text/event-stream")
@@ -216,14 +230,18 @@ def proxy_http(handler: Any, method: str, parsed: Any) -> None:
         return
 
     body_bytes: bytes | None = None
-    if method in ("POST", "PUT", "PATCH"):
+    if method in ("POST", "PUT", "PATCH", "DELETE"):
         clen = int(handler.headers.get("Content-Length") or "0")
         if clen > MAX_BODY:
             handler.send_error(413, "Request too large")
             return
-        body_bytes = handler.rfile.read(clen) if clen > 0 else b""
+        if clen > 0:
+            body_bytes = handler.rfile.read(clen)
+        elif method in ("POST", "PUT", "PATCH"):
+            body_bytes = b""
 
     headers_in = {k: v for k, v in handler.headers.items() if k.lower() not in _DROP_IN}
+    headers_in["X-Forwarded-Prefix"] = CHAPPA_PREFIX
     try:
         conn = http.client.HTTPConnection(HOST, PORT, timeout=TIMEOUT)
         conn.request(method, target_path, body=body_bytes, headers=headers_in)

@@ -23345,6 +23345,9 @@ def handle_patch(handler, parsed) -> bool:
     if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
         from api import t3code_proxy
         return t3code_proxy.proxy_http(handler, "PATCH", parsed)
+    if parsed.path == "/chappa-v2" or parsed.path.startswith("/chappa-v2/"):
+        from api import chappa_proxy
+        return chappa_proxy.proxy_http(handler, "PATCH", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "PATCH", parsed)
@@ -23400,6 +23403,9 @@ def handle_delete(handler, parsed) -> bool:
     if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
         from api import t3code_proxy
         return t3code_proxy.proxy_http(handler, "DELETE", parsed)
+    if parsed.path == "/chappa-v2" or parsed.path.startswith("/chappa-v2/"):
+        from api import chappa_proxy
+        return chappa_proxy.proxy_http(handler, "DELETE", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "DELETE", parsed)
@@ -23463,6 +23469,9 @@ def handle_put(handler, parsed) -> bool:
     if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
         from api import t3code_proxy
         return t3code_proxy.proxy_http(handler, "PUT", parsed)
+    if parsed.path == "/chappa-v2" or parsed.path.startswith("/chappa-v2/"):
+        from api import chappa_proxy
+        return chappa_proxy.proxy_http(handler, "PUT", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "PUT", parsed)

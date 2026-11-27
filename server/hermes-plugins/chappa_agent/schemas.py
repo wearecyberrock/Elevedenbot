@@ -38,7 +38,7 @@ CHAPPA_GLOBE_FOCUS = {
 
 CHAPPA_DEFENSIVE_CHECK = {
     "name": "chappa_defensive_check",
-    "description": "Run a read-only defensive posture audit (DNS, TLS certificate, and HTTP security headers) on an authorized hostname and log findings to Vigil SOC & God's Eye View.",
+    "description": "Run a read-only defensive posture audit (DNS, TLS certificate, and HTTP security headers) on an authorized hostname and log findings to Full Vigil SOC & Full God's Eye View.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -46,4 +46,16 @@ CHAPPA_DEFENSIVE_CHECK = {
         },
         "required": ["host"],
     },
+}
+
+CHAPPA_VIGIL_WORKFLOWS = {
+    "name": "chappa_vigil_workflows",
+    "description": "List available Markdown WORKFLOW.md incident-response playbooks loaded in Chappa V2's Full Vigil AI SOC.",
+    "parameters": {"type": "object", "properties": {}, "required": []},
+}
+
+CHAPPA_VIGIL_FINDINGS = {
+    "name": "chappa_vigil_findings",
+    "description": "List recent security findings stored in Chappa V2's Full Vigil AI SOC PostgreSQL database.",
+    "parameters": {"type": "object", "properties": {}, "required": []},
 }

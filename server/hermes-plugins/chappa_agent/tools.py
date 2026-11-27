@@ -40,3 +40,11 @@ def chappa_globe_focus(args: dict[str, Any], **_kw: Any) -> str:
 def chappa_defensive_check(args: dict[str, Any], **_kw: Any) -> str:
     res = chappa_proxy.defensive_check(str(args.get("host") or ""))
     return json.dumps(res, indent=2)
+
+
+def chappa_vigil_workflows(args: dict[str, Any], **_kw: Any) -> str:
+    return json.dumps(chappa_proxy.list_vigil_workflows(), indent=2)
+
+
+def chappa_vigil_findings(args: dict[str, Any], **_kw: Any) -> str:
+    return json.dumps(chappa_proxy.list_vigil_findings(), indent=2)
