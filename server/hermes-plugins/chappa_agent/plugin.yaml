@@ -1,0 +1,8 @@
+name: chappa_agent
+version: 1.0.0
+description: Assimilis ↔ Chappa V2 communication layer (Vigil AI SOC triage, God's Eye 3D Globe focus, and defensive posture checks).
+provides_tools:
+  - chappa_status
+  - chappa_triage
+  - chappa_globe_focus
+  - chappa_defensive_check

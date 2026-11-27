@@ -1,7 +1,9 @@
-"""Assimilis Chappa V2 Proxy — standalone Cybersecurity Agent at /chappa-v2/ behind Assimilis login.
+"""Assimilis Chappa V2 Proxy & Communication Layer — standalone Cybersecurity Agent at /chappa-v2/.
 
-Auto-spawns local ``wearecyberrock/chappa-v2`` (127.0.0.1:7480) on demand and
-bridges Assimilis's unified SSO, model router, and Delegation Hub.
+Auto-spawns local ``wearecyberrock/chappa-v2`` (127.0.0.1:7480) on demand,
+proxies HTTP + live SSE events behind Assimilis's one login, and exposes
+Python bridge functions for Delegation Hub & the native ``chappa_agent``
+Hermes plugin.
 """
 from __future__ import annotations
 
@@ -52,9 +54,11 @@ def _chappa_dir() -> Path | None:
     return None
 
 
-def _tcp_listening(host: str = HOST, port: int = PORT, timeout: float = 0.25) -> bool:
+def _tcp_listening(host: str | None = None, port: int | None = None, timeout: float = 0.25) -> bool:
+    h = HOST if host is None else host
+    p = PORT if port is None else port
     try:
-        with socket.create_connection((host, port), timeout=timeout):
+        with socket.create_connection((h, p), timeout=timeout):
             return True
     except OSError:
         return False
@@ -112,20 +116,27 @@ def ensure_running() -> bool:
         return _tcp_listening()
 
 
+def _rpc(method: str, path: str, payload: dict[str, Any] | None = None, timeout: float = 15.0) -> dict[str, Any]:
+    if not ensure_running():
+        return {"ok": False, "error": "Chappa V2 runtime not found"}
+    try:
+        conn = http.client.HTTPConnection(HOST, PORT, timeout=timeout)
+        body = json.dumps(payload) if payload is not None else None
+        headers = {"Content-Type": "application/json"} if payload is not None else {}
+        conn.request(method, path, body=body, headers=headers)
+        resp = conn.getresponse()
+        raw = resp.read().decode("utf-8", errors="replace")
+        conn.close()
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else {"ok": False, "error": "Invalid JSON response"}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def status() -> dict[str, Any]:
     cdir = _chappa_dir()
     running = _tcp_listening()
-    remote: dict[str, Any] = {}
-    if running:
-        try:
-            conn = http.client.HTTPConnection(HOST, PORT, timeout=2.0)
-            conn.request("GET", "/api/chappa/status")
-            resp = conn.getresponse()
-            if resp.status == 200:
-                remote = json.loads(resp.read().decode("utf-8"))
-            conn.close()
-        except Exception:
-            remote = {}
+    remote = _rpc("GET", "/api/chappa/status", timeout=2.0) if running else {}
     return {
         "available": bool(running or cdir),
         "running": running,
@@ -136,23 +147,29 @@ def status() -> dict[str, Any]:
         "mask_state": remote.get("mask_state", "IDLE"),
         "active_target": remote.get("active_target", ""),
         "open_alerts": remote.get("open_alerts", 0),
+        "pins_count": remote.get("pins_count", 0),
+        "bridges": remote.get("bridges", {}),
     }
 
 
 def delegate_task(task: str, *, target: str = "", model: str = "") -> dict[str, Any]:
-    if not ensure_running():
-        return {"ok": False, "error": "Chappa V2 runtime not found"}
-    try:
-        conn = http.client.HTTPConnection(HOST, PORT, timeout=15.0)
-        body = json.dumps({"task": task, "target": target, "model": model, "source": "assimilis"})
-        conn.request("POST", "/api/chappa/command", body=body, headers={"Content-Type": "application/json"})
-        resp = conn.getresponse()
-        raw = resp.read().decode("utf-8", errors="replace")
-        conn.close()
-        data = json.loads(raw)
-        return data if isinstance(data, dict) else {"ok": False, "error": "Invalid Chappa response"}
-    except Exception as exc:
-        return {"ok": False, "error": str(exc)}
+    return _rpc("POST", "/api/chappa/chat", {"message": task, "target": target, "model": model, "source": "assimilis"})
+
+
+def triage_alert(title: str, *, target: str = "", severity: str = "medium", lat: float | None = None, lon: float | None = None) -> dict[str, Any]:
+    body: dict[str, Any] = {"title": title, "target": target, "severity": severity, "source": "assimilis"}
+    if lat is not None and lon is not None:
+        body["lat"] = lat
+        body["lon"] = lon
+    return _rpc("POST", "/api/chappa/vigil/triage", body)
+
+
+def focus_globe(lat: float, lon: float, label: str = "TARGET") -> dict[str, Any]:
+    return _rpc("POST", "/api/chappa/globe/focus", {"lat": lat, "lon": lon, "label": label})
+
+
+def defensive_check(host: str) -> dict[str, Any]:
+    return _rpc("POST", "/api/chappa/telemetry/check", {"host": host})
 
 
 def proxy_http(handler: Any, method: str, parsed: Any) -> None:
@@ -175,6 +192,28 @@ def proxy_http(handler: Any, method: str, parsed: Any) -> None:
     if not rel.startswith("/"):
         rel = "/" + rel
     target_path = rel + (f"?{parsed.query}" if parsed.query else "")
+
+    # Pass-through streaming for live SSE /api/chappa/events
+    if rel == "/api/chappa/events" and method == "GET":
+        try:
+            conn = http.client.HTTPConnection(HOST, PORT, timeout=60)
+            conn.request("GET", target_path, headers={"Accept": "text/event-stream"})
+            resp = conn.getresponse()
+            handler.send_response(resp.status)
+            handler.send_header("Content-Type", "text/event-stream")
+            handler.send_header("Cache-Control", "no-cache")
+            handler.send_header("Connection", "close")
+            handler.end_headers()
+            while True:
+                line = resp.readline()
+                if not line:
+                    break
+                handler.wfile.write(line)
+                handler.wfile.flush()
+            conn.close()
+        except Exception:
+            pass
+        return
 
     body_bytes: bytes | None = None
     if method in ("POST", "PUT", "PATCH"):
