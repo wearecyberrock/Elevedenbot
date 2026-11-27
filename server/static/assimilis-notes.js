@@ -9910,8 +9910,8 @@
     if (said) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(said); return; }
     const compHandled = stagedFiles.length || typeof maybeHandleCompanionCommand !== 'function' ? '' : maybeHandleCompanionCommand(text);
     if (compHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(compHandled); return; }
-    const holoHandled = stagedFiles.length || !(window.AssimilisHoloForge && typeof window.AssimilisHoloForge.handlePrompt === 'function')
-      ? '' : window.AssimilisHoloForge.handlePrompt(text);
+    const holoHandled = stagedFiles.length || !(window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.handlePrompt === 'function')
+      ? '' : window.AssimilisHoloStudio.handlePrompt(text);
     if (holoHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(holoHandled); return; }
     const done = stagedFiles.length ? null : runLocalCommand(text);
     if (input) { input.value = ''; autosizeCommand(); }
@@ -28662,8 +28662,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     document.querySelectorAll('.aw-obj-item').forEach((el) => {
       el.classList.toggle('selected', el.getAttribute('onclick')?.includes(objId));
     });
-    if ((obj.type === 'holo_morph' || obj.type === 'output') && window.AssimilisHoloForge && typeof window.AssimilisHoloForge.inspectObject === 'function') {
-      window.AssimilisHoloForge.inspectObject(objId, true);
+    if (obj.type === 'holo_morph' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.inspectObject === 'function') {
+      window.AssimilisHoloStudio.inspectObject(objId, true);
     }
   }
 
@@ -28744,23 +28744,20 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         e.preventDefault();
         e.stopPropagation();
         focusObjectZ(objId);
-        if (obj.type === 'holo_morph' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.openContextInspector === 'function') {
-          window.AssimilisHoloStudio.openContextInspector(objId, e.clientX, e.clientY);
+        if (obj.type === 'holo_morph' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.inspectObject === 'function') {
+          window.AssimilisHoloStudio.inspectObject(objId, true);
           return;
         }
         openCanvasObjectContextMenu(obj, e.clientX, e.clientY);
         return;
       }
-      // Right-click on open 3D space: summon any 3D CAD, 3D/2D graph, media, note, or agent right where clicked!
+      // Right-click on open 3D space: summon any 3D world, CAD, sign, chart, note, or agent right where clicked!
       e.preventDefault();
       e.stopPropagation();
       openCanvasSpaceContextMenu(e.clientX, e.clientY);
     });
 
     function openCanvasObjectContextMenu(obj, cx, cy) {
-      if (window.AssimilisHoloStudio && window.AssimilisHoloStudio.closeContextInspector) {
-        window.AssimilisHoloStudio.closeContextInspector();
-      }
       const existing = document.getElementById('hsCtxPopover');
       if (existing) existing.remove();
       const pop = document.createElement('aside');
@@ -28808,9 +28805,6 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
 
     function openCanvasSpaceContextMenu(cx, cy) {
-      if (window.AssimilisHoloStudio && window.AssimilisHoloStudio.closeContextInspector) {
-        window.AssimilisHoloStudio.closeContextInspector();
-      }
       const existing = document.getElementById('hsCtxPopover');
       if (existing) existing.remove();
       const pt = clientToWorld(cx, cy);
@@ -28835,12 +28829,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="hs-ctx-sec">
             <div class="hs-ctx-k">One-Prompt 3D Worlds &amp; Animated Signs</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn on" onclick="${cls}AssimilisHoloForge.spawnWorld('world-earth')">Holo-Earth</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnWorld('world-cybercity')">CyberCity</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnWorld('world-island')">Neon Island</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnWorld('world-blackhole')">Black Hole</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnSign({text:'CYBERROCK',sub:'STARK LAB 3D SIGN',style:'hologram',motion:'pulse'})">Animated Sign</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnCad('cad-motor','BLDC Motor CAD')">3D Motor CAD</button>
+              <button type="button" class="hs-btn on" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-earth')">Holo-Earth</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-cybercity')">CyberCity</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-island')">Neon Island</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-blackhole')">Black Hole</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnSign({text:'CYBERROCK',sub:'STARK LAB SIGN'})">Animated Sign</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnCad('cad-motor','BLDC Motor CAD')">3D Motor CAD</button>
             </div>
           </div>
           <div class="hs-ctx-sec">
@@ -28851,7 +28845,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('asci',${wx},${wy})">Code / ASCI</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('note',${wx},${wy})">Note</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('audio',${wx},${wy})">Audio</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloForge.spawnCad('cad-car','Sports Car CAD')">3D Car CAD</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnCad('cad-car','Sports Car CAD')">3D Car CAD</button>
             </div>
           </div>
           <div class="hs-ctx-row" style="padding-top:4px;border-top:1px solid rgba(255,255,255,.09)">
@@ -29810,24 +29804,24 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
 
     setSidebarTab(tab, ensureOpen) {
-      const next = (tab === 'creations' || tab === 'hologram') ? 'creations' : 'objects';
+      const next = (tab === 'holo' || tab === 'creations' || tab === 'hologram') ? 'holo' : 'objects';
       const sb = document.getElementById('worldSidebar');
       const tObj = document.getElementById('sidebarTabObjects');
-      const tCr = document.getElementById('sidebarTabCreations');
+      const tHolo = document.getElementById('sidebarTabHolo');
       const pObj = document.getElementById('sidebarObjectsPane');
-      const pCr = document.getElementById('sidebarCreationsPanel');
+      const pHolo = document.getElementById('sidebarHoloPanel');
       if (sb) sb.dataset.tab = next;
       if (tObj) { tObj.classList.toggle('on', next === 'objects'); tObj.setAttribute('aria-selected', next === 'objects' ? 'true' : 'false'); }
-      if (tCr) { tCr.classList.toggle('on', next === 'creations'); tCr.setAttribute('aria-selected', next === 'creations' ? 'true' : 'false'); }
+      if (tHolo) { tHolo.classList.toggle('on', next === 'holo'); tHolo.setAttribute('aria-selected', next === 'holo' ? 'true' : 'false'); }
       if (pObj) pObj.classList.toggle('hidden', next !== 'objects');
-      if (pCr) pCr.classList.toggle('hidden', next !== 'creations');
+      if (pHolo) pHolo.classList.toggle('hidden', next !== 'holo');
       if (ensureOpen && !state.sidebarOpen) {
         state.sidebarOpen = true;
         renderSidebar();
         saveWorld();
       }
-      if (next === 'creations' && window.AssimilisHoloForge && typeof window.AssimilisHoloForge.renderCreationsLibrary === 'function') {
-        window.AssimilisHoloForge.renderCreationsLibrary();
+      if (next === 'holo' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.renderLeftPanel === 'function') {
+        window.AssimilisHoloStudio.renderLeftPanel();
       }
     },
 
@@ -29933,7 +29927,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-label">2 · Tool Objects — Studios, Media &amp; Research</div>
         ${TOOL_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         ${toolPlugins}
-        <button onclick="window.AssimilisHoloForge?AssimilisHoloForge.spawnWorld('world-earth'):AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Forge (3D Worlds · CAD · Signs · Code · Media)</strong><span class="sub">One-prompt 3D worlds, exploded parametric CAD, animated signs, live code, charts &amp; .HTML/.PNG/.WEBM/.STL export</span></div></button>
+        <button onclick="window.AssimilisHoloStudio?AssimilisHoloStudio.spawnWorld('world-earth'):AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Forge (3D Worlds · CAD · Signs · Code · Media)</strong><span class="sub">One-prompt 3D worlds, exploded parametric CAD, animated signs, live code, charts &amp; .HTML/.PNG/.WEBM/.STL export</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>

@@ -580,39 +580,27 @@
   color: var(--gr-9);
   box-shadow: none;
 }
-:root[data-core-theme="graphite"] .aw-right-inspector {
-  background: var(--gr-1);
-  border-left-color: var(--gr-4);
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-}
-:root[data-core-theme="graphite"] .aw-ri-head {
-  background: var(--gr-2);
-  border-bottom-color: var(--gr-4);
-}
-:root[data-core-theme="graphite"] .aw-forge-headcard {
+:root[data-core-theme="graphite"] .aw-holo-card {
   background: var(--gr-2);
   border-color: var(--gr-4);
   box-shadow: none;
 }
-:root[data-core-theme="graphite"] .aw-forge-chip {
+:root[data-core-theme="graphite"] .aw-holo-chip {
   background: var(--gr-2);
   border-color: var(--gr-4);
   color: var(--gr-8);
   box-shadow: none;
 }
-:root[data-core-theme="graphite"] .aw-forge-chip.on {
+:root[data-core-theme="graphite"] .aw-holo-chip.on {
   background: var(--gr-accent-soft);
   border-color: var(--gr-accent);
   color: var(--gr-9);
   box-shadow: none;
 }
-:root[data-core-theme="graphite"] .aw-forge-dot { box-shadow: none; background: var(--gr-accent); }
-:root[data-core-theme="graphite"] .aw-ri-title,
-:root[data-core-theme="graphite"] .aw-forge-k,
-:root[data-core-theme="graphite"] .aw-forge-sub,
-:root[data-core-theme="graphite"] .aw-forge-tag { color: var(--gr-accent); }
+:root[data-core-theme="graphite"] .aw-holo-dot { box-shadow: none; background: var(--gr-accent); }
+:root[data-core-theme="graphite"] .aw-holo-k,
+:root[data-core-theme="graphite"] .aw-holo-sub,
+:root[data-core-theme="graphite"] .aw-holo-tag { color: var(--gr-accent); }
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-core-theme="graphite"] :is(.holo, .holo.dismiss, .core-reactor *, .cmd-menu, .core-card, .aw-modal, .aw-menu, .aw-maximized-stage .obj.maximized) { animation: none !important; }

@@ -114,18 +114,20 @@ def test_unified_holo_studio_and_webgl_cad_contracts():
     studio_js = (STATIC / "assimilis-holo-studio.js").read_text(encoding="utf-8")
     webgl_js = (STATIC / "assimilis-holo-webgl.js").read_text(encoding="utf-8")
 
-    # All 6 unified modes exist in Holo Studio
-    for tab in ("'cad'", "'graph3d'", "'chart2d'", "'code'", "'media'", "'swarm'"):
+    # All 6 unified modes exist in the ONE Holo Forge engine
+    for tab in ("'world'", "'cad'", "'sign'", "'chart2d'", "'code'", "'media'"):
         assert tab in studio_js
     # Sandboxed code execution NEVER uses allow-same-origin
     assert 'sandbox="allow-scripts"' in studio_js
     assert "allow-same-origin" not in studio_js
-    # Parametric CAD + Frameless Float + STL/OBJ + Wire Pull + Callouts + 12fps cadence
+    # Parametric CAD + 3D Worlds + Animated Signs + Creations Vault + Downloads
     for sym in (
+        "WORLD_PRESETS", "world-earth", "world-cybercity", "world-island", "world-blackhole",
+        "buildWorldHtml", "buildSignHtml", "spawnWorld", "spawnSign", "spawnCad", "spawnChart",
+        "inspectObject", "renderLeftPanel", "handlePrompt", "remixObject",
         "setCadPreset", "setCadParam", "setCadExplode", "setCadClipAxis",
-        "selectCadPart", "toggleFrameless", "exportCad", "saveCurrentToLibrary",
-        "set2DChartKind", "export2DSvg", "pullWiredData", "cadOnTwos",
-        "drawCallouts", "drawCad2DFallback", "projectToCore", "receivePayload",
+        "selectCadPart", "toggleFrameless", "exportCad", "exportHtml", "exportPng",
+        "exportSvg", "toggleRecordWebm", "saveToLibrary", "spawnFromLibrary", "receivePayload",
     ):
         assert sym in studio_js, f"Missing {sym} in assimilis-holo-studio.js"
     # WebGL2 Fresnel + Laser Cross-Section CAD renderer
@@ -144,14 +146,26 @@ def test_jarvis_agentsar_spatial_canvas_and_universal_popup_contracts():
     graphite_css = (STATIC / "brand" / "assimilis-graphite.css").read_text(encoding="utf-8")
 
     # Asset registration across shell & service workers
-    for fname in ("assimilis-cad.js", "assimilis-spatial-stage.js"):
+    for fname in ("assimilis-cad.js", "assimilis-spatial-stage.js", "assimilis-holo-studio.js"):
         assert fname in notes_html
         assert fname in sw_js
         assert fname in svc_js
 
-    # Spatial HUD & Stage elements
-    for el_id in ("worldSpatialBg", "spatial3dToggleBtn", "spatialResetBtn", "spatialCadenceBtn"):
-        assert el_id in notes_html
+    # Zero redundant duplicate hologram files or right-side panel
+    assert not (STATIC / "assimilis-3d-world.js").exists()
+    assert not (STATIC / "assimilis-holo-forge.js").exists()
+    assert "assimilis-3d-world.js" not in notes_html
+    assert "assimilis-holo-forge.js" not in notes_html
+    assert "worldRightInspector" not in notes_html
+    assert "rightInspectorToggleBtn" not in notes_html
+
+    # ONE Left Sidebar with Objects | Holo tabs + Spatial HUD & Stage elements
+    for el_id in (
+        "sidebarTabObjects", "sidebarTabHolo", "sidebarHoloCount",
+        "sidebarObjectsPane", "sidebarHoloPanel",
+        "worldSpatialBg", "spatial3dToggleBtn", "spatialResetBtn", "spatialCadenceBtn",
+    ):
+        assert el_id in notes_html, f"Missing {el_id} in notes.html"
 
     # Still 3D spatial background: ZERO idle requestAnimationFrame loops, clean Agentsar CMYK axes & Graphite flat
     assert "requestAnimationFrame" not in stage_js
@@ -159,31 +173,25 @@ def test_jarvis_agentsar_spatial_canvas_and_universal_popup_contracts():
     assert "rgba(232,28,46" in stage_js
     assert "P.flat" in stage_js
 
-    # Open-air 3D objects + Right-click holographic inspector popups
-    studio_js = (STATIC / "assimilis-holo-studio.js").read_text(encoding="utf-8")
-    assert "openContextInspector" in studio_js
-    assert "closeContextInspector" in studio_js
-    assert "hs-float-grip" in studio_js
-    assert "hs-ctx-pop" in studio_js
-
-    # 3D Spatial Canvas camera + Z-depth + Universal Holo Popup Entrance + Right-Click Space & Object Menus
+    # Wiring inside assimilis-notes.js (click/right-click -> Left Holo Panel, prompt -> AssimilisHoloStudio)
     for sym in (
         "toggleSpatial3D", "resetSpatialAngle", "toggleSpatialCadence",
         "nudgeObjectZ", "getIncomingWireText", "startSpatialOrbit",
         "holo-spawn-in", "holo-spawn-fx", "--obj-z",
-        "openContextInspector", "openCanvasObjectContextMenu", "openCanvasSpaceContextMenu",
+        "AssimilisHoloStudio.inspectObject", "AssimilisHoloStudio.handlePrompt",
+        "openCanvasObjectContextMenu", "openCanvasSpaceContextMenu",
     ):
         assert sym in notes_js, f"Missing {sym} in assimilis-notes.js"
 
-    # Holo popup approach keyframes & Agentsar CMYK styles
+    # Top-right docked .aw-hud (zero bottom prompt bar collision) + Transparent-OLED styles + Graphite flat
+    assert "top: calc(var(--topbar-h, 52px) + 12px); bottom: auto;" in notes_css
     assert "@keyframes holoObjApproach" in holo_css
     assert ".aw-viewport.spatial-3d" in notes_css
     assert "--ag-cyan: #08b6e8" in notes_css
     assert "--ag-crimson: #e81c2e" in notes_css
-
-    # Graphite strips spatial glow, halftone, and spawn animations cleanly
+    assert '.obj:not(.hs-frameless):not(.maximized)' in notes_css
     assert ':root[data-core-theme="graphite"] .aw-viewport::before' in graphite_css
-    assert ':root[data-core-theme="graphite"] .obj.holo-spawn-in' in graphite_css
+    assert ':root[data-core-theme="graphite"] .aw-holo-card' in graphite_css
 
 
 def test_hud_panels_accepts_cad_media():
@@ -196,51 +204,5 @@ def test_hud_panels_accepts_cad_media():
     assert status == 200
     assert ans.get("ok") is True
 
-
-def test_unified_holo_forge_worlds_signs_and_right_inspector():
-    notes_html = (STATIC / "notes.html").read_text(encoding="utf-8")
-    sw_js = (STATIC / "sw.js").read_text(encoding="utf-8")
-    svc_js = (STATIC / "service_worker.js").read_text(encoding="utf-8")
-    forge_js = (STATIC / "assimilis-holo-forge.js").read_text(encoding="utf-8")
-    notes_js = (STATIC / "assimilis-notes.js").read_text(encoding="utf-8")
-    notes_css = (STATIC / "assimilis-notes.css").read_text(encoding="utf-8")
-    graphite_css = (STATIC / "brand" / "assimilis-graphite.css").read_text(encoding="utf-8")
-
-    # Duplicate free-space 3D overlay removed (3 -> 1 fusion)
-    assert not (STATIC / "assimilis-3d-world.js").exists()
-    assert "assimilis-3d-world.js" not in notes_html
-    assert "assimilis-holo-forge.js" in notes_html
-    assert "assimilis-holo-forge.js" in sw_js
-    assert "assimilis-holo-forge.js" in svc_js
-
-    # Left Creations vault + Right Stark-Lab Inspector Drawer
-    for el_id in (
-        "sidebarTabObjects", "sidebarTabCreations", "sidebarCreationsCount",
-        "sidebarObjectsPane", "sidebarCreationsPanel",
-        "worldRightInspector", "worldRightInspectorBody", "rightInspectorToggleBtn",
-    ):
-        assert el_id in notes_html, f"Missing {el_id} in notes.html"
-
-    # 4 Interactive 3D Worlds + Animated Sign Studio + Downloads + AI Remix + Creations Vault
-    for sym in (
-        "window.AssimilisHoloForge", "world-earth", "world-cybercity",
-        "world-island", "world-blackhole", "buildWorldHtml", "buildSignHtml",
-        "spawnWorld", "spawnSign", "spawnCad", "inspectObject",
-        "saveObjectToLibrary", "spawnFromCreation", "handlePrompt",
-        "remixObject", "exportHtml", "exportPng", "toggleRecordWebm",
-    ):
-        assert sym in forge_js, f"Missing {sym} in assimilis-holo-forge.js"
-
-    # Wiring inside assimilis-notes.js (click hologram -> Right Inspector, prompt -> Holo Forge)
-    assert "AssimilisHoloForge.inspectObject" in notes_js
-    assert "AssimilisHoloForge.handlePrompt" in notes_js
-    assert "AssimilisHoloForge.spawnWorld(" in notes_js
-
-    # Right Inspector & Transparent-OLED CSS + Graphite flat zero-glow overrides
-    assert ".aw-right-inspector" in notes_css
-    assert ".aw-forge-headcard" in notes_css
-    assert '.obj:not(.hs-frameless):not(.maximized)' in notes_css
-    assert ':root[data-core-theme="graphite"] .aw-right-inspector' in graphite_css
-    assert ':root[data-core-theme="graphite"] .aw-forge-headcard' in graphite_css
 
 

@@ -412,9 +412,9 @@ button.aw-group-caret { background: none; border: 0; padding: 2px; border-radius
 .aw-group-head:focus-within .aw-group-actions { display: inline-flex; }
 .aw-obj-item:hover .aw-obj-ico, .aw-obj-item.selected .aw-obj-ico { color: var(--text); }
 
-/* Zoom HUD */
+/* Zoom & Depth HUD — cleanly docked top-right under topbar so bottom prompt bar has zero collisions */
 .aw-hud {
-  position: fixed; right: 14px; bottom: 14px; z-index: 950;
+  position: fixed; right: 14px; top: calc(var(--topbar-h, 52px) + 12px); bottom: auto; z-index: 950;
   display: flex; align-items: center; gap: 4px;
   padding: 4px; border-radius: 12px; border: 1px solid var(--line2);
   background: color-mix(in srgb, var(--panel) 94%, transparent); box-shadow: var(--shadow);
@@ -2842,11 +2842,10 @@ body.core-on .aw-toast {
 .aw-flowbar { bottom: 102px; }
 .aw-command.panel-open ~ .aw-flowbar { display: none; }
 body.has-maximized-obj .aw-command { display: none; }
-/* Prevent .aw-command + #cmdMeter (center, ~94px from bottom) from colliding with .aw-hud, .aw-roamie-dock & .rec-dock. */
+/* .aw-hud is cleanly docked top-right under topbar; keep docks clear of the prompt bar. */
 @media (max-width: 2100px) {
-  body:not(.core-on):not(.has-maximized-obj) .aw-hud { bottom: 108px; right: 14px; }
-  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock { bottom: 160px; right: 14px; }
-  body:not(.core-on):not(.has-maximized-obj) .rec-dock { bottom: 214px; right: 14px; }
+  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock { bottom: 108px; right: 14px; }
+  body:not(.core-on):not(.has-maximized-obj) .rec-dock { bottom: 162px; right: 14px; }
 }
 @media (max-width: 1024px) {
   .aw-viewport:not(.sidebar-closed) ~ .aw-command { left: 50%; width: min(760px, calc(100vw - 32px)); }
@@ -2854,9 +2853,9 @@ body.has-maximized-obj .aw-command { display: none; }
 @media (max-width: 680px) {
   .aw-command { bottom: 8px; width: calc(100vw - 16px); }
   .aw-cmd-panel { max-height: 62vh; }
-  body:not(.core-on):not(.has-maximized-obj) .aw-hud, .aw-hud { bottom: 96px; right: 8px; }
-  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock, .aw-roamie-dock { bottom: 146px; right: 8px; }
-  body:not(.core-on):not(.has-maximized-obj) .rec-dock, .rec-dock { bottom: 198px; right: 8px; }
+  .aw-hud { top: calc(var(--topbar-h, 52px) + 8px); right: 8px; bottom: auto; }
+  body:not(.core-on):not(.has-maximized-obj) .aw-roamie-dock, .aw-roamie-dock { bottom: 96px; right: 8px; }
+  body:not(.core-on):not(.has-maximized-obj) .rec-dock, .rec-dock { bottom: 148px; right: 8px; }
   .aw-flowbar { bottom: 96px; }
 }
 @media print { .aw-command { display: none !important; } }
@@ -5789,7 +5788,7 @@ body.core-on .aw-roamie-dock {
 }
 
 /* ==========================================================================
-   Unified Holo Forge — Left Creations Vault + Right Stark-Lab Inspector
+   ONE Unified Left Sidebar: Objects | Holo Inspector & Creations Vault
    ========================================================================== */
 .aw-side-tabs {
   display: grid;
@@ -5840,130 +5839,82 @@ body.core-on .aw-roamie-dock {
 .aw-side-badge.has-items { background: rgba(8, 182, 232, 0.28); color: #5ce5f5; }
 .aw-side-pane { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
 .aw-side-pane.hidden { display: none !important; }
-.aw-side-pane-holo { overflow-y: auto; padding: 10px 9px 18px; gap: 10px; }
+.aw-side-pane-holo { overflow-y: auto; padding: 10px 9px 22px; gap: 10px; }
 
-/* Collapsible Right Stark-Lab Inspector Drawer */
-.aw-right-inspector {
-  position: fixed;
-  top: var(--topbar-h, 52px);
-  right: 0;
-  bottom: 0;
-  width: 300px;
-  max-width: 90vw;
-  z-index: 42;
+.aw-holo-card {
   display: flex;
   flex-direction: column;
-  background: rgba(7, 11, 20, 0.86);
-  border-left: 1px solid rgba(8, 182, 232, 0.32);
-  backdrop-filter: blur(16px) saturate(1.18);
-  -webkit-backdrop-filter: blur(16px) saturate(1.18);
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.52);
-  transform: translateX(104%);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-.aw-right-inspector.open {
-  transform: translateX(0);
-  pointer-events: auto;
-}
-.aw-ri-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border-bottom: 1px solid rgba(8, 182, 232, 0.24);
-  background: rgba(5, 9, 18, 0.72);
-  flex: 0 0 auto;
-}
-.aw-ri-title {
-  font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: #5ce5f5;
-}
-.aw-ri-close {
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.04);
-  color: #d8eeff;
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 15px;
-  line-height: 1;
-}
-.aw-ri-close:hover { border-color: #e81c2e; color: #fff; }
-.aw-ri-body {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  padding: 10px 11px 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 11px;
-}
-
-/* Holo Forge Inspector & Creations Controls */
-.aw-forge-headcard {
-  padding: 10px;
+  gap: 7px;
+  padding: 9px;
   border-radius: 9px;
-  background: rgba(8, 15, 28, 0.78);
-  border: 1px solid rgba(8, 182, 232, 0.36);
+  background: rgba(8, 14, 26, 0.78);
+  border: 1px solid rgba(8, 182, 232, 0.34);
   box-shadow: inset 0 0 0 1px rgba(232, 28, 46, 0.14);
 }
-.aw-forge-title { font-size: 13px; font-weight: 700; color: #f2fbff; }
-.aw-forge-sub { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; color: #5ce5f5; margin-top: 2px; letter-spacing: 0.06em; }
-.aw-forge-sec { display: flex; flex-direction: column; gap: 6px; }
-.aw-forge-k { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; color: #5ce5f5; opacity: 0.9; }
-.aw-forge-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-.aw-forge-row-btns { display: flex; flex-wrap: wrap; gap: 5px; }
-.aw-forge-chip {
+.aw-holo-title { font-size: 12.5px; font-weight: 700; color: #f2fbff; }
+.aw-holo-sub { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; color: #5ce5f5; letter-spacing: 0.06em; margin-top: -4px; }
+.aw-holo-sec { display: flex; flex-direction: column; gap: 6px; }
+.aw-holo-k { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; color: #5ce5f5; opacity: 0.9; margin-top: 2px; }
+.aw-holo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.aw-holo-row-btns { display: flex; flex-wrap: wrap; gap: 4px; }
+.aw-holo-chip {
   flex: 1 1 auto;
-  min-width: 52px;
-  padding: 5px 7px;
+  min-width: 44px;
+  padding: 5px 6px;
   border-radius: 6px;
   border: 1px solid rgba(8, 182, 232, 0.28);
   background: rgba(10, 18, 32, 0.76);
   color: #d6eef8;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   cursor: pointer;
   text-align: center;
   transition: border-color 0.12s ease, background 0.12s ease;
 }
-.aw-forge-chip:hover { border-color: rgba(92, 229, 245, 0.75); background: rgba(8, 182, 232, 0.18); }
-.aw-forge-chip.on {
+.aw-holo-chip:hover { border-color: rgba(92, 229, 245, 0.75); background: rgba(8, 182, 232, 0.18); }
+.aw-holo-chip.on {
   border-color: #08b6e8;
   background: rgba(8, 182, 232, 0.24);
   color: #ffffff;
   box-shadow: -1.5px 0 0 rgba(232, 28, 46, 0.58);
 }
-.aw-forge-input, .aw-forge-ta {
+.aw-holo-link {
+  border: 0;
+  background: transparent;
+  color: #ff6b7d;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.aw-holo-link:hover { text-decoration: underline; }
+.aw-holo-input, .aw-holo-ta {
   width: 100%;
   box-sizing: border-box;
-  padding: 6px 8px;
+  padding: 5px 7px;
   border-radius: 6px;
   border: 1px solid rgba(8, 182, 232, 0.3);
   background: rgba(5, 9, 17, 0.88);
   color: #eefaff;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 11px;
-}
-.aw-forge-ta { resize: vertical; line-height: 1.4; }
-.aw-forge-remix { display: flex; gap: 5px; }
-.aw-forge-slider {
-  display: grid;
-  grid-template-columns: 78px 1fr 38px;
-  align-items: center;
-  gap: 6px;
   font-size: 10.5px;
+}
+.aw-holo-ta { resize: vertical; line-height: 1.4; }
+.aw-holo-remix { display: flex; gap: 5px; }
+.aw-holo-slider {
+  display: grid;
+  grid-template-columns: 72px 1fr 36px;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
   color: var(--muted);
 }
-.aw-forge-slider input[type="range"] { width: 100%; accent-color: #08b6e8; }
-.aw-forge-slider b { font-family: var(--mono, ui-monospace, monospace); font-size: 10px; color: #d8f6ff; text-align: right; }
-.aw-forge-parts { display: flex; flex-direction: column; gap: 3px; max-height: 132px; overflow-y: auto; }
-.aw-forge-part {
+.aw-holo-slider input[type="range"] { width: 100%; accent-color: #08b6e8; }
+.aw-holo-slider b { font-family: var(--mono, ui-monospace, monospace); font-size: 10px; color: #d8f6ff; text-align: right; }
+.aw-holo-parts { display: flex; flex-direction: column; gap: 3px; max-height: 128px; overflow-y: auto; }
+.aw-holo-part {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -5972,13 +5923,13 @@ body.core-on .aw-roamie-dock {
   border: 1px solid rgba(255, 255, 255, 0.06);
   background: rgba(255, 255, 255, 0.025);
   color: #d4e4f2;
-  font-size: 11px;
+  font-size: 10.5px;
   text-align: left;
   cursor: pointer;
 }
-.aw-forge-part span { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; color: #5ce5f5; }
-.aw-forge-part.on { border-color: #e81c2e; background: rgba(232, 28, 46, 0.16); color: #ffffff; }
-.aw-forge-empty {
+.aw-holo-part span { font-family: var(--mono, ui-monospace, monospace); font-size: 9.5px; color: #5ce5f5; }
+.aw-holo-part.on { border-color: #e81c2e; background: rgba(232, 28, 46, 0.16); color: #ffffff; }
+.aw-holo-empty {
   padding: 10px;
   border-radius: 8px;
   border: 1px dashed rgba(8, 182, 232, 0.25);
@@ -5987,8 +5938,8 @@ body.core-on .aw-roamie-dock {
   font-size: 11px;
   line-height: 1.45;
 }
-.aw-forge-list { display: flex; flex-direction: column; gap: 4px; }
-.aw-forge-row {
+.aw-holo-list { display: flex; flex-direction: column; gap: 4px; }
+.aw-holo-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -5997,25 +5948,14 @@ body.core-on .aw-roamie-dock {
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(10, 16, 28, 0.65);
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 11px;
 }
-.aw-forge-row:hover { border-color: rgba(8, 182, 232, 0.62); background: rgba(8, 182, 232, 0.12); }
-.aw-forge-dot { width: 7px; height: 7px; border-radius: 50%; background: #08b6e8; box-shadow: 0 0 6px #08b6e8; flex: 0 0 auto; }
-.aw-forge-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eaf6ff; font-weight: 600; }
-.aw-forge-tag { font-family: var(--mono, ui-monospace, monospace); font-size: 9px; color: #5ce5f5; opacity: 0.85; }
-.aw-forge-mini { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 1px 4px; font-size: 12px; border-radius: 4px; }
-.aw-forge-mini:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
-#rightInspectorToggleBtn.on {
-  border-color: rgba(8, 182, 232, 0.72);
-  background: rgba(8, 182, 232, 0.18);
-  color: #e8faff;
-}
-.hs-root.hs-forge-clean > .hs-tabs,
-.hs-root.hs-forge-clean > .hs-bar,
-.hs-root.hs-forge-clean > .hs-bar-sub,
-.hs-root.hs-forge-clean > .hs-slots {
-  display: none !important;
-}
+.aw-holo-row:hover { border-color: rgba(8, 182, 232, 0.62); background: rgba(8, 182, 232, 0.12); }
+.aw-holo-dot { width: 7px; height: 7px; border-radius: 50%; background: #08b6e8; box-shadow: 0 0 6px #08b6e8; flex: 0 0 auto; }
+.aw-holo-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eaf6ff; font-weight: 600; }
+.aw-holo-tag { font-family: var(--mono, ui-monospace, monospace); font-size: 9px; color: #5ce5f5; opacity: 0.85; }
+.aw-holo-mini { border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 1px 4px; font-size: 12px; border-radius: 4px; }
+.aw-holo-mini:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
 
 /* ==========================================================================
    Transparent-OLED JARVIS x Agentsar Unified Look for ALL Canvas Objects
