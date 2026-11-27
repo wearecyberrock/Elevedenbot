@@ -82,6 +82,11 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
     "companion": (
         "You are the Assimilis Companion (Roamies). Give a friendly, concise desktop-assistant reply."
     ),
+    "chappa-v2": (
+        "You are Chappa V2 (Assimilis Autonomous Cybersecurity Agent combining HackingTool v2, "
+        "God's Eye View 3D Globe, and Vigil AI SOC). Provide clear tactical recon/SOC verdicts, "
+        "IOC correlation, and safe authorization steps."
+    ),
 }
 
 _STRUCTURED_OUTPUT_INSTRUCTION = (
@@ -367,6 +372,8 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
         return "openmausbot", "Personal/workflow task routed to OpenMausBot"
     if re.search(r"\b(companion|roamies|desktop\s+sidekick)\b", s):
         return "companion", "Desktop companion task routed to Companion"
+    if re.search(r"\b(chappa[- ]?v?2|vigil|hacking\s*tools?|god'?s?\s*eye|cybersecurity|pentest|nmap|ioc|mitre|cve)\b", s):
+        return "chappa-v2", "Cybersecurity task routed to Chappa V2"
     if re.search(r"\b(osint|security\s+audit|vulnerability|threat|chappa|sekki|orchestrate|system)\b", s):
         return "hermes", "Core orchestration & system task routed to Hermes"
     return "openmausbot", "General personal agent task routed to OpenMausBot"
@@ -684,6 +691,26 @@ def _execute_single_agent(
                 chosen_model,
                 [{"role": "user", "content": full_prompt}],
                 system_prompt=f"You are {bot_name or 'MausBot'} inside OpenMausBot. Answer helpfully and concisely." + suffix,
+            )
+            out.update({"via": "assimilis_provider_fallback", "text": ans.get("text", ""), "model": ans.get("model", chosen_model)})
+
+    # 1b. Chappa V2 (standalone Cybersecurity Agent: 3D Mask + HackingTool + God's Eye + Vigil)
+    elif agent_id == "chappa-v2":
+        from api import chappa_proxy
+        _note("Dispatching cybersecurity task to Chappa V2…")
+        cres = chappa_proxy.delegate_task(full_prompt, model=chosen_model)
+        if cres.get("ok"):
+            out.update({
+                "via": "chappa-v2",
+                "mask_state": cres.get("mask_state", "IDLE"),
+                "text": cres.get("reply", ""),
+            })
+        else:
+            from api import assimilis_provider
+            ans = assimilis_provider.complete_text(
+                chosen_model,
+                [{"role": "user", "content": full_prompt}],
+                system_prompt=AGENT_PROFILES["chappa-v2"] + suffix,
             )
             out.update({"via": "assimilis_provider_fallback", "text": ans.get("text", ""), "model": ans.get("model", chosen_model)})
 

@@ -52,6 +52,17 @@
       "url": "/t3code/"
     },
     {
+      "id": "chappa-v2",
+      "name": "Chappa V2",
+      "category": "agent",
+      "subcategory": "security",
+      "icon": "CV",
+      "desc": "Autonomous Cybersecurity Agent · 3D Hacker Mask, HackingTool v2, God's Eye View & Vigil AI SOC",
+      "status": "live",
+      "label": "agent · on demand",
+      "url": "/chappa-v2/"
+    },
+    {
       "id": "bothq",
       "name": "Bot HQ",
       "category": "agent",

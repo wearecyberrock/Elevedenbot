@@ -16514,6 +16514,13 @@ def handle_get(handler, parsed) -> bool:
         # Assimilis V2: full T3 Code workspace behind Assimilis's one login (VPS & Desktop).
         from api import t3code_proxy
         return t3code_proxy.proxy_http(handler, handler.command, parsed)
+    if parsed.path == "/api/chappa-v2/status":
+        from api import chappa_proxy
+        return j(handler, chappa_proxy.status())
+    if parsed.path == "/chappa-v2" or parsed.path.startswith("/chappa-v2/"):
+        # Assimilis V2: Chappa V2 Cybersecurity Agent behind Assimilis's one login.
+        from api import chappa_proxy
+        return chappa_proxy.proxy_http(handler, handler.command, parsed)
     if parsed.path == "/api/openmausbot/status":
         from api import openmausbot_proxy
         return j(handler, openmausbot_proxy.status())
@@ -19150,6 +19157,15 @@ def handle_post(handler, parsed) -> bool:
         from api import t3code_proxy
         try:
             return t3code_proxy.proxy_http(handler, "POST", parsed)
+        finally:
+            if diag:
+                diag.finish()
+
+    if parsed.path == "/chappa-v2" or parsed.path.startswith("/chappa-v2/"):
+        # Assimilis V2: Chappa V2 Cybersecurity Agent POSTs behind Assimilis's one login + CSRF.
+        from api import chappa_proxy
+        try:
+            return chappa_proxy.proxy_http(handler, "POST", parsed)
         finally:
             if diag:
                 diag.finish()

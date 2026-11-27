@@ -1287,7 +1287,7 @@
 
 
   // Canonical 4-pillar sidebar group mapping for every object, app, and plugin.
-  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);
+  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign', 'chappa-v2']);
   const SYSTEM_APP_IDS = new Set(['wahgwan', 'chappa', 'hes', 'uwi', 'hermes-ui']);
   const TOOL_APP_IDS = new Set(['carmic', 'agent-reach']);
   const AGENT_PLUGIN_IDS = new Set(['roamies', 'hermes-bot-kit']);
@@ -15604,9 +15604,11 @@ Combine it into one answer for the owner: what the team found, the one decision 
     botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack agent (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
                     does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent', agentType: 'personal' },
     openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team agent workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
-                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
+                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' },
+    'chappa-v2':  { name: 'Chappa V2 · assimilated', tagline: 'Cybersecurity Agent (3D Hacker Mask · HackingTool v2 · God\'s Eye View · Vigil AI SOC)', glyph: 'shield', color: '#08b6e8',
+                    does: ['Live 3D Hacker Mask + threat badge (click Open for full Cyber Command Center)', 'HackingTool v2 recon piped live to God\'s Eye View 3D Globe & Vigil AI SOC', 'Standalone local-first agent on Hermes + Antigravity'], url: '../chappa-v2/', embed: '../chappa-v2/embed', liveEmbed: true, category: 'agent', agentType: 'coding' }
   };
-  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign'];
+  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'chappa-v2', 'opendesign'];
   const TOOL_APP_ORDER = ['carmic', 'agent-reach'];
   const SYSTEM_APP_ORDER = ['wahgwan', 'chappa', 'hes', 'uwi', 'hermes-ui'];
   const APP_ORDER = [...AGENT_APP_ORDER, ...TOOL_APP_ORDER, ...SYSTEM_APP_ORDER];
@@ -15680,9 +15682,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (obj.appId === 'quantgent') return buildQuantgentHtml(obj);
     if (obj.appId === 'agent-reach') return buildAgentReachHtml(obj);
     if (obj.appId === 'carmic') return buildCarmicHtml(obj);
-    if (obj.id === maximizedObjId && spec.embed) {
+    if ((obj.id === maximizedObjId || spec.liveEmbed) && spec.embed) {
       // Only while in full view: the tool page loads when you open it, never on the canvas.
-      return `<div class="app-frame-wrap"><iframe class="app-frame" src="${escHtml(spec.embed)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
+      return `<div class="app-frame-wrap" style="background:transparent"><iframe class="app-frame" allowtransparency="true" style="background:transparent;color-scheme:normal" src="${escHtml(spec.embed)}" title="${escHtml(spec.name)}" referrerpolicy="same-origin" allow="clipboard-write; fullscreen"></iframe></div>`;
     }
     const st = obj.appStatus || '';
     const brief = obj.appId === 'opendesign' && obj.designBrief
@@ -36778,6 +36780,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
     });
   }
+
+  window.addEventListener('message', (ev) => {
+    if (ev && ev.data && ev.data.chappaOpenFull) {
+      window.open('../chappa-v2/', '_blank');
+    }
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
