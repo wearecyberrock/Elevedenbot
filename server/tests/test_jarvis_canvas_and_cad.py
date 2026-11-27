@@ -195,3 +195,45 @@ def test_hud_panels_accepts_cad_media():
     ans, status = hud_panels.summon({"media": "cad", "title": "Motor CAD", "body": "cad-motor"})
     assert status == 200
     assert ans.get("ok") is True
+
+
+def test_unified_3d_world_left_inspector_and_transparent_oled():
+    notes_html = (STATIC / "notes.html").read_text(encoding="utf-8")
+    sw_js = (STATIC / "sw.js").read_text(encoding="utf-8")
+    svc_js = (STATIC / "service_worker.js").read_text(encoding="utf-8")
+    world3d_js = (STATIC / "assimilis-3d-world.js").read_text(encoding="utf-8")
+    notes_js = (STATIC / "assimilis-notes.js").read_text(encoding="utf-8")
+    notes_css = (STATIC / "assimilis-notes.css").read_text(encoding="utf-8")
+    graphite_css = (STATIC / "brand" / "assimilis-graphite.css").read_text(encoding="utf-8")
+
+    # Asset registration across shell & service workers
+    assert "assimilis-3d-world.js" in notes_html
+    assert "assimilis-3d-world.js" in sw_js
+    assert "assimilis-3d-world.js" in svc_js
+
+    # Left Sidebar Objects | Hologram tabs and inspector container
+    for el_id in ("sidebarTabObjects", "sidebarTabHologram", "sidebarHoloCount", "sidebarObjectsPane", "sidebarHoloPanel"):
+        assert el_id in notes_html, f"Missing {el_id} in notes.html"
+
+    # Shared 3D WebGL2 World + 3D XYZ Gizmo + Chat-first spawner + Stacking + Right-Click -> Left Inspector
+    for sym in (
+        "window.Assimilis3DWorld", "hitTestGizmo", "hitTestItem",
+        "stackSelectedOnPrevious", "handlePrompt", "exportSelected",
+        "renderInspector", "openLeftHoloPanel", "aw-holo-chart2d",
+        "WORLD_FACE_VS", "WORLD_FACE_FS",
+    ):
+        assert sym in world3d_js, f"Missing {sym} in assimilis-3d-world.js"
+
+    # Wiring inside assimilis-notes.js
+    assert "setSidebarTab(" in notes_js
+    assert "Assimilis3DWorld.handlePrompt" in notes_js
+    assert "Assimilis3DWorld.syncWorldCamera" in notes_js
+    assert "Assimilis3DWorld.addItem(" in notes_js
+
+    # Transparent-OLED JARVIS x Agentsar styling for all Canvas objects + Graphite flat zero-glow overrides
+    assert '.obj:not(.hs-frameless):not(.maximized)' in notes_css
+    assert '.aw-side-tabs' in notes_css
+    assert '.aw-holo-card' in notes_css
+    assert ':root[data-core-theme="graphite"] .aw-holo-card' in graphite_css
+    assert ':root[data-core-theme="graphite"] .aw-side-tab.on' in graphite_css
+

@@ -5787,3 +5787,409 @@ body.core-on .aw-roamie-dock {
   .aw-viewport.spatial-3d .obj:not(.maximized),
   :root:not([data-core-theme="graphite"]) .aw-topbar .aw-btn.primary { transition: none !important; }
 }
+
+/* ==========================================================================
+   Unified Shared 3D CAD Hologram Space + Left Hologram Inspector +
+   Transparent-OLED JARVIS x Agentsar Ecosystem for ALL Canvas Objects
+   ========================================================================== */
+.aw-world3d-canvas,
+.aw-world3d-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+.aw-world3d-overlay { z-index: 2; }
+.aw-world3d-charts {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+.aw-holo-chart2d {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 310px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(7, 12, 22, 0.78);
+  border: 1px solid rgba(8, 182, 232, 0.42);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.52), 0 0 18px rgba(8, 182, 232, 0.14), inset 0 0 0 1px rgba(232, 28, 46, 0.16);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+}
+.aw-holo-chart2d.selected {
+  border-color: rgba(92, 229, 245, 0.9);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.62), 0 0 24px rgba(8, 182, 232, 0.28), -2px 0 0 rgba(232, 28, 46, 0.45);
+}
+.aw-holo-chart2d-tag {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #5ce5f5;
+  margin-bottom: 6px;
+}
+
+/* Left Sidebar: Objects | Hologram Segmented Tabs */
+.aw-side-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 8px 8px 6px;
+  border-bottom: 1px solid rgba(8, 182, 232, 0.2);
+  background: rgba(6, 10, 18, 0.72);
+  flex: 0 0 auto;
+}
+.aw-side-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.aw-side-tab:hover { color: #e8f7ff; border-color: rgba(8, 182, 232, 0.35); }
+.aw-side-tab.on {
+  background: rgba(8, 182, 232, 0.16);
+  border-color: rgba(8, 182, 232, 0.65);
+  color: #e8faff;
+  box-shadow: inset 0 -2px 0 rgba(232, 28, 46, 0.55);
+}
+.aw-side-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--muted);
+}
+.aw-side-badge.has-items {
+  background: rgba(8, 182, 232, 0.28);
+  color: #5ce5f5;
+}
+.aw-side-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.aw-side-pane.hidden { display: none !important; }
+
+/* Left Hologram / CAD Inspector Panel */
+.aw-side-pane-holo {
+  overflow-y: auto;
+  padding: 10px 9px 18px;
+  gap: 10px;
+}
+.aw-holo-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.aw-holo-k {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #5ce5f5;
+  opacity: 0.88;
+  margin-top: 2px;
+}
+.aw-holo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.aw-holo-row-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.aw-holo-chip {
+  flex: 1 1 auto;
+  min-width: 54px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(8, 182, 232, 0.26);
+  background: rgba(10, 18, 32, 0.72);
+  color: #d6eef8;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.aw-holo-chip:hover {
+  border-color: rgba(92, 229, 245, 0.7);
+  background: rgba(8, 182, 232, 0.16);
+}
+.aw-holo-chip.on {
+  border-color: #08b6e8;
+  background: rgba(8, 182, 232, 0.22);
+  color: #ffffff;
+  box-shadow: -1.5px 0 0 rgba(232, 28, 46, 0.55);
+}
+.aw-holo-empty {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px dashed rgba(8, 182, 232, 0.24);
+  background: rgba(8, 14, 24, 0.5);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.aw-holo-empty code { color: #5ce5f5; font-size: 10.5px; }
+.aw-holo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.aw-holo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(10, 16, 28, 0.65);
+  cursor: pointer;
+  font-size: 11.5px;
+}
+.aw-holo-row.on {
+  border-color: rgba(8, 182, 232, 0.68);
+  background: rgba(8, 182, 232, 0.14);
+}
+.aw-holo-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #08b6e8;
+  box-shadow: 0 0 6px #08b6e8;
+  flex: 0 0 auto;
+}
+.aw-holo-row.on .aw-holo-dot { background: #e81c2e; box-shadow: 0 0 6px #e81c2e; }
+.aw-holo-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #eaf6ff;
+  font-weight: 600;
+}
+.aw-holo-mini {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 1px 4px;
+  font-size: 12px;
+  border-radius: 4px;
+}
+.aw-holo-mini:hover { color: #ffffff; background: rgba(255, 255, 255, 0.1); }
+.aw-holo-card {
+  padding: 9px;
+  border-radius: 9px;
+  background: rgba(7, 12, 22, 0.78);
+  border: 1px solid rgba(8, 182, 232, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(232, 28, 46, 0.14);
+}
+.aw-holo-card-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f0faff;
+}
+.aw-holo-card-sub {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10px;
+  color: #5ce5f5;
+  margin-top: 2px;
+}
+.aw-holo-stats {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10px;
+  color: var(--muted);
+}
+.aw-holo-stats b { color: #e8faff; }
+.aw-holo-xyz {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.aw-holo-xyz label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10px;
+  font-weight: 700;
+}
+.aw-holo-xyz label.ax-x { color: #ff5468; }
+.aw-holo-xyz label.ax-y { color: #3df296; }
+.aw-holo-xyz label.ax-z { color: #38cfff; }
+.aw-holo-xyz input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 4px 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(5, 9, 17, 0.85);
+  color: #ffffff;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+}
+.aw-holo-slider {
+  display: grid;
+  grid-template-columns: 74px 1fr 38px;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.aw-holo-slider input[type="range"] { width: 100%; accent-color: #08b6e8; }
+.aw-holo-slider b {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10px;
+  color: #d8f6ff;
+  text-align: right;
+}
+.aw-holo-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+.aw-holo-part {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.025);
+  color: #d4e4f2;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+.aw-holo-part span {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 9.5px;
+  color: #5ce5f5;
+}
+.aw-holo-part.on {
+  border-color: #e81c2e;
+  background: rgba(232, 28, 46, 0.16);
+  color: #ffffff;
+}
+.aw-holo-ta {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(8, 182, 232, 0.3);
+  background: rgba(5, 9, 17, 0.85);
+  color: #e8faff;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 11px;
+  resize: vertical;
+}
+
+/* ==========================================================================
+   Transparent-OLED JARVIS x Agentsar Unified Look for ALL Canvas Objects
+   (AI Brain, Delegation, OpenCode, Bot HQ, Higgsfield, Code/ASCI, Notes, Media)
+   ========================================================================== */
+:root:not([data-core-theme="graphite"]) .aw-sidebar {
+  background: rgba(7, 11, 20, 0.82);
+  border-right: 1px solid rgba(8, 182, 232, 0.28);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: 4px 0 28px rgba(0, 0, 0, 0.45);
+}
+
+:root:not([data-core-theme="graphite"]) .obj:not(.hs-frameless):not(.maximized) {
+  background: linear-gradient(165deg, rgba(10, 16, 28, 0.82), rgba(6, 10, 19, 0.76)) !important;
+  border: 1px solid rgba(8, 182, 232, 0.34) !important;
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.56),
+    0 0 0 1px rgba(232, 28, 46, 0.14) inset,
+    0 0 18px rgba(8, 182, 232, 0.09) !important;
+  backdrop-filter: blur(14px) saturate(1.16);
+  -webkit-backdrop-filter: blur(14px) saturate(1.16);
+}
+
+:root:not([data-core-theme="graphite"]) .obj:not(.hs-frameless):not(.maximized)::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(90deg, #08b6e8 14px, transparent 14px) 0 0 / 100% 2px no-repeat,
+    linear-gradient(180deg, #08b6e8 14px, transparent 14px) 0 0 / 2px 100% no-repeat,
+    linear-gradient(270deg, #e81c2e 14px, transparent 14px) 100% 0 / 100% 2px no-repeat,
+    linear-gradient(180deg, #e81c2e 14px, transparent 14px) 100% 0 / 2px 100% no-repeat,
+    linear-gradient(90deg, #e81c2e 14px, transparent 14px) 0 100% / 100% 2px no-repeat,
+    linear-gradient(0deg, #e81c2e 14px, transparent 14px) 0 100% / 2px 100% no-repeat,
+    linear-gradient(270deg, #08b6e8 14px, transparent 14px) 100% 100% / 100% 2px no-repeat,
+    linear-gradient(0deg, #08b6e8 14px, transparent 14px) 100% 100% / 2px 100% no-repeat;
+  opacity: 0.72;
+  z-index: 4;
+}
+
+:root:not([data-core-theme="graphite"]) .obj:not(.hs-frameless):not(.maximized):hover,
+:root:not([data-core-theme="graphite"]) .obj:not(.hs-frameless):not(.maximized).selected {
+  border-color: rgba(92, 229, 245, 0.72) !important;
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.65),
+    0 0 24px rgba(8, 182, 232, 0.22),
+    -1.5px 0 0 rgba(232, 28, 46, 0.42) !important;
+}
+
+:root:not([data-core-theme="graphite"]) .obj:not(.hs-frameless) > .obj-head {
+  background: rgba(6, 11, 22, 0.62) !important;
+  border-bottom: 1px solid rgba(8, 182, 232, 0.22) !important;
+}
+
+:root:not([data-core-theme="graphite"]) .obj:not(.hs-frameless) > .obj-body {
+  background: transparent !important;
+}
+
+/* Glowing Cyan Energy Wires */
+:root:not([data-core-theme="graphite"]) .aw-wires path {
+  filter: drop-shadow(0 0 4px rgba(8, 182, 232, 0.55));
+}
+

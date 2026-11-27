@@ -14,8 +14,8 @@
     })();
   </script>
   <title>Assimilis World — Modular Object Canvas &amp; AI Brain</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.63">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.63">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=0.50.64">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=0.50.64">
   <link rel="manifest" href="../manifest.json?v=install-v4" crossorigin="use-credentials">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,7 +23,7 @@
   <meta name="apple-mobile-web-app-title" content="Assimilis World">
   <link rel="apple-touch-icon" sizes="512x512" href="assimilis-app-512.png">
   <link rel="stylesheet" href="vendor/katex/0.16.22/katex.min.css">
-  <link rel="stylesheet" href="brand/assimilis-controls.css?v=0.50.63">
+  <link rel="stylesheet" href="brand/assimilis-controls.css?v=0.50.64">
   <!-- Deferred: it no longer holds up the first paint. The World boots on DOMContentLoaded, after it has run. -->
   <script defer src="vendor/katex/0.16.22/katex.min.js"></script>
   <script>
@@ -48,16 +48,16 @@
       } catch (e) {}
     })();
   </script>
-  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.50.63">
-  <link rel="stylesheet" href="brand/assimilis-skins.css?v=0.50.63">
-  <link rel="stylesheet" href="assimilis-notes.css?v=0.50.63">
-  <link rel="stylesheet" href="assimilis-holo.css?v=0.50.63">
-  <link rel="stylesheet" href="assimilis-holo-output.css?v=0.50.63">
-  <link rel="stylesheet" href="assimilis-holo-studio.css?v=0.50.63">
-  <link rel="stylesheet" href="assimilis-command.css?v=0.50.63">
-  <link rel="stylesheet" href="assimilis-delegation.css?v=0.50.63">
-  <link rel="stylesheet" href="brand/assimilis-graphite.css?v=0.50.63">
-  <link rel="stylesheet" href="vendor/all-agents-in-one/bothq-scoped.css?v=0.50.63">
+  <link rel="stylesheet" href="brand/assimilis-tokens.css?v=0.50.64">
+  <link rel="stylesheet" href="brand/assimilis-skins.css?v=0.50.64">
+  <link rel="stylesheet" href="assimilis-notes.css?v=0.50.64">
+  <link rel="stylesheet" href="assimilis-holo.css?v=0.50.64">
+  <link rel="stylesheet" href="assimilis-holo-output.css?v=0.50.64">
+  <link rel="stylesheet" href="assimilis-holo-studio.css?v=0.50.64">
+  <link rel="stylesheet" href="assimilis-command.css?v=0.50.64">
+  <link rel="stylesheet" href="assimilis-delegation.css?v=0.50.64">
+  <link rel="stylesheet" href="brand/assimilis-graphite.css?v=0.50.64">
+  <link rel="stylesheet" href="vendor/all-agents-in-one/bothq-scoped.css?v=0.50.64">
 </head>
 <body>
   <div class="aw-boot" id="awBoot" role="status" aria-label="Loading Assimilis World"><img src="brand/assimilis-eye-loading.svg" width="56" height="56" alt=""><span>Loading Assimilis World…</span></div>
@@ -100,19 +100,26 @@
   <nav class="aw-crumbs hidden" id="worldCrumbs" aria-label="Sub-canvas path"></nav>
   <div class="aw-proposals hidden" id="worldProposals" role="status" aria-live="polite"></div>
 
-  <!-- Resizable & Collapsible Sidebar: Library (World) > Object Groups > Objects -->
-  <aside class="aw-sidebar" id="worldSidebar">
-    <div class="aw-side-head aw-canvases-head">
-      <span>Canvases</span>
-      <button onclick="AssimilisWorld.createCanvasPrompt()" title="New canvas">+ Canvas</button>
+  <!-- Resizable & Collapsible Sidebar: Objects & Transparent-OLED Hologram CAD Inspector -->
+  <aside class="aw-sidebar" id="worldSidebar" data-tab="objects">
+    <div class="aw-side-tabs" role="tablist" aria-label="Sidebar mode">
+      <button type="button" class="aw-side-tab on" id="sidebarTabObjects" role="tab" aria-selected="true" onclick="AssimilisWorld.setSidebarTab('objects')">Objects</button>
+      <button type="button" class="aw-side-tab" id="sidebarTabHologram" role="tab" aria-selected="false" onclick="AssimilisWorld.setSidebarTab('hologram')">Hologram <span class="aw-side-badge" id="sidebarHoloCount">0</span></button>
     </div>
-    <div class="aw-canvases-list" id="sidebarCanvasesList"></div>
-    <div class="aw-side-head">
-      <span>Object Groups</span>
-      <button onclick="AssimilisWorld.addGroup()" title="New object group">+ Group</button>
+    <div class="aw-side-pane aw-side-pane-objects" id="sidebarObjectsPane">
+      <div class="aw-side-head aw-canvases-head">
+        <span>Canvases</span>
+        <button onclick="AssimilisWorld.createCanvasPrompt()" title="New canvas">+ Canvas</button>
+      </div>
+      <div class="aw-canvases-list" id="sidebarCanvasesList"></div>
+      <div class="aw-side-head">
+        <span>Object Groups</span>
+        <button onclick="AssimilisWorld.addGroup()" title="New object group">+ Group</button>
+      </div>
+      <div class="aw-side-body" id="sidebarTree"></div>
+      <div class="aw-side-foot" id="sidebarStats">0 objects · 0 wires</div>
     </div>
-    <div class="aw-side-body" id="sidebarTree"></div>
-    <div class="aw-side-foot" id="sidebarStats">0 objects · 0 wires</div>
+    <div class="aw-side-pane aw-side-pane-holo hidden" id="sidebarHoloPanel" role="tabpanel" aria-label="Hologram 3D CAD Inspector"></div>
     <div class="aw-side-resizer" id="sidebarResizer" title="Drag to resize sidebar"></div>
   </aside>
   <div class="aw-backdrop hidden" id="sidebarBackdrop" onclick="AssimilisWorld.toggleSidebar(false)"></div>
@@ -278,36 +285,37 @@
       })();
     }
   </script>
-  <script src="brand/assimilis-logo-live.js?v=0.50.63"></script>
-  <script src="brand/assimilis-eye.js?v=0.50.63"></script>
-  <script src="vendor/roamies/sfx.js?v=0.50.63"></script>
-  <script src="vendor/roamies/voice-out.js?v=0.50.63"></script>
-  <script src="vendor/roamies/markdown.js?v=0.50.63"></script>
-  <script src="vendor/roamies/core.js?v=0.50.63"></script>
-  <script src="vendor/roamies/glass.js?v=0.50.63"></script>
-  <script src="vendor/roamies/jarvis-look.js?v=0.50.63"></script>
-  <script src="vendor/roamies/pen.js?v=0.50.63"></script>
-  <script src="vendor/roamies/agent-tools.js?v=0.50.63"></script>
-  <script src="vendor/roamies/agent.js?v=0.50.63"></script>
-  <script src="vendor/roamies/10-dither.js?v=0.50.63"></script>
-  <script src="vendor/roamies/ink3d.js?v=0.50.63"></script>
-  <script src="vendor/roamies/world.js?v=0.50.63"></script>
-  <script src="vendor/roamies/ink.js?v=0.50.63"></script>
-  <script src="vendor/roamies/companion-ui.js?v=0.50.63"></script>
-  <script src="assimilis-holo-engine.js?v=0.50.63"></script>
-  <script src="assimilis-core.js?v=0.50.63"></script>
-  <script src="assimilis-jarvis.js?v=0.50.63"></script>
-  <script src="vendor/open-higgsfield/open-higgsfield.js?v=0.50.63"></script>
-  <script src="vendor/all-agents-in-one/all-agents-in-one.js?v=0.50.63"></script>
-  <script src="assimilis-delegation.js?v=0.50.63"></script>
-  <script src="assimilis-command.js?v=0.50.63"></script>
-  <script src="assimilis-holo-output.js?v=0.50.63"></script>
-  <script src="assimilis-cad.js?v=0.50.63"></script>
-  <script src="assimilis-spatial-stage.js?v=0.50.63"></script>
-  <script src="assimilis-holo-webgl.js?v=0.50.63"></script>
-  <script src="assimilis-holo-studio.js?v=0.50.63"></script>
-  <script src="assimilis-notes.js?v=0.50.63"></script>
-  <script src="assimilis-holo.js?v=0.50.63"></script>
+  <script src="brand/assimilis-logo-live.js?v=0.50.64"></script>
+  <script src="brand/assimilis-eye.js?v=0.50.64"></script>
+  <script src="vendor/roamies/sfx.js?v=0.50.64"></script>
+  <script src="vendor/roamies/voice-out.js?v=0.50.64"></script>
+  <script src="vendor/roamies/markdown.js?v=0.50.64"></script>
+  <script src="vendor/roamies/core.js?v=0.50.64"></script>
+  <script src="vendor/roamies/glass.js?v=0.50.64"></script>
+  <script src="vendor/roamies/jarvis-look.js?v=0.50.64"></script>
+  <script src="vendor/roamies/pen.js?v=0.50.64"></script>
+  <script src="vendor/roamies/agent-tools.js?v=0.50.64"></script>
+  <script src="vendor/roamies/agent.js?v=0.50.64"></script>
+  <script src="vendor/roamies/10-dither.js?v=0.50.64"></script>
+  <script src="vendor/roamies/ink3d.js?v=0.50.64"></script>
+  <script src="vendor/roamies/world.js?v=0.50.64"></script>
+  <script src="vendor/roamies/ink.js?v=0.50.64"></script>
+  <script src="vendor/roamies/companion-ui.js?v=0.50.64"></script>
+  <script src="assimilis-holo-engine.js?v=0.50.64"></script>
+  <script src="assimilis-core.js?v=0.50.64"></script>
+  <script src="assimilis-jarvis.js?v=0.50.64"></script>
+  <script src="vendor/open-higgsfield/open-higgsfield.js?v=0.50.64"></script>
+  <script src="vendor/all-agents-in-one/all-agents-in-one.js?v=0.50.64"></script>
+  <script src="assimilis-delegation.js?v=0.50.64"></script>
+  <script src="assimilis-command.js?v=0.50.64"></script>
+  <script src="assimilis-holo-output.js?v=0.50.64"></script>
+  <script src="assimilis-cad.js?v=0.50.64"></script>
+  <script src="assimilis-spatial-stage.js?v=0.50.64"></script>
+  <script src="assimilis-3d-world.js?v=0.50.64"></script>
+  <script src="assimilis-holo-webgl.js?v=0.50.64"></script>
+  <script src="assimilis-holo-studio.js?v=0.50.64"></script>
+  <script src="assimilis-notes.js?v=0.50.64"></script>
+  <script src="assimilis-holo.js?v=0.50.64"></script>
   <script>
     (function(){
       var b = document.getElementById('worldDelegHudBtn');

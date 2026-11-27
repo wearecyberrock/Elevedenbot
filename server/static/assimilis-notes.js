@@ -9567,6 +9567,9 @@
         onTwos: spatialCam.onTwos
       });
     }
+    if (window.Assimilis3DWorld && typeof window.Assimilis3DWorld.syncWorldCamera === 'function') {
+      window.Assimilis3DWorld.syncWorldCamera({ zoom: state.zoom, panX: state.panX, panY: state.panY });
+    }
   }
 
   // ---- Zoom levels -------------------------------------------------------
@@ -9910,6 +9913,9 @@
     if (said) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(said); return; }
     const compHandled = stagedFiles.length || typeof maybeHandleCompanionCommand !== 'function' ? '' : maybeHandleCompanionCommand(text);
     if (compHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(compHandled); return; }
+    const holoHandled = stagedFiles.length || !(window.Assimilis3DWorld && typeof window.Assimilis3DWorld.handlePrompt === 'function')
+      ? '' : window.Assimilis3DWorld.handlePrompt(text);
+    if (holoHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(holoHandled); return; }
     const done = stagedFiles.length ? null : runLocalCommand(text);
     if (input) { input.value = ''; autosizeCommand(); }
     if (done) { flashCommandHint(done); return; }
@@ -22935,7 +22941,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function renderEmptyState() {
     const empty = document.getElementById('worldEmptyState');
     if (empty) {
-      const hasObj = state.objects.some((o) => !(o.isConversation && !o.pinned));
+      const hasHolo = !!(window.Assimilis3DWorld && typeof window.Assimilis3DWorld.count === 'function' && window.Assimilis3DWorld.count() > 0);
+      const hasObj = hasHolo || state.objects.some((o) => !(o.isConversation && !o.pinned));
       empty.classList.toggle('hidden', hasObj);
       if (!hasObj) { updateWelcomeGreeting(); if (logoCtrl) logoCtrl.wake(); }
     }
@@ -28827,25 +28834,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         </div>
         <div class="hs-ctx-body">
           <div class="hs-ctx-sec">
-            <div class="hs-ctx-k">Open-Air 3D CAD &amp; Graphs (No Card Box)</div>
+            <div class="hs-ctx-k">Raw 3D CAD &amp; Holograms (Shared 3D Space)</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn on" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-motor',frameless:true,title:'BLDC Motor CAD'})">3D Motor CAD</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-car',frameless:true,title:'Sports Car CAD'})">3D Car CAD</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-gearbox',frameless:true,title:'Planetary Gearbox'})">3D Gearbox</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-turbine',frameless:true,title:'Jet Turbine'})">3D Turbine</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'cad',cadPreset:'cad-pcb',frameless:true,title:'Controller PCB'})">3D PCB</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:520,h:420,studioTab:'graph3d',cadPreset:'cad-surface',frameless:true,title:'3D Surface Graph'})">3D Surface</button>
+              <button type="button" class="hs-btn on" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'BLDC Motor CAD',cadPreset:'cad-motor'})">3D Motor</button>
+              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Planetary Gearbox',cadPreset:'cad-gearbox'})">3D Gearbox</button>
+              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Sports Car CAD',cadPreset:'cad-car'})">3D Car</button>
+              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Jet Turbine CAD',cadPreset:'cad-turbine'})">3D Turbine</button>
+              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'cad',title:'Controller PCB',cadPreset:'cad-pcb'})">3D PCB</button>
+              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'graph3d',title:'3D Surface Graph',cadPreset:'cad-surface'})">3D Surface</button>
             </div>
           </div>
           <div class="hs-ctx-sec">
-            <div class="hs-ctx-k">2D Charts, Media &amp; Tools</div>
+            <div class="hs-ctx-k">2D Hologram Charts &amp; Transparent-OLED Objects</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('holo_morph',${wx},${wy},{w:620,h:420,studioTab:'chart2d',frameless:false,drawer:'closed',title:'2D Chart'})">2D Chart</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('image',${wx},${wy})">Image</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('video',${wx},${wy})">Video</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('audio',${wx},${wy})">Audio</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('note',${wx},${wy})">Note</button>
+              <button type="button" class="hs-btn" onclick="${cls}Assimilis3DWorld.addItem({kind:'chart2d',title:'2D Telemetry Chart',chart2d:{kind:'bar',title:'2D Telemetry Chart',raw:'Q1,24\\nQ2,48\\nQ3,76\\nQ4,94'}})">2D Chart</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('ai',${wx},${wy})">AI Brain</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('delegation',${wx},${wy})">Delegation</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('asci',${wx},${wy})">Code / ASCI</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('note',${wx},${wy})">Note</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('audio',${wx},${wy})">Audio</button>
             </div>
           </div>
           <div class="hs-ctx-row" style="padding-top:4px;border-top:1px solid rgba(255,255,255,.09)">
@@ -29801,6 +29808,28 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       state.sidebarOpen = typeof force === 'boolean' ? force : !state.sidebarOpen;
       renderSidebar();
       saveWorld();
+    },
+
+    setSidebarTab(tab, ensureOpen) {
+      const next = tab === 'hologram' ? 'hologram' : 'objects';
+      const sb = document.getElementById('worldSidebar');
+      const tObj = document.getElementById('sidebarTabObjects');
+      const tHolo = document.getElementById('sidebarTabHologram');
+      const pObj = document.getElementById('sidebarObjectsPane');
+      const pHolo = document.getElementById('sidebarHoloPanel');
+      if (sb) sb.dataset.tab = next;
+      if (tObj) { tObj.classList.toggle('on', next === 'objects'); tObj.setAttribute('aria-selected', next === 'objects' ? 'true' : 'false'); }
+      if (tHolo) { tHolo.classList.toggle('on', next === 'hologram'); tHolo.setAttribute('aria-selected', next === 'hologram' ? 'true' : 'false'); }
+      if (pObj) pObj.classList.toggle('hidden', next !== 'objects');
+      if (pHolo) pHolo.classList.toggle('hidden', next !== 'hologram');
+      if (ensureOpen && !state.sidebarOpen) {
+        state.sidebarOpen = true;
+        renderSidebar();
+        saveWorld();
+      }
+      if (next === 'hologram' && window.Assimilis3DWorld && typeof window.Assimilis3DWorld.renderInspector === 'function') {
+        window.Assimilis3DWorld.renderInspector();
+      }
     },
 
     toggleSpatial3D(force) {

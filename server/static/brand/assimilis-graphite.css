@@ -564,6 +564,46 @@
 }
 :root[data-core-theme="graphite"] .obj.holo-spawn-in { animation: none !important; }
 :root[data-core-theme="graphite"] .obj .holo-spawn-fx { display: none !important; }
+:root[data-core-theme="graphite"] .aw-wires path { filter: none !important; }
+:root[data-core-theme="graphite"] .aw-side-tabs {
+  background: var(--gr-1);
+  border-bottom-color: var(--gr-4);
+}
+:root[data-core-theme="graphite"] .aw-side-tab {
+  background: var(--gr-2);
+  border-color: var(--gr-4);
+  color: var(--gr-7);
+}
+:root[data-core-theme="graphite"] .aw-side-tab.on {
+  background: var(--gr-accent-soft);
+  border-color: var(--gr-accent);
+  color: var(--gr-9);
+  box-shadow: none;
+}
+:root[data-core-theme="graphite"] .aw-holo-card,
+:root[data-core-theme="graphite"] .aw-holo-chart2d {
+  background: var(--gr-1);
+  border-color: var(--gr-4);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-core-theme="graphite"] .aw-holo-chip {
+  background: var(--gr-2);
+  border-color: var(--gr-4);
+  color: var(--gr-8);
+  box-shadow: none;
+}
+:root[data-core-theme="graphite"] .aw-holo-chip.on {
+  background: var(--gr-accent-soft);
+  border-color: var(--gr-accent);
+  color: var(--gr-9);
+  box-shadow: none;
+}
+:root[data-core-theme="graphite"] .aw-holo-dot { box-shadow: none; background: var(--gr-accent); }
+:root[data-core-theme="graphite"] .aw-holo-k,
+:root[data-core-theme="graphite"] .aw-holo-card-sub,
+:root[data-core-theme="graphite"] .aw-holo-chart2d-tag { color: var(--gr-accent); }
 
 @media (prefers-reduced-motion: reduce) {
   :root[data-core-theme="graphite"] :is(.holo, .holo.dismiss, .core-reactor *, .cmd-menu, .core-card, .aw-modal, .aw-menu, .aw-maximized-stage .obj.maximized) { animation: none !important; }
