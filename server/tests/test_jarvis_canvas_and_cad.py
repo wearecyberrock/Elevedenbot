@@ -185,15 +185,16 @@ def test_jarvis_agentsar_spatial_canvas_and_universal_popup_contracts():
     assert "rgba(232,28,46" in stage_js
     assert "P.flat" in stage_js
 
-    # Wiring inside assimilis-notes.js (click/right-click -> Left Holo Panel, prompt -> AssimilisHoloStudio)
+    # Wiring inside assimilis-notes.js (spatial 3D, context menus, and Holo 3D viewer)
     for sym in (
         "toggleSpatial3D", "resetSpatialAngle", "toggleSpatialCadence",
         "nudgeObjectZ", "getIncomingWireText", "startSpatialOrbit",
         "holo-spawn-in", "holo-spawn-fx", "--obj-z",
-        "AssimilisHoloStudio.inspectObject", "AssimilisHoloStudio.handlePrompt",
+        "AssimilisHoloStudio.inspectObject",
         "openCanvasObjectContextMenu", "openCanvasSpaceContextMenu",
     ):
         assert sym in notes_js, f"Missing {sym} in assimilis-notes.js"
+    assert "AssimilisHoloStudio.handlePrompt" not in notes_js
 
     # Top-right docked .aw-hud (zero bottom prompt bar collision) + Transparent-OLED styles + Graphite flat
     assert "top: calc(var(--topbar-h, 52px) + 12px); bottom: auto;" in notes_css

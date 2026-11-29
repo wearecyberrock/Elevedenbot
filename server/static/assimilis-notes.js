@@ -17,8 +17,7 @@
   const SOLO_SPECS = {
     core:        { app: 'sysmap' },
     memory:      { type: 'memory' },
-    output:      { type: 'output' },
-    holo_morph:  { type: 'holo_morph' },
+    holo3d:      { type: 'holo3d' },
     delegation:  { type: 'delegation' },
     'hermes-ui': { app: 'hermes-ui' },
     botkit:      { app: 'botkit' },
@@ -9931,9 +9930,6 @@
     if (said) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(said); return; }
     const compHandled = stagedFiles.length || typeof maybeHandleCompanionCommand !== 'function' ? '' : maybeHandleCompanionCommand(text);
     if (compHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(compHandled); return; }
-    const holoHandled = stagedFiles.length || !(window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.handlePrompt === 'function')
-      ? '' : window.AssimilisHoloStudio.handlePrompt(text);
-    if (holoHandled) { if (input) { input.value = ''; autosizeCommand(); } flashCommandHint(holoHandled); return; }
     const done = stagedFiles.length ? null : runLocalCommand(text);
     if (input) { input.value = ''; autosizeCommand(); }
     if (done) { flashCommandHint(done); return; }
@@ -28873,14 +28869,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         </div>
         <div class="hs-ctx-body">
           <div class="hs-ctx-sec">
-            <div class="hs-ctx-k">One-Prompt 3D Worlds &amp; Animated Signs</div>
+            <div class="hs-ctx-k">Hologram Canvas Objects</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn on" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-earth')">Holo-Earth</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-cybercity')">CyberCity</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-island')">Neon Island</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnWorld('world-blackhole')">Black Hole</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnSign({text:'CYBERROCK',sub:'STARK LAB SIGN'})">Animated Sign</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnCad('cad-motor','BLDC Motor CAD')">3D Motor CAD</button>
+              <button type="button" class="hs-btn on" onclick="${cls}AssimilisWorld.spawnObject('holo3d',${wx},${wy})">Holo 3D</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('browser',${wx},${wy})">Live Browser</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('datafeed',${wx},${wy})">Data Feed</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('soundlab',${wx},${wy})">Sound Lab</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('stream',${wx},${wy})">Live Stream</button>
+              <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('mission',${wx},${wy})">Mission Control</button>
             </div>
           </div>
           <div class="hs-ctx-sec">
@@ -28891,7 +28887,6 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('asci',${wx},${wy})">Code / ASCI</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('note',${wx},${wy})">Note</button>
               <button type="button" class="hs-btn" onclick="${cls}AssimilisWorld.spawnObject('audio',${wx},${wy})">Audio</button>
-              <button type="button" class="hs-btn" onclick="${cls}AssimilisHoloStudio.spawnCad('cad-car','Sports Car CAD')">3D Car CAD</button>
             </div>
           </div>
           <div class="hs-ctx-row" style="padding-top:4px;border-top:1px solid rgba(255,255,255,.09)">
@@ -29599,6 +29594,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <label class="aw-set-check"><input type="checkbox" ${autoBuildPreferred() ? 'checked' : ''} onchange="AssimilisWorld.setAutoBuild(this.checked)"> Build systems without asking (no plan card; the agent builds, checks and fixes on its own)</label></section>
         <section><h3>Devices (VPS, desktop, phone) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshDevices()" title="Refresh">${svgIcon('redo', 12)}</button></h3><div id="awDevices">${devicesHtml()}</div></section>
         <section id="set-phones"><h3>Phones <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshPhones()" title="Refresh" aria-label="Refresh phones">${svgIcon('redo', 12)}</button></h3><div id="awPhones">${phonesHtml()}</div></section>
+        <section id="set-share"><h3>Phone &amp; Desktop sharing (Models · Memory · Keys · Companion) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshDeviceShare()" title="Refresh">${svgIcon('redo', 12)}</button></h3><div id="awDeviceShare">${deviceShareHtml(settingsShare)}</div></section>
         <section id="set-providers"><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
         <section id="set-vault"><h3>Key vault and MCP servers</h3>${vaultHtml(settingsVault)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
@@ -29790,9 +29786,39 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   let settingsModels = null;
   let settingsProviders = null;
   let settingsVault = null;
+  let settingsShare = null;
+  let settingsShareOffer = null;
   let settingsAgentModels = null;
   let settingsPrefs = null;
   let settingsAccount = null;
+
+  function deviceShareHtml(v) {
+    if (!v) return '<p class="o-muted">Loading paired phones &amp; desktops…</p>';
+    if (v.error) return `<p class="o-muted">${escHtml(v.error)}</p>`;
+    const routes = ((v.routes && v.routes.endpoints) || []).map((e) => `<span class="aw-tag">${escHtml(e.kind)}: ${escHtml(e.url)}</span>`).join(' ') || '<span class="o-muted">Localhost only</span>';
+    const offerBox = settingsShareOffer ? `
+      <div class="aw-set-offer" style="margin:8px 0;padding:10px;border:1px solid rgba(8,182,232,.35);border-radius:8px;background:rgba(6,10,18,.5)">
+        <div><strong>Pairing code: <code>${escHtml(settingsShareOffer.code || '')}</code></strong> <span class="o-muted">(${escHtml(settingsShareOffer.kind || 'phone')} · expires in 10 min · one-time)</span></div>
+        <div class="aw-set-row" style="margin-top:6px"><input type="text" readonly value="${escHtml(settingsShareOffer.link || '')}" style="flex:1;font-family:monospace;font-size:11px" onclick="this.select()"><button type="button" class="aw-btn" onclick="navigator.clipboard&&navigator.clipboard.writeText('${jsStr(settingsShareOffer.link || '')}').then(()=>toast('Pairing link copied'))">Copy link</button></div>
+      </div>` : '';
+    const peers = (v.peers || []).filter((p) => !p.revoked);
+    const rows = peers.length ? peers.map((p) => {
+      const sc = p.scopes || {};
+      const badges = [sc.models ? 'Models' : '', sc.memory ? 'Memory' : '', sc.keys ? 'HPKE Keys' : '', sc.companion_hub ? 'Companion Hub' : ''].filter(Boolean).join(' · ');
+      return `<div class="aw-set-provider${p.online ? ' on' : ''}">
+        <div class="aw-set-provider-name"><strong>${escHtml(p.label || p.id)}</strong><span>${p.online ? 'Online' : 'Offline'} · ${escHtml(p.kind || 'device')} (${escHtml(p.platform || '?')}) · check ${escHtml(p.check_code || '—')} · ${escHtml(badges || 'No sync')}</span></div>
+        <button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.revokeSharedDevice('${jsStr(p.id)}')">Revoke</button>
+      </div>`;
+    }).join('') : '<p class="o-muted">No paired phones or desktops yet. Generate a QR pairing link for Assimilis Mobile or your desktop Companion.</p>';
+    return `<p class="o-muted">Sync models, memory and HPKE-sealed keys to Assimilis Mobile or connect your PC Companion to the Agent Hub.</p>
+      <div style="margin:6px 0 8px">Routes: ${routes}</div>
+      <div class="aw-set-links" style="margin-bottom:8px">
+        <button type="button" class="aw-btn" onclick="AssimilisWorld.createDeviceShareOffer('phone')">Pair Phone (QR / link)</button>
+        <button type="button" class="aw-btn" onclick="AssimilisWorld.createDeviceShareOffer('companion')">Pair PC Companion</button>
+      </div>
+      ${offerBox}
+      <div class="aw-set-providers">${rows}</div>`;
+  }
   async function loadSettingsExtras(force) {
     if (!settingsAccount) settingsAccount = await loadAccount();
     if (force || !settingsProviders) {
@@ -29813,6 +29839,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           assimilisApi('/api/vault', { op: 'audit', limit: 10 })]);
         settingsVault = { keys: (k && k.keys) || [], mcp: (m && m.mcp_servers) || {}, audit: (a && a.audit) || [] };
       } catch (e) { settingsVault = { error: 'The vault could not be opened: ' + (e.message || String(e)) }; }
+    }
+    if (force || !settingsShare) {
+      try { settingsShare = await assimilisApi('/api/device-share', { op: 'list' }); }
+      catch (e) { settingsShare = { error: 'Device sharing unavailable: ' + (e.message || String(e)) }; }
     }
     await loadDevices();                                    // always fresh: a device may have linked since
     await loadPhones();                                     // and a phone may have paired
@@ -30055,7 +30085,6 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <div class="aw-menu-label">2 · Tool Objects — Studios, Media &amp; Research</div>
         ${TOOL_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         ${toolPlugins}
-        <button onclick="window.AssimilisHoloStudio?AssimilisHoloStudio.spawnWorld('world-earth'):AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Forge (3D Worlds · CAD · Signs · Code · Media)</strong><span class="sub">One-prompt 3D worlds, exploded parametric CAD, animated signs, live code, charts &amp; .HTML/.PNG/.WEBM/.STL export</span></div></button>
         ${window.AssimilisHoloObjects ? window.AssimilisHoloObjects.menu().map((m) => `<button onclick="AssimilisWorld.spawnObject('${jsStr(m.type)}')"><span class="ico">${typeIcon(m.type, 16)}</span><div><strong>${escHtml(m.label)}</strong><span class="sub">${escHtml(m.sub)}</span></div></button>`).join('') : ''}
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
@@ -30433,6 +30462,33 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (!window.confirm('Remove the MCP server ' + name + ' from every agent?')) return;
       try { await assimilisApi('/api/vault', { op: 'remove_mcp', name }); settingsVault = null; await loadSettingsExtras(true); renderSettings(); toast(name + ' removed'); }
       catch (e) { toast('Not removed: ' + (e.message || String(e))); }
+    },
+
+    async refreshDeviceShare() {
+      settingsShare = null;
+      await loadSettingsExtras(true);
+      renderSettings();
+    },
+
+    async createDeviceShareOffer(kind) {
+      try {
+        const res = await assimilisApi('/api/device-share', { op: 'offer', kind: kind || 'phone', label: kind === 'companion' ? 'My PC Companion' : 'My Phone' });
+        if (res && res.error) throw new Error(res.error);
+        settingsShareOffer = res;
+        renderSettings();
+        toast('One-time pairing link ready (10 min)');
+      } catch (e) { toast('Could not create pairing link: ' + (e.message || String(e))); }
+    },
+
+    async revokeSharedDevice(peerId) {
+      if (!window.confirm('Revoke this paired device? It will stop syncing models, memory, keys, and Companion jobs immediately.')) return;
+      try {
+        await assimilisApi('/api/device-share', { op: 'revoke', peer_id: peerId });
+        settingsShare = null;
+        await loadSettingsExtras(true);
+        renderSettings();
+        toast('Device revoked');
+      } catch (e) { toast('Not revoked: ' + (e.message || String(e))); }
     },
 
     async removeProviderKey(provider) {

@@ -64,9 +64,7 @@
     { id: 'cap', label: 'Cap', kind: 'tool', sub: 'Audio & Capture',
       info: 'Screen & webcam recorder with shareable clips', url: '../world?solo=cap', engine: true },
     { id: 'agent-reach', label: 'Agent Reach', kind: 'tool', sub: 'Web & Research',
-      info: 'Multi-platform web & social reader (GitHub, YouTube, Reddit, X)', url: '../world?solo=agent-reach', engine: true },
-    { id: 'holo-studio', label: 'Holo Forge', kind: 'tool', sub: '3D Worlds & Hologram',
-      info: 'One-prompt 3D worlds, parametric CAD, animated signs, live code, charts & media', url: '../world?solo=holo_morph', engine: true }
+      info: 'Multi-platform web & social reader (GitHub, YouTube, Reddit, X)', url: '../world?solo=agent-reach', engine: true }
   ];
 
   // Pillar 3: SYSTEM OBJECTS (OS centers, modes & admin — NOT agents)

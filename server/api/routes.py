@@ -19732,6 +19732,23 @@ def handle_post(handler, parsed) -> bool:
         payload, status = phone_link.handle(body, bearer=bearer, owner=not bearer)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/device-share":
+        # Part 3: Phone & Desktop sharing (QR pairing, E2EE models/memory/HPKE-sealed keys, Companion hub jobs).
+        from api import device_link, device_share
+
+        hdrs = getattr(handler, "headers", None)
+        bearer = getattr(handler, "_device_share_bearer", "") or device_link.bearer_token_from_headers(hdrs)
+        if bearer and not bearer.startswith((device_share.PAIR_PREFIX, device_share.DEV_PREFIX)):
+            return j(handler, {"error": "Not a device-share token"}, status=401)
+        req_origin = ""
+        if hdrs:
+            host = (hdrs.get("X-Forwarded-Host") or hdrs.get("Host") or "").split(",")[0].strip()
+            proto = (hdrs.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+            if host and proto in ("http", "https"):
+                req_origin = f"{proto}://{host}"
+        payload, status = device_share.handle(body, bearer=bearer, owner=not bearer, request_origin=req_origin)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/episode-pilot":
         # Phase J pilot (docs/PILOT-ONE-EPISODE.md): one Daily Critic episode, four decisions, jobs on Darnell's Mac.
         # The Mac uses its bound device token; the owner's session can only read, report and stop.

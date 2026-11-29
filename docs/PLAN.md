@@ -306,8 +306,9 @@ m4", and the hologram skill should work "from a real reference".
   - the spec and its `REF ✓` check;
   - compare the views and fix.
   It comes with `server/scripts/holo_preview.mjs`, which renders any spec from four views.
-- [ ] Rebuild the Iron-style armour from references, the same way as the coupé.
-- [ ] Retire the old Holo Output and Holo Forge objects from the Add menu.
+- [ ] Rebuild the Iron-style armour from references, the same way as the coupé (deferred by owner, 2026-11-29).
+- [x] Retire the old Holo Output and Holo Forge objects from the Add menu, topbar quick-add, Core, `SOLO_SPECS`,
+      `assimilis-tools.json`, `agent_registry.py`, and AI prompts (2026-11-29; Holo 3D Viewer `holo3d` is the replacement).
 
 ## Agents that are real and hand work to each other (owner's order, 2026-11-29)
 
@@ -365,6 +366,22 @@ one key vault; part 3: sharing models, memory and keys with the phone).
     (private, light, models sized to the machine).
   - Assimilis connects a running Ollama by itself (`server/api/ollama_local.py`) without changing the default chat
     model.
+- [x] **Phone & Desktop sharing + Companion Hub (part 3, `server/api/device_share.py`, `/api/device-share`, 2026-11-29):**
+  - OpenMausBot-style QR pairing (`assimilis://pair?...`): 10-minute one-time token (`ashr_pair_*`), 6-digit SAS check
+    code, pinned server X25519 + P-256 keys, and prioritized `hosted` / `tailnet` / `lan` / `relay` routes with E2E
+    descriptor `{v: 1, k, h, r?}`.
+  - Syncs the unified model list (`sync_models`), bidirectional canvas memory via `world_memory.changes` / `merge`
+    (`sync_memory`), and key vault + MCP servers in a P-256 ephemeral ECDH + HKDF-SHA256 + AES-256-GCM HPKE-style
+    sealed envelope (`sync_keys`, audited in both `key_vault` and `device_share`), plus one-shot `sync_bundle`.
+  - **Companion hub jobs:** paired online desktop Companions poll `companion_poll` and return E2EE-sealed results via
+    `companion_result`; `agent_runtimes.run_companion` dispatches real hub jobs to them (and raises `AgentUnavailable`
+    when offline).
+  - Managed in **Settings → Phone & Desktop sharing** (`server/static/assimilis-notes.js`). Verified with
+    `server/tests/test_device_share.py` (3/3 pass, 31/31 with `test_agent_hub.py` + `test_phone_link.py`).
+- [x] **Live VPS verification (2026-11-29):** verified `memory_hub` on the live `accounts-service` socket (2,770 chars of
+  facts + vault + canvas), `key_vault` auto-imported `/root/.hermes/.env` keys, live `agent_hub` delegation to
+  OpenCode (`status: done`), OpenDesign socket activation (`HTTP 200`), and OpenMausBot built & ready; installed
+  `@openai/codex` (`0.172.0`) alongside existing `claude` (`2.1.323`).
 
 ## Later (one at a time, each polished first)
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)

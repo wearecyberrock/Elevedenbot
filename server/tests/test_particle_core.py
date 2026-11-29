@@ -178,16 +178,16 @@ def test_frontend_wires_holo_studio_and_core_engine():
     tools_json = (STATIC_DIR / "assimilis-tools.json").read_text(encoding="utf-8")
 
     assert html.index("assimilis-holo-engine.js") < html.index("assimilis-core.js")
-    assert "assimilis-holo-studio.css" in html and "assimilis-holo-studio.js" in html
-    assert "quickHoloStudioBtn" in html
+    assert "quickHolo3dBtn" in html
+    assert "quickHoloStudioBtn" not in html
     assert "AssimilisHoloEngine" in core_js
     assert "e.type === 'core_react'" in holo_js and "AssimilisWorld.coreReact" in holo_js
-    assert "holo_morph:  { type: 'holo_morph' }" in notes_js
-    assert "AssimilisHoloStudio.buildBodyHtml" in notes_js and "AssimilisHoloStudio.mount" in notes_js
-    assert "../world?solo=holo_morph" in cmd_js and "/world?solo=holo_morph" in tools_json
+    assert "holo_morph:  { type: 'holo_morph' }" not in notes_js
+    assert "holo3d:      { type: 'holo3d' }" in notes_js
+    assert "../world?solo=holo_morph" not in cmd_js and "/world?solo=holo_morph" not in tools_json
     for worker in ("service_worker.js", "sw.js"):
         w = (STATIC_DIR / worker).read_text(encoding="utf-8")
-        assert "assimilis-holo-engine.js" in w and "assimilis-holo-studio.js" in w
+        assert "assimilis-holo-engine.js" in w and "assimilis-holo-objects.js" in w
 
 
 def test_assimilis_holo_lab_skill_meets_hermes_authoring_standards():

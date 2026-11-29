@@ -352,23 +352,6 @@ TOOLS: list[dict[str, Any]] = [
         "delegatable": False,
         "aliases": ["reach", "web-reader", "intel"],
     },
-    {
-        "id": "holo-studio",
-        "label": "Holo Forge",
-        "icon": "holo-studio",
-        "accent": "#22d3ee",
-        "kind": "tool",
-        "category": "tool",
-        "category_label": "Tool",
-        "sub": "3D Worlds & Hologram",
-        "info": "Unified one-prompt 3D worlds, parametric CAD, animated signs, live code, charts & media",
-        "url": "../world?solo=holo_morph",
-        "engine": True,
-        "app_id": "holo-studio",
-        "tool": True,
-        "delegatable": False,
-        "aliases": ["holo", "hologram", "holo-forge", "holo-output", "holo-morph", "output", "3d", "cad"],
-    },
 ]
 
 # ── Pillar 3: SYSTEM OBJECTS (OS centers, modes & admin — NOT agents) ────────

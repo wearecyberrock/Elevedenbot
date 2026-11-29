@@ -1285,6 +1285,13 @@ def check_auth(handler, parsed) -> bool:
             if token_info:
                 handler._device_link_token = token_info
                 return True
+    if parsed.path == '/api/device-share':
+        # Part 3: paired phone / desktop / Companion token or one-time QR pairing token. Never the owner.
+        from api import device_link, device_share
+        raw_bearer = device_link.bearer_token_from_headers(getattr(handler, 'headers', None))
+        if raw_bearer and device_share.bearer_ok(raw_bearer):
+            handler._device_share_bearer = raw_bearer
+            return True
     # Not authorized
     if parsed.path.startswith('/api/'):
         body = b'{"error":"Authentication required"}'

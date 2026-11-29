@@ -31,7 +31,7 @@ DELEGATE_TO_AGENT = {
         "'opendesign' (UI/brand/design briefs), 'companion' (Roamies desktop assistant), "
         "or 'auto' (let Assimilis pick the best agent). Each agent runs its REAL runtime (Hermes with tools, Claude "
         "Code / Codex for t3code, OpenCode, Open Design, a Bot HQ team...). The run starts at once; you get its run id "
-        "and, if it finishes in time, its result. Tools (Carmic, Higgsfield, Agent Reach, Holo Studio) "
+        "and, if it finishes in time, its result. Tools (Carmic, Higgsfield, Agent Reach) "
         "and Systems (Wha Gwan, Chappa, HES, Memory) are NOT agents — delegate to an agent to operate them."
     ),
     "parameters": {

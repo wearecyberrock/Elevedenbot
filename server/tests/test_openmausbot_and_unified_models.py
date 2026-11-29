@@ -50,8 +50,9 @@ def test_agent_registry_separates_all_agents_by_type():
     # Tools & Systems are separated into their own pillars (NOT agents)
     tool_ids = {t["id"] for t in reg["tools"]}
     sys_ids = {s["id"] for s in reg["systems"]}
-    assert {"carmic", "higgsfield", "holo-studio", "agent-reach"}.issubset(tool_ids)
+    assert {"carmic", "higgsfield", "agent-reach"}.issubset(tool_ids)
     assert "holo-output" not in tool_ids
+    assert "holo-studio" not in tool_ids
     assert {"wahgwan", "chappa", "memory", "hes", "uwi", "hermes-ui"}.issubset(sys_ids)
     assert "chappa" not in by_id
     assert "wahgwan" not in by_id

@@ -517,6 +517,25 @@ def run_chappa(task: str, *, model: str = "", note: Note = _noop) -> dict:
     return {"text": res.get("reply", ""), "via": "chappa-v2", "mask_state": res.get("mask_state", "IDLE")}
 
 
+def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = _noop) -> dict:
+    """Run a hub job on a paired online Companion desktop (Part 3 device_share E2EE queue)."""
+    from api import device_share
+    peers = device_share.online_companion_peers()
+    if not peers:
+        raise AgentUnavailable(
+            "companion",
+            "the Companion (Roamies) runs on your computer, and no paired Companion desktop is online right now",
+            "pair your PC in Settings → Phone & Desktop sharing and keep Assimilis Companion open",
+        )
+    note(f"Sending encrypted hub job to Companion ({peers[0].get('label') or peers[0]['id']})…")
+    try:
+        return device_share.dispatch_companion_job(task, run_id=run_id, model=model)
+    except TimeoutError as exc:
+        raise AgentUnavailable("companion", str(exc), "keep Assimilis Companion awake and connected") from exc
+    except Exception as exc:
+        raise AgentUnavailable("companion", str(exc), "check Assimilis Companion connection in Settings → Phone & Desktop sharing") from exc
+
+
 # ── dispatch ─────────────────────────────────────────────────────────────────────────────────────────────────
 
 HERMES_SYSTEM = ("You are Hermes, the Assimilis engine: you plan, use your tools, skills and memory, and hand work to"
@@ -570,8 +589,7 @@ def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str,
     if agent_id == "chappa-v2":
         return run_chappa(prompt, model=model, note=note)
     if agent_id == "companion":
-        raise AgentUnavailable("companion", "the Companion (Roamies) runs on your computer, which the server cannot reach",
-                               "open the Assimilis Companion on your computer; device sharing (part 3) will connect it")
+        return run_companion(prompt, model=model, run_id=run_id, note=note)
     raise AgentUnavailable(agent_id, "no runtime is known for this agent")
 
 
