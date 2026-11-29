@@ -26,12 +26,16 @@ if [ -x "$OUT/python/python.exe" ]; then PY="$OUT/python/python.exe"; else PY="$
 # 2. Dependencies: the World's, then the agent's own list (the agent runs from its source folder, as on the VPS),
 #    and the free neural voice.
 "$PY" -m pip install --disable-pip-version-check --no-warn-script-location -q -r "$REPO/server/requirements.txt"
-"$PY" - "$AGENT_SRC/pyproject.toml" > "$OUT/agent-requirements.txt" <<'PYEOF'
+"$PY" - "$AGENT_SRC/pyproject.toml" "$OUT/agent-overrides.txt" > "$OUT/agent-requirements.txt" <<'PYEOF'
 import sys, tomllib
-for r in tomllib.load(open(sys.argv[1], "rb"))["project"]["dependencies"]:
+project = tomllib.load(open(sys.argv[1], "rb"))
+for r in project["project"]["dependencies"]:
     print(r)
+# The agent's own uv overrides (e.g. Pillow 13 over browser-harness's exact pillow pin): pip cannot apply them, uv can.
+with open(sys.argv[2], "w") as f:
+    f.write("\n".join(project.get("tool", {}).get("uv", {}).get("override-dependencies", [])) + "\n")
 PYEOF
-"$PY" -m pip install --disable-pip-version-check --no-warn-script-location -q -r "$OUT/agent-requirements.txt" edge-tts
+uv pip install --python "$PY" --break-system-packages -q --override "$OUT/agent-overrides.txt" -r "$OUT/agent-requirements.txt" edge-tts
 
 # 3. The code: the World server and the agent, without tests, docs or caches.
 copy_tree() {  # src dst, then excludes
@@ -53,9 +57,10 @@ if command -v npm >/dev/null 2>&1; then
   (cd "$OUT/organelle/channels/wahgwan/link" && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent) \
     || echo "note: Wha Gwan link packages not installed (linked phones will be off)"
 fi
-copy_tree "$REPO/runtime" "$OUT/runtime"
-copy_tree "$REPO/assimilis-memory" "$OUT/assimilis-memory"
-copy_tree "$REPO/assimilis-vault" "$OUT/assimilis-vault"
+# Folders V1 had and V2 may not (runtime/ is gone in V2): copied when they exist.
+for extra in runtime assimilis-memory assimilis-vault; do
+  if [ -d "$REPO/$extra" ]; then copy_tree "$REPO/$extra" "$OUT/$extra"; fi
+done
 copy_tree "$AGENT_SRC" "$OUT/hermes" --exclude='./tests' --exclude='./contributors' --exclude='./website' --exclude='./docs' --exclude='./.venv' --exclude='./venv'
 find "$OUT/python" -type d -name '__pycache__' -prune -exec rm -rf {} + 2>/dev/null || true
 find "$OUT/python" -type d \( -name 'tests' -o -name 'test' \) -path '*site-packages*' -prune -exec rm -rf {} + 2>/dev/null || true

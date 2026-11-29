@@ -16785,15 +16785,6 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
-    if parsed.path in ("/chappa", "/chappa/", "/chappa.html"):
-        chappa_path = (Path(__file__).parent.parent / "static" / "chappa.html").resolve()
-        try:
-            handler._frame_same_origin_preset = True
-            content = chappa_path.read_text(encoding="utf-8")
-            return t(handler, content, content_type="text/html; charset=utf-8")
-        except Exception as exc:
-            return _serve_shell_unavailable(handler, exc)
-
     if parsed.path in ("/bothq", "/bothq/", "/bothq.html"):
         bothq_path = (Path(__file__).parent.parent / "static" / "bothq.html").resolve()
         try:
@@ -18291,13 +18282,6 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/live-map":
         return _handle_live_map(handler)
-    if parsed.path == "/api/assimilis/chappa/nose":
-        from api import chappa_osint
-        return j(handler, chappa_osint.overview())
-    if parsed.path == "/api/assimilis/chappa/sekki":
-        # Chappa mode, Blue side: Sekki's last saved check (read-only; never runs a scan).
-        from api import chappa
-        return j(handler, chappa.sekki_overview())
 
     if parsed.path == "/api/assimilis/quantgent/status":
         from api import quantgent_proxy
@@ -21694,16 +21678,6 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/assimilis/library/install-skill":
         return _handle_library_skill_install(handler, body)
-
-    if parsed.path in tuple("/api/assimilis/chappa/nose/" + action for action in ("case", "scan", "investigate", "investigateMany", "batch", "upload", "report", "revoke", "cancel")):
-        from api import chappa_osint
-        return j(handler, chappa_osint.post(parsed.path.rsplit("/", 1)[-1], body))
-
-    if parsed.path in ("/api/assimilis/chappa/sekki/apply", "/api/assimilis/chappa/sekki/dismiss", "/api/assimilis/chappa/sekki/mode",
-                       "/api/assimilis/chappa/sekki/schedule", "/api/assimilis/chappa/sekki/ask", "/api/assimilis/chappa/sekki/check", "/api/assimilis/chappa/sekki/ability", "/api/assimilis/chappa/sekki/playbook"):
-        # Chappa mode, Blue side: owner decisions on Sekki's cases (fixed values only; Sekki re-checks every fix).
-        from api import chappa
-        return j(handler, chappa.sekki_post(parsed.path.rsplit("/", 1)[-1], body))
 
     if parsed.path == "/api/assimilis/quantgent/ai-review":
         # The AI explains the deterministic review; it never decides trades.
