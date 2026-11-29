@@ -277,7 +277,8 @@ objects, multitasking"; the AI is Assimilis, and JARVIS, Ultron and Roamie are o
   ("browser left, data feed right").
 - [x] **Spatial sound:** the new objects' audio sits where the object is on the canvas.
 - [x] **Level of detail:** zoomed far out, or off-screen, the new objects stop drawing.
-- [ ] Voice "arrange" through the Core's voice commands. The arrange parser is ready (`AssimilisHoloObjects.arrange`).
+- [x] **Voice and text arrange:** "arrange browser left, data feed right", "tile everything", "overview" in the
+  command bar, the Core, voice and the companion, handled on the device with no AI call.
 - [ ] An ElevenLabs key for described sound effects (Waiting on Shakir).
 
 ## Later (one at a time, each polished first)

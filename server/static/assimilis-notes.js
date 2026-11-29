@@ -22575,6 +22575,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function maybeHandleCompanionCommand(raw) {
     const t = String(raw || '').trim().replace(/^\/+\s*/, '');
     if (!t) return '';
+    // Multitasking by voice or text (assimilis-holo-objects.js): "arrange browser left, data feed right",
+    // "put the sound lab top-right", "tile everything", "overview". Only handled when it names objects and places.
+    const HO = typeof window !== 'undefined' ? window.AssimilisHoloObjects : null;
+    if (HO) {
+      if (/^(?:tile|grid)\s+(?:all|everything|the\s+canvas|(?:all\s+)?(?:the\s+)?(?:windows|objects))[.!?]*$/i.test(t)) {
+        const n = HO.tile();
+        return n ? `Tiled ${n} objects` : 'Nothing in view to tile';
+      }
+      if (/^(?:overview|show\s+(?:me\s+)?everything|zoom\s+out\s+to\s+(?:see\s+)?everything)[.!?]*$/i.test(t)) {
+        try { AssimilisWorld.fitWorld(); } catch (_) {}
+        return 'Overview';
+      }
+      const am = /^(?:arrange|lay\s*out|layout|put|move|place)\s+(.+?)[.!?]*$/i.exec(t);
+      if (am) {
+        const r = HO.arrange(/^(?:put|move|place)\b/i.test(t) ? t : am[1]);
+        if (r.done.length) return 'Arranged: ' + r.done.join('; ') + (r.missed.length ? '. Not understood: ' + r.missed.join('; ') : '');
+      }
+    }
     if (/^(?:expand(?:\s+to)?\s+core|back\s+to\s+(?:the\s+)?core|open(?:\s+the)?\s+core|full\s+core)[.!?]*$/i.test(t)) {
       companionMode(false);
       depthGo('brain');

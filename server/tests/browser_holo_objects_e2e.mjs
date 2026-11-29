@@ -97,6 +97,12 @@ try {
   await page.evaluate((i) => window.AssimilisWorld.toggleMaximize(i), m);
   const r = await page.evaluate(() => window.AssimilisHoloObjects.arrange('live browser left, sound lab top-right, nothing here bottom'));
   check(r.done.length === 2 && r.missed.length === 1, 'arrange places named objects and reports the rest');
+  const before = await page.evaluate(() => { const o = window.AssimilisWorld.getState().objects.find((x) => x.type === 'holo3d'); return [o.x, o.y, o.w]; });
+  await page.fill('#cmdInput', 'arrange holo 3d bottom-left, mission control right');
+  await page.press('#cmdInput', 'Enter');
+  await page.waitForTimeout(800);
+  const after = await page.evaluate(() => { const o = window.AssimilisWorld.getState().objects.find((x) => x.type === 'holo3d'); return [o.x, o.y, o.w]; });
+  check(JSON.stringify(before) !== JSON.stringify(after) && (await page.inputValue('#cmdInput')) === '', 'typing "arrange …" in the command bar moves objects (no AI call)');
   check(errors.length === 0, 'no uncaught page errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } finally {
   await browser.close();
