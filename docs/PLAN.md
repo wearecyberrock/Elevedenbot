@@ -281,6 +281,34 @@ objects, multitasking"; the AI is Assimilis, and JARVIS, Ultron and Roamie are o
   command bar, the Core, voice and the companion, handled on the device with no AI call.
 - [ ] An ElevenLabs key for described sound effects (Waiting on Shakir).
 
+### Realistic holograms (owner's order, 2026-11-29)
+
+Shakir: "I wanted a high quality 3d human body coded up and interactive ... iron man suit, batman bat signal and a bmw
+m4", and the hologram skill should work "from a real reference".
+
+- [x] **Hologram engine** (`server/static/assimilis-holo-models.js`): specs an agent can write, in metres.
+  - Blended smooth solids are meshed in a web worker.
+  - `body` parts are vehicles lofted from side and plan profiles.
+  - Beams, emblems and outlines.
+  - Built-ins: human body, Iron-style armour, bat signal, M4-class coupé.
+- [x] **Coupé from real G82 M4 numbers** (4.794 × 1.887 × 1.393 m, wheelbase 2.857, overhangs 0.86 / 1.077).
+  - Details: kidney grille (no badge), headlights, L tail lights, window graphic, darker glass, carbon roof, wheels.
+- [x] **Holo 3D viewer:**
+  - bloom, hologram material v2, projector floor, callouts, click a part to name it;
+  - true-colour mode;
+  - view buttons (front / side / rear / top / 3/4);
+  - a reference check (`REF ✓` when length, width and height are within 3% of the spec's reference).
+- [x] **Agent tool `holo_model`** (hud_display plugin) opens or updates a hologram on the canvas.
+  `core_react` no longer advertises its crude model morphs, and `hud_display` points objects to `holo_model`.
+- [x] **Skill `assimilis-holo-lab` v2:** the reference-first method, step by step:
+  - references and dimensions;
+  - photos to numbers;
+  - the spec and its `REF ✓` check;
+  - compare the views and fix.
+  It comes with `server/scripts/holo_preview.mjs`, which renders any spec from four views.
+- [ ] Rebuild the Iron-style armour from references, the same way as the coupé.
+- [ ] Retire the old Holo Output and Holo Forge objects from the Add menu.
+
 ## Later (one at a time, each polished first)
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)
 

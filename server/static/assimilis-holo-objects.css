@@ -93,3 +93,7 @@ body.holo-lod-far .holo-obj .hb-screen, body.holo-lod-far .holo-obj canvas, body
 .h3-title { position: absolute; left: 30px; top: 11px; }
 .h3-read { position: absolute; right: 30px; bottom: 11px; opacity: 0.7; }
 :root[data-core-theme="graphite"] .h3-dot { filter: none; }
+.h3-ref { position: absolute; left: 30px; bottom: 11px; opacity: 0.85; }
+.h3-ref.bad { color: #ff8a3d; }
+.h3-views { display: inline-flex; gap: 4px; }
+.h3-views button { padding: 2px 7px; font-size: 11px; }

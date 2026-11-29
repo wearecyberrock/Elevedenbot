@@ -7,5 +7,7 @@ def register(ctx):
                       schema=schemas.HUD_DISPLAY, handler=tools.hud_display)
     ctx.register_tool(name="hud_dismiss", toolset="hud",
                       schema=schemas.HUD_DISMISS, handler=tools.hud_dismiss)
+    ctx.register_tool(name="holo_model", toolset="hud",
+                      schema=schemas.HOLO_MODEL, handler=tools.holo_model)
     ctx.register_tool(name="core_react", toolset="hud",
                       schema=schemas.CORE_REACT, handler=tools.core_react)

@@ -150,9 +150,12 @@ def test_hud_display_plugin_registers_extended_core_react_and_posts():
             registered[name] = (toolset, schema, handler)
 
     hud_display.register(FakeCtx())
-    assert {"hud_display", "hud_dismiss", "core_react"} <= set(registered)
+    assert {"hud_display", "hud_dismiss", "core_react", "holo_model"} <= set(registered)
     props = registered["core_react"][1]["parameters"]["properties"]
-    assert {"reaction", "text", "data", "spec", "src", "annotations"} <= set(props)
+    assert {"reaction", "text", "data"} <= set(props)
+    # Objects are shown with holo_model now; the orb's crude model morphs are no longer advertised to agents.
+    assert "car" not in props["reaction"]["enum"] and "custom" not in props["reaction"]["enum"]
+    assert "holo_model" in registered["core_react"][1]["description"]
 
     posted = []
     with patch.object(tools, "_post", side_effect=lambda p: (posted.append(p), json.dumps({"ok": True, **p}))[1]):
@@ -200,7 +203,10 @@ def test_assimilis_holo_lab_skill_meets_hermes_authoring_standards():
     assert desc.endswith("."), f"description must end with a period: {desc!r}"
     for heading in ("## When to Use", "## Prerequisites", "## How to Run", "## Quick Reference", "## Procedure", "## Pitfalls", "## Verification"):
         assert heading in text, f"Missing required Hermes skill heading: {heading}"
-    assert "`hud_display`" in text and "`core_react`" in text
+    assert "`hud_display`" in text and "`core_react`" in text and "`holo_model`" in text
+    # the reference-first method is the heart of the skill
+    for must in ("reference", "dimensions", "REF ✓", "smooth", "inside-out", "holo_preview.mjs"):
+        assert must.lower() in text.lower(), must
 
 
 def test_holo_engine_3d_cad_parsers_and_webgl_wiring():
@@ -307,3 +313,25 @@ def test_holo_engine_3d_cad_parsers_and_webgl_wiring():
     assert data["ok"] is True
     assert data["glbTris"] == 4 and data["glbEdges"] == 6
 
+
+
+def test_holo_model_posts_a_hologram_spec_and_the_queue_validates_it():
+    if str(PLUGIN_DIR.parent) not in sys.path:
+        sys.path.insert(0, str(PLUGIN_DIR.parent))
+    from hud_display import tools
+    from api import hud_panels
+
+    posted = []
+    with patch.object(tools, "_post", side_effect=lambda p: (posted.append(p), json.dumps({"ok": True}))[1]):
+        assert json.loads(tools.holo_model({"model": "sportscar"}))["ok"] is True
+        spec = {"title": "Coupe", "reference": {"dimensions": {"length": 4.8}}, "parts": [{"shape": "body", "length": 4.8}]}
+        assert json.loads(tools.holo_model({"spec": spec, "replace": True}))["ok"] is True
+        assert "error" in json.loads(tools.holo_model({}))
+    assert posted[0]["media"] == "hologram" and json.loads(posted[0]["body"])["model"] == "sportscar"
+    body = json.loads(posted[1]["body"])
+    assert body["replace"] is True and body["parts"][0]["shape"] == "body"
+
+    ok, code = hud_panels.summon({"media": "hologram", "title": "x", "body": posted[1]["body"]})
+    assert code == 200 and ok["ok"] is True
+    bad, code = hud_panels.summon({"media": "hologram", "title": "x", "body": "not json"})
+    assert code == 400 and "JSON object" in bad["error"]

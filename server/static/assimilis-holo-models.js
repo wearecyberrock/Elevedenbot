@@ -300,7 +300,8 @@
       camera: [3.7, 0.95, 3.7],
       target: [0, 1.2, 0.65],
     }),
-    sportscar: () => ({ title: 'Sports coupé (M4-class)', palette: 'cyan', finish: 'paint', color: '#1d4fa8', loft: 'coupe', labels: [
+    sportscar: () => ({ title: 'Sports coupé (M4-class)', palette: 'cyan', finish: 'paint', parts: [JSON.parse(JSON.stringify(M4_BODY))],
+      reference: { source: 'BMW M4 (G82) published dimensions and photos', dimensions: { length: 4.794, width: 1.887, height: 1.393 } }, labels: [
       { text: 'S58 TWIN-TURBO I6 · 503 HP', at: [0, 0.9, 1.6] },
       { text: 'CARBON ROOF', at: [0, 1.39, -0.25] },
       { text: '19" FORGED WHEEL · 275/35', at: [0.94, 0.34, 1.54] },
@@ -314,14 +315,16 @@
     [0.075, 0.09], [0.06, 0.2], [0.04, 0.12], [0, 0.115]];
   function batPoints() { const right = BAT_HALF; const left = right.slice(1, -1).reverse().map(([x, y]) => [-x, y]); return [...right, ...left]; }
 
-  // ── the coupé: an M4-class (G82) body lofted from real dimensions ─────────────────────────────────────
-  // Metres. Nose at +z, x outward, y up. Length 4.794, width 1.887, height 1.393, wheelbase 2.857,
-  // overhangs 0.86 front / 1.077 rear, track 1.617, tyres 275/35 R19 (radius ~0.338).
-  // u runs 0 (nose) to 1 (tail). Side-view and plan-view curves define every cross-section.
+  // ── bodies: vehicles lofted from real reference measurements ──────────────────────────────────────────
+  // A { shape: 'body' } part is DATA, not code: length, wheel positions and side / plan profiles taken from a
+  // reference (spec sheet + photos). Metres; nose at +z, x outward, y up; u runs 0 (nose) to 1 (tail).
   /** A smooth curve through [u, value] points (monotone cubic: no wobble, no flat spots at the points). */
   function smoothCurve(pts) {
+    pts = (pts || []).filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])).sort((a, b) => a[0] - b[0]);
+    if (pts.length === 0) return () => 0;
+    if (pts.length === 1) return () => pts[0][1];
     const n = pts.length, d = [], m = new Array(n).fill(0);
-    for (let i = 0; i < n - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / (pts[i + 1][0] - pts[i][0]));
+    for (let i = 0; i < n - 1; i++) d.push((pts[i + 1][1] - pts[i][1]) / ((pts[i + 1][0] - pts[i][0]) || 1e-6));
     m[0] = d[0]; m[n - 1] = d[n - 2];
     for (let i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
     for (let i = 0; i < n - 1; i++) {
@@ -337,17 +340,27 @@
       return (2 * t3 - 3 * t2 + 1) * pts[i][1] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * pts[i + 1][1] + (t3 - t2) * h * m[i + 1];
     };
   }
-  const COUPE = {
-    length: 4.794, wheels: [0.86 / 4.794, (0.86 + 2.857) / 4.794], wheelR: 0.338, archR: 0.395, track: 0.808,
-    top: smoothCurve([[0, 0.7], [0.02, 0.765], [0.1, 0.845], [0.25, 0.9], [0.335, 0.935], [0.385, 1.08], [0.445, 1.28], [0.5, 1.37], [0.56, 1.393],
-      [0.63, 1.372], [0.7, 1.275], [0.78, 1.125], [0.85, 1.035], [0.93, 1.02], [0.968, 1.045], [0.982, 1.03], [1, 0.95]]),
-    glass: smoothCurve([[0, 0], [0.335, 0], [0.39, 1], [0.8, 1], [0.858, 0]]),
-    shoulder: smoothCurve([[0, 0.655], [0.03, 0.735], [0.15, 0.8], [0.33, 0.855], [0.6, 0.875], [0.78, 0.9], [0.9, 0.92], [0.97, 0.93], [1, 0.865]]),
-    sillKick: smoothCurve([[0, 0], [0.62, 0], [0.8, 0.05]]),
-    widest: smoothCurve([[0, 0.5], [0.18, 0.6], [0.45, 0.53], [0.78, 0.62], [1, 0.55]]),
-    bottom: smoothCurve([[0, 0.22], [0.04, 0.17], [0.12, 0.14], [0.9, 0.15], [0.96, 0.25], [1, 0.32]]),
-    width: smoothCurve([[0, 0.83], [0.012, 0.86], [0.045, 0.895], [0.1, 0.91], [0.18, 0.925], [0.3, 0.905], [0.45, 0.892], [0.6, 0.905], [0.72, 0.94],
-      [0.78, 0.9435], [0.88, 0.925], [0.96, 0.885], [1, 0.81]]),
+  /**
+   * The BMW M4 (G82) as reference data: the worked example in the hologram skill. Sources: published dimensions
+   * (4794 x 1887 x 1393 mm, wheelbase 2857, overhangs 860 / 1077, track 1617, tyres 275/35 R19) and photos.
+   */
+  const M4_BODY = {
+    shape: 'body', length: 4.794, color: '#1d4fa8',
+    wheels: { at: [0.86, 3.717], radius: 0.338, arch: 0.395, track: 1.617, width: 0.28, spokes: 5 },
+    profile: {
+      top: [[0, 0.7], [0.02, 0.765], [0.1, 0.845], [0.25, 0.9], [0.335, 0.935], [0.385, 1.08], [0.445, 1.28], [0.5, 1.37], [0.56, 1.393],
+        [0.63, 1.372], [0.7, 1.275], [0.78, 1.125], [0.85, 1.035], [0.93, 1.02], [0.968, 1.045], [0.982, 1.03], [1, 0.95]],
+      glass: [[0, 0], [0.335, 0], [0.39, 1], [0.8, 1], [0.858, 0]],
+      shoulder: [[0, 0.655], [0.03, 0.735], [0.15, 0.8], [0.33, 0.855], [0.6, 0.875], [0.78, 0.9], [0.9, 0.92], [0.97, 0.93], [1, 0.865]],
+      sillKick: [[0, 0], [0.62, 0], [0.8, 0.05]],
+      widest: [[0, 0.5], [0.18, 0.6], [0.45, 0.53], [0.78, 0.62], [1, 0.55]],
+      bottom: [[0, 0.22], [0.04, 0.17], [0.12, 0.14], [0.9, 0.15], [0.96, 0.25], [1, 0.32]],
+      halfWidth: [[0, 0.83], [0.012, 0.86], [0.045, 0.895], [0.1, 0.91], [0.18, 0.925], [0.3, 0.905], [0.45, 0.892], [0.6, 0.905], [0.72, 0.94],
+        [0.78, 0.9435], [0.88, 0.925], [0.96, 0.885], [1, 0.81]],
+    },
+    nose: { round: 0.26, rake: 0.07 }, tail: { round: 0.17, rake: 0.04 },
+    doors: [0.385, 0.625], pillarB: 0.565, roof: 'carbon', grille: 'kidney', exhausts: [0.4, 0.52],
+    features: { vent: true, swage: true, skirt: true, bonnetDome: true, mirrors: true, calipers: true },
   };
   const SEG = 6; // samples per section segment, so feature lines sit on fixed indices (control point k = index k*SEG)
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -355,18 +368,41 @@
     const t2 = t * t, t3 = t2 * t;
     return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
   }
-  function archHeight(u) { // y of the wheel-arch lip at u (0 when not over a wheel)
+  /** A body part's data -> the compiled body (curves as functions, wheels in u). Missing fields get sedan-like defaults. */
+  function makeBody(p) {
+    const b = Object.assign({}, p), pr = Object.assign({}, b.profile || {}), L = Number(b.length) || 4.5, W = Object.assign({ at: [L * 0.18, L * 0.77], radius: 0.33, arch: 0.39, track: 1.58, width: 0.24, spokes: 5 }, b.wheels || {});
+    const curve = (k, dflt) => smoothCurve(pr[k] && pr[k].length ? pr[k] : dflt);
+    const glassPts = pr.glass && pr.glass.length ? pr.glass : [[0, 0], [0.34, 0], [0.4, 1], [0.78, 1], [0.84, 0]];
+    let gs = 0.35, ge = 0.8;
+    { const gc = smoothCurve(glassPts); let first = -1, last = -1; for (let i = 0; i <= 400; i++) { const u = i / 400; if (gc(u) > 0.5) { if (first < 0) first = u; last = u; } } if (first >= 0) { gs = first; ge = last; } }
+    return {
+      src: b, length: L, color: b.color || '#1d4fa8',
+      wheels: (W.at || []).map((m) => m / L), wheelR: W.radius, archR: W.arch, track: W.track / 2, tyreW: W.width, spokes: W.spokes,
+      top: curve('top', [[0, 0.7], [0.3, 0.9], [0.5, 1.4], [0.75, 1.3], [0.9, 1.0], [1, 0.95]]),
+      glass: smoothCurve(glassPts), glassStart: gs, glassEnd: ge,
+      shoulder: curve('shoulder', [[0, 0.65], [0.3, 0.85], [1, 0.9]]),
+      sillKick: curve('sillKick', [[0, 0]]),
+      widest: curve('widest', [[0, 0.5], [1, 0.55]]),
+      bottom: curve('bottom', [[0, 0.22], [0.1, 0.15], [0.9, 0.15], [1, 0.3]]),
+      width: curve('halfWidth', [[0, 0.8], [0.1, 0.9], [0.9, 0.9], [1, 0.8]]),
+      nose: Object.assign({ round: 0.24, rake: 0.06 }, b.nose || {}), tail: Object.assign({ round: 0.16, rake: 0.04 }, b.tail || {}),
+      doors: b.doors || [gs + 0.04, gs + 0.27], pillarB: b.pillarB ?? (gs + ge) / 2, roof: b.roof || 'paint', grille: b.grille || 'wide',
+      exhausts: b.exhausts || [0.45], features: Object.assign({ vent: false, swage: true, skirt: true, bonnetDome: false, mirrors: true, calipers: true }, b.features || {}),
+    };
+  }
+  let M4 = null;
+  const m4 = () => M4 || (M4 = makeBody(M4_BODY));
+  function archHeight(B, u) { // y of the wheel-arch lip at u (0 when not over a wheel)
     let y = 0;
-    COUPE.wheels.forEach((wu) => { const d = Math.abs((wu - u) * COUPE.length); if (d < COUPE.archR) y = Math.max(y, COUPE.wheelR + Math.sqrt(COUPE.archR ** 2 - d * d)); });
+    B.wheels.forEach((wu) => { const d = Math.abs((wu - u) * B.length); if (d < B.archR) y = Math.max(y, B.wheelR + Math.sqrt(B.archR ** 2 - d * d)); });
     return y;
   }
   /** Control points of the half section at u: [outward, up]. 0 floor centre … 3 widest … 4 shoulder crease … 5 sill … 8 roof centre. */
-  function coupeControls(u) {
-    const C = COUPE, g = C.glass(u), yt = C.top(u), ys = C.shoulder(u), yb = C.bottom(u), wm = C.width(u);
-    const ws = wm - 0.035 - 0.02 * g, ww = ws - 0.11, wt = ww * 0.74, yw = ys + 0.06 + C.sillKick(u);
-    let ym = C.widest(u), y1 = yb, w1 = wm * 0.82, y2 = yb + 0.06;
-    const arch = archHeight(u);
-    let w2 = wm - 0.04;
+  function bodyControls(B, u) {
+    const g = B.glass(u), yt = B.top(u), ys = B.shoulder(u), yb = B.bottom(u), wm = B.width(u);
+    const ws = wm - 0.035 - 0.02 * g, ww = ws - 0.11, wt = ww * 0.74, yw = ys + 0.06 + B.sillKick(u);
+    let ym = B.widest(u), y1 = yb, w1 = wm * 0.82, y2 = yb + 0.06, w2 = wm - 0.04;
+    const arch = archHeight(B, u);
     if (arch) { w1 = wm - 0.14; w2 = wm - 0.13; y2 = arch - 0.02; ym = Math.max(ym, arch + 0.015); } // the wheel well sits just behind the tyre
     return [
       [0, yb], [w1, y1], [w2, y2], [wm, ym], [ws, ys],
@@ -376,16 +412,16 @@
       [0, yt],
     ];
   }
-  /** How far the nose and tail curve back at (u, x, y): rounded corners in plan view, a raked grille. */
-  function recede(u, x, y) {
+  /** How far the nose and tail curve back at (u, x, y): rounded corners in plan view, a raked grille / tail. */
+  function recede(B, u, x, y) {
     const sx = Math.min(1, Math.abs(x) / 0.95);
-    if (u < 0.17) { const f = (1 - u / 0.17) ** 2; return f * (0.26 * sx ** 2.4 + 0.07 * Math.max(0, (y - 0.3) / 0.45) ** 2); }
-    if (u > 0.9) { const f = ((u - 0.9) / 0.1) ** 2; return -f * (0.17 * sx ** 2.6 + 0.04 * Math.max(0, (0.5 - y) / 0.3) ** 2); }
+    if (u < 0.17) { const f = (1 - u / 0.17) ** 2; return f * (B.nose.round * sx ** 2.4 + B.nose.rake * Math.max(0, (y - 0.3) / 0.45) ** 2); }
+    if (u > 0.9) { const f = ((u - 0.9) / 0.1) ** 2; return -f * (B.tail.round * sx ** 2.6 + B.tail.rake * Math.max(0, (0.5 - y) / 0.3) ** 2); }
     return 0;
   }
-  function coupeSection(u) {
-    const ctrl = coupeControls(u), z = (0.5 - u) * COUPE.length, out = [];
-    const push = (x, y) => out.push([x, y, z - recede(u, x, y)]);
+  function bodySection(B, u) {
+    const ctrl = bodyControls(B, u), z = (0.5 - u) * B.length, out = [];
+    const push = (x, y) => out.push([x, y, z - recede(B, u, x, y)]);
     for (let i = 0; i < ctrl.length - 1; i++) {
       const a = ctrl[Math.max(0, i - 1)], b = ctrl[i], c = ctrl[i + 1], d = ctrl[Math.min(ctrl.length - 1, i + 2)];
       for (let k = 0; k < SEG; k++) { const t = k / SEG; push(Math.max(0, catmull(a[0], b[0], c[0], d[0], t)), catmull(a[1], b[1], c[1], d[1], t)); }
@@ -393,17 +429,19 @@
     push(0, ctrl[ctrl.length - 1][1]);
     return out;
   }
-  function coupeGeometry(T, paintHex) {
+  const coupeSection = (u) => bodySection(m4(), u); // the M4 reference, kept for tests
+  function bodyGeometry(T, B) {
     const NU = 220, secs = [];
-    for (let i = 0; i <= NU; i++) secs.push(coupeSection(i / NU));
+    for (let i = 0; i <= NU; i++) secs.push(bodySection(B, i / NU));
     const ring = secs[0].length, verts = [], cols = [], idx = [];
-    const body = new T.Color(paintHex || '#1d4fa8'), glass = new T.Color('#0c0f14'), carbon = new T.Color('#16181c');
-    const colorOf = (i, j) => { const u = i / NU, g = COUPE.glass(u); if (g > 0.5 && j > 5 * SEG + 1) return j > 7 * SEG && u > 0.42 && u < 0.72 ? carbon : glass; return body; };
+    const body = new T.Color(B.color), glass = new T.Color('#0c0f14'), carbon = new T.Color('#16181c');
+    const roofFrom = B.glassStart + (B.glassEnd - B.glassStart) * 0.12, roofTo = B.glassEnd - (B.glassEnd - B.glassStart) * 0.18;
+    const colorOf = (i, j) => { const u = i / NU, g = B.glass(u); if (g > 0.5 && j > 5 * SEG + 1) return j > 7 * SEG && u > roofFrom && u < roofTo ? (B.roof === 'carbon' ? carbon : B.roof === 'glass' ? glass : body) : glass; return body; };
     for (const side of [1, -1]) secs.forEach((sec, i) => sec.forEach(([x, y, z], j) => { verts.push(x * side, y, z); const c = colorOf(i, j); cols.push(c.r, c.g, c.b); }));
     const off = (NU + 1) * ring;
     for (let i = 0; i < NU; i++) for (let j = 0; j < ring - 1; j++) {
       const a = i * ring + j, b = a + ring, c = b + 1, d = a + 1;
-      idx.push(a, b, c, a, c, d, off + a, off + c, off + b, off + a, off + d, off + c);
+      idx.push(a, b, c, a, c, d, off + a, off + c, off + b, off + a, off + d, off + c); // outward-facing on both sides
     }
     [[0, 1], [NU, -1]].forEach(([i, dir]) => { // nose and tail faces
       const sec = secs[i], cy = sec.reduce((s, p) => s + p[1], 0) / sec.length, c0 = verts.length / 3;
@@ -429,7 +467,7 @@
       const i = Math.round(Math.max(0, Math.min(1, u)) * NU), jj = Math.max(0, Math.min(ring - 1, Math.round(j))), v = (side < 0 ? off : 0) + i * ring + jj, d = lift ?? 0.007;
       return [verts[v * 3] + N.getX(v) * d, verts[v * 3 + 1] + N.getY(v) * d, verts[v * 3 + 2] + N.getZ(v) * d];
     };
-    return { geometry: g, at, length: COUPE.length };
+    return { geometry: g, at };
   }
   function paint(T, geo, hex) { // a flat vertex colour, used by the true-colour material
     const c = new T.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
@@ -437,8 +475,10 @@
     geo.setAttribute('color', new T.BufferAttribute(a, 3));
     return geo;
   }
-  function buildCoupe(T, mats, group, s) {
-    const C = COUPE, c = coupeGeometry(T, s.color), half = C.length / 2, V = (p) => new T.Vector3(...p), K = SEG;
+  /** Build a { shape: 'body' } part: the lofted shell, its feature lines and lights, wheels and mirrors. */
+  function buildBody(T, mats, group, part) {
+    const B = makeBody(part), c = bodyGeometry(T, B), half = B.length / 2, V = (p) => new T.Vector3(...p), K = SEG, F = B.features;
+    const gs = B.glassStart, ge = B.glassEnd, gl = ge - gs;
     const body = new T.Mesh(c.geometry, mats.surface);
     body.userData.group = 'body';
     group.add(body);
@@ -446,29 +486,29 @@
     const line = (pts, d) => group.add(new T.Line(new T.BufferGeometry().setFromPoints(pts.map((p) => V(d ? out(p, d) : p))), mats.line));
     const tube = (pts, r, mat, closed) => { const m = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(V), !!closed), Math.max(12, pts.length * 6), r, 6, !!closed), mat || mats.glow); group.add(m); return m; };
     const span = (u0, u1, j, side, n) => { const o = [], N = n || 48; for (let k = 0; k <= N; k++) o.push(c.at(u0 + (u1 - u0) * (k / N), typeof j === 'function' ? j(u0 + (u1 - u0) * (k / N)) : j, side)); return o; };
-    const zOf = (u) => (0.5 - u) * C.length;
-    const fz = (x, y) => half - recede(0, x, y) + 0.012, rzf = (x, y) => -half - recede(1, x, y) - 0.012;
+    const zOf = (u) => (0.5 - u) * B.length;
+    const fz = (x, y) => half - recede(B, 0, x, y) + 0.012, rzf = (x, y) => -half - recede(B, 1, x, y) - 0.012;
+    const front = B.wheels.length ? B.wheels[0] : 0.18;
     for (const side of [1, -1]) {
-      line(span(0.015, 0.99, 4 * K, side, 90), 0.002);                                   // shoulder crease, nose to tail
-      line(span(0.06, 0.7, (u) => 2.4 * K + u * 0.9 * K, side, 60), 0.002);              // lower swage rising rearward
-      line(span(0.24, 0.7, 1.5 * K, side, 40), 0.002);                                    // side skirt
-      // window graphic (DLO): sill, C-pillar with the Hofmeister kink, roof rail, A-pillar
-      const dlo = [...span(0.39, 0.79, 5 * K, side, 40), c.at(0.8, 5.6 * K, side), c.at(0.775, 6.4 * K, side), c.at(0.73, 7 * K, side),
-        ...span(0.7, 0.44, 7 * K, side, 30), c.at(0.395, 6 * K, side), c.at(0.39, 5 * K, side)];
-      line(dlo, 0.003);
-      line([c.at(0.565, 5 * K, side), c.at(0.56, 7 * K, side)], 0.003);                   // B-pillar
-      line([c.at(0.385, 1.6 * K, side), c.at(0.385, 4 * K, side), c.at(0.395, 5 * K, side)], 0.002); // door front shut line
-      line([c.at(0.625, 1.6 * K, side), c.at(0.628, 4 * K, side), c.at(0.62, 5 * K, side)], 0.002);  // door rear shut line
-      line([c.at(0.585, 4 * K - 3, side), c.at(0.535, 4 * K - 3, side)], 0.006);           // door handle
-      line(span(0.008, 0.34, 7.6 * K, side, 40).map((p) => [side * 0.27, p[1] + 0.008, p[2]]));  // bonnet power dome
-      line(span(0.008, 0.335, 6.6 * K, side, 40), 0.002);                                 // bonnet shut line
-      line(span(0.86, 0.985, 6.3 * K, side, 20), 0.002);                                  // boot lid shut line
-      // front-wing gill vent behind the front wheel
-      tube([out(c.at(0.27, 3 * K - 2, side), 0.004), out(c.at(0.285, 3.6 * K, side), 0.004), out(c.at(0.33, 3.6 * K, side), 0.004)], 0.006);
-      // wheel-arch lips
-      C.wheels.forEach((wu) => {
+      line(span(0.015, 0.99, 4 * K, side, 90), 0.002);                                                   // shoulder crease, nose to tail
+      if (F.swage) line(span(0.06, 0.7, (u) => 2.4 * K + u * 0.9 * K, side, 60), 0.002);                // lower swage rising rearward
+      if (F.skirt) line(span(front + 0.06, B.wheels[1] ? B.wheels[1] - 0.075 : 0.7, 1.5 * K, side, 40), 0.002); // side skirt
+      if (gl > 0.05) {
+        // window graphic: sill, C-pillar (with a kink), roof rail, A-pillar
+        const dlo = [...span(gs, ge - 0.01, 5 * K, side, 40), c.at(ge, 5.6 * K, side), c.at(ge - 0.025, 6.4 * K, side), c.at(ge - 0.07, 7 * K, side),
+          ...span(ge - 0.1, gs + 0.05, 7 * K, side, 30), c.at(gs + 0.005, 6 * K, side), c.at(gs, 5 * K, side)];
+        line(dlo, 0.003);
+        line([c.at(B.pillarB, 5 * K, side), c.at(B.pillarB - 0.005, 7 * K, side)], 0.003);                 // B-pillar
+      }
+      B.doors.forEach((du, k) => line([c.at(du, 1.6 * K, side), c.at(du + (k ? 0.003 : 0), 4 * K, side), c.at(du + (k ? -0.005 : 0.01), 5 * K, side)], 0.002)); // door shut lines
+      if (B.doors.length > 1) { const hu = B.doors[1] - 0.04; line([c.at(hu, 4 * K - 3, side), c.at(hu - 0.05, 4 * K - 3, side)], 0.006); } // door handle
+      if (F.bonnetDome) line(span(0.008, gs, 7.6 * K, side, 40).map((p) => [side * 0.27, p[1] + 0.008, p[2]]));  // bonnet power dome
+      line(span(0.008, gs, 6.6 * K, side, 40), 0.002);                                                    // bonnet shut line
+      line(span(ge + 0.06, 0.985, 6.3 * K, side, 20), 0.002);                                            // boot lid shut line
+      if (F.vent) tube([out(c.at(front + 0.09, 3 * K - 2, side), 0.004), out(c.at(front + 0.105, 3.6 * K, side), 0.004), out(c.at(front + 0.15, 3.6 * K, side), 0.004)], 0.006); // wing vent
+      B.wheels.forEach((wu) => { // wheel-arch lips
         const pts = [], zc = zOf(wu);
-        for (let k = 0; k <= 30; k++) { const a = Math.PI * (k / 30), zz = zc + Math.cos(a) * C.archR, uu = 0.5 - zz / C.length; pts.push([side * (C.width(uu) + 0.004), C.wheelR + Math.sin(a) * C.archR, zz]); }
+        for (let k = 0; k <= 30; k++) { const a = Math.PI * (k / 30), zz = zc + Math.cos(a) * B.archR, uu = 0.5 - zz / B.length; pts.push([side * (B.width(uu) + 0.004), B.wheelR + Math.sin(a) * B.archR, zz]); }
         line(pts);
       });
       // headlight: slim and angled, wrapping the corner, with an L-shaped running light inside
@@ -476,56 +516,52 @@
       const hx = (p, x) => [side * x, p[1], fz(x, p[1])];
       line([hx(h0, 0.36), hx(h1, 0.4), out(h2, 0.004), out(h3, 0.004), hx(h0, 0.36)]);
       tube([hx(h0, 0.44), hx(h1, 0.47), hx([0, h1[1] - 0.005], 0.62), out(c.at(0.03, 4.05 * K, side), 0.005)], 0.008);
-      // tail light: long L that runs from the corner in along the boot shut line
+      // tail light: an L from the corner in along the boot shut line
       const t0 = c.at(0.93, 4 * K + 1, side), t1 = c.at(0.985, 4 * K + 1, side);
       tube([out(t0, 0.004), out(t1, 0.006), [side * 0.62, t1[1] + 0.02, rzf(0.62, t1[1])], [side * 0.36, t1[1] + 0.05, rzf(0.36, t1[1])]], 0.014, mats.red);
       line([out(c.at(0.92, 3.6 * K, side), 0.004), out(c.at(0.99, 3.6 * K, side), 0.004), [side * 0.36, t1[1] - 0.03, rzf(0.36, t1[1])]]);
     }
-    // front face: tall twin kidneys with slats (no badge), corner intakes, splitter
-    [-1, 1].forEach((sd) => {
-      const cx = sd * 0.165, top = 0.665, bot = 0.24, hw = 0.135, pts = [];
-      for (let k = 0; k <= 40; k++) {
-        const a = (k / 40) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), yy = (y + 1) / 2;
-        pts.push([cx + Math.sign(x) * Math.pow(Math.abs(x), 0.35) * hw * (0.9 + 0.1 * yy), bot + (top - bot) * (0.5 + 0.5 * Math.sign(y) * Math.pow(Math.abs(y), 0.35))]);
-      }
-      tube(pts.map(([x, y]) => [x, y, fz(x, y)]), 0.0045, mats.glow, true);
+    // front face: grille (kidney = tall twin openings, wide = one low opening; never a badge), corner intakes, splitter
+    const noseTop = B.top(0) - 0.035, noseBot = B.bottom(0) + 0.02;
+    const roundRect = (cx, bot, top, hw, taper) => { const pts = []; for (let k = 0; k <= 40; k++) { const a = (k / 40) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), yy = (y + 1) / 2; pts.push([cx + Math.sign(x) * Math.pow(Math.abs(x), 0.35) * hw * (1 - taper + taper * yy), bot + (top - bot) * (0.5 + 0.5 * Math.sign(y) * Math.pow(Math.abs(y), 0.35))]); } return pts; };
+    const grilles = B.grille === 'kidney' ? [[-0.165, 0.135], [0.165, 0.135]].map(([cx, hw]) => [cx, noseBot + 0.02, noseTop, hw]) : B.grille === 'wide' ? [[0, noseBot + 0.04, noseBot + (noseTop - noseBot) * 0.55, 0.45]] : [];
+    grilles.forEach(([cx, bot, top, hw]) => {
+      tube(roundRect(cx, bot, top, hw, 0.1).map(([x, y]) => [x, y, fz(x, y)]), 0.0045, mats.glow, true);
       for (let k = 1; k < 10; k++) { const y = bot + ((top - bot) * k) / 10; line([[cx - hw * 0.9, y, fz(cx - hw * 0.9, y)], [cx + hw * 0.9, y, fz(cx + hw * 0.9, y)]]); }
       line([[cx, bot, fz(cx, bot)], [cx, top, fz(cx, top)]]);
-      line([[sd * 0.38, 0.4], [sd * 0.64, 0.33], [sd * 0.66, 0.22], [sd * 0.4, 0.22], [sd * 0.38, 0.4]].map(([x, y]) => [x, y, fz(x, y)])); // corner intake
     });
-    { const sp = []; for (let k = -20; k <= 20; k++) { const x = (k / 20) * 0.74; sp.push([x, 0.19, fz(x, 0.19)]); } line(sp); }
-    // rear face: number-plate recess, diffuser fins, quad exhaust, corner vents
+    [-1, 1].forEach((sd) => line([[sd * 0.38, 0.4], [sd * 0.64, 0.33], [sd * 0.66, 0.22], [sd * 0.4, 0.22], [sd * 0.38, 0.4]].map(([x, y]) => [x, y, fz(x, y)]))); // corner intakes
+    { const sp = []; for (let k = -20; k <= 20; k++) { const x = (k / 20) * 0.74; sp.push([x, noseBot - 0.01, fz(x, noseBot - 0.01)]); } line(sp); }
+    // rear face: number-plate recess, diffuser fins, exhaust tips, corner vents
     line([[-0.26, 0.6], [0.26, 0.6], [0.26, 0.72], [-0.26, 0.72], [-0.26, 0.6]].map(([x, y]) => [x, y, rzf(x, y)]));
     for (let k = -3; k <= 3; k++) line([[k * 0.08, 0.34, rzf(k * 0.08, 0.34)], [k * 0.08, 0.2, rzf(k * 0.08, 0.34) + 0.12]]);
     [-1, 1].forEach((sd) => {
-      [0.4, 0.52].forEach((ex) => { const t = new T.Mesh(new T.TorusGeometry(0.047, 0.006, 8, 32), mats.glow); t.position.set(sd * ex, 0.3, rzf(ex, 0.3) - 0.01); group.add(t); });
+      B.exhausts.forEach((ex) => { const t = new T.Mesh(new T.TorusGeometry(0.047, 0.006, 8, 32), mats.glow); t.position.set(sd * ex, 0.3, rzf(ex, 0.3) - 0.01); group.add(t); });
       line([[sd * 0.74, 0.32, rzf(0.74, 0.32)], [sd * 0.74, 0.55, rzf(0.74, 0.55)]]);
     });
     // wheels: lathed tyre, Y-spoke rim, disc and calliper
-    const tyreProfile = [];
-    const ri = 0.242, ro = C.wheelR, tw = 0.14;
+    const tyreProfile = [], ro = B.wheelR, ri = ro * 0.716, tw = B.tyreW / 2;
     for (let k = 0; k <= 16; k++) { const a = -Math.PI / 2 + (k / 16) * Math.PI; tyreProfile.push(new T.Vector2(ri + (ro - ri) * (0.55 + 0.45 * Math.cos(a)), tw * Math.sin(a))); }
-    C.wheels.forEach((wu) => [1, -1].forEach((side) => {
-      const w = new T.Group(); w.position.set(side * C.track, C.wheelR, zOf(wu));
+    B.wheels.forEach((wu) => [1, -1].forEach((side) => {
+      const w = new T.Group(); w.position.set(side * B.track, B.wheelR, zOf(wu));
       const tyre = new T.Mesh(paint(T, new T.LatheGeometry(tyreProfile, 64), '#1b1c1f'), mats.surface); tyre.rotation.z = Math.PI / 2; w.add(tyre);
       const lip = new T.Mesh(new T.TorusGeometry(ri, 0.008, 8, 64), mats.glow); lip.rotation.y = Math.PI / 2; lip.position.x = side * (tw - 0.02); w.add(lip);
-      for (let k = 0; k < 5; k++) {
-        const a = (k / 5) * Math.PI * 2;
+      for (let k = 0; k < (B.spokes || 5); k++) {
+        const a = (k / (B.spokes || 5)) * Math.PI * 2;
         [-0.16, 0.16].forEach((da) => {
           const sp = new T.Mesh(paint(T, new T.BoxGeometry(0.018, ri * 0.82, 0.026), '#8a9099'), mats.surface), rr = ri * 0.47, aa = a + da * 0.5;
           sp.position.set(side * (tw - 0.035), Math.cos(aa) * rr, Math.sin(aa) * rr); sp.rotation.x = -aa - da; w.add(sp);
         });
       }
       const hub = new T.Mesh(paint(T, new T.CylinderGeometry(0.05, 0.05, 0.03, 24), '#8a9099'), mats.surface); hub.rotation.z = Math.PI / 2; hub.position.x = side * (tw - 0.03); w.add(hub);
-      const disc = new T.Mesh(paint(T, new T.CylinderGeometry(0.19, 0.19, 0.03, 48), '#55595f'), mats.surface); disc.rotation.z = Math.PI / 2; disc.position.x = side * 0.03; w.add(disc);
-      const cal = new T.Mesh(new T.BoxGeometry(0.045, 0.16, 0.09), mats.red); cal.position.set(side * 0.05, 0.12, wu < 0.5 ? -0.1 : 0.1); w.add(cal);
+      const disc = new T.Mesh(paint(T, new T.CylinderGeometry(ri * 0.78, ri * 0.78, 0.03, 48), '#55595f'), mats.surface); disc.rotation.z = Math.PI / 2; disc.position.x = side * 0.03; w.add(disc);
+      if (F.calipers) { const cal = new T.Mesh(new T.BoxGeometry(0.045, 0.16, 0.09), mats.red); cal.position.set(side * 0.05, 0.12, wu < 0.5 ? -0.1 : 0.1); w.add(cal); }
       w.userData.wheel = true;
       group.add(w);
     }));
-    // door mirrors on stalks
-    [1, -1].forEach((sd) => {
-      const p = c.at(0.41, 5 * K, sd);
-      const mir = new T.Mesh(paint(T, new T.SphereGeometry(0.08, 20, 14), s.color || '#1d4fa8'), mats.surface); mir.scale.set(1.25, 0.62, 0.7); mir.position.set(p[0] + sd * 0.13, p[1] + 0.08, p[2] - 0.03); group.add(mir);
+    if (F.mirrors) [1, -1].forEach((sd) => { // door mirrors on stalks
+      const p = c.at(gs + 0.02, 5 * K, sd);
+      const mir = new T.Mesh(paint(T, new T.SphereGeometry(0.08, 20, 14), B.color), mats.surface); mir.scale.set(1.25, 0.62, 0.7); mir.position.set(p[0] + sd * 0.13, p[1] + 0.08, p[2] - 0.03); group.add(mir);
       const stalk = new T.Mesh(paint(T, new T.CylinderGeometry(0.012, 0.012, 0.11, 8), '#16181c'), mats.surface); stalk.rotation.z = Math.PI / 2; stalk.position.set(p[0] + sd * 0.05, p[1] + 0.05, p[2] - 0.02); group.add(stalk);
     });
     return body;
@@ -587,8 +623,8 @@
     const group = new T.Group();
     const glow = [], beams = [];
     let surface = null;
-    if (s.loft === 'coupe') surface = buildCoupe(T, mats, group, s);
     const parts = s.parts || [];
+    parts.filter((p) => p.shape === 'body').forEach((p) => { surface = buildBody(T, mats, group, p); });
     if (mesh === undefined) mesh = meshOf(s);
     if (mesh && mesh.indices.length) {
       const g = new T.BufferGeometry();
@@ -605,7 +641,7 @@
       group.add(surface);
       if (s.panel) { const seams = panelLines(T, mesh, solid); if (seams) { seams.userData.seams = true; group.add(new T.LineSegments(seams, mats.seam || mats.line)); } }
     }
-    parts.filter((p) => p.glow || !SOLID.has(p.shape)).forEach((p) => {
+    parts.filter((p) => (p.glow || !SOLID.has(p.shape)) && p.shape !== 'body').forEach((p) => {
       let m = null;
       const at = p.at || [0, 0, 0];
       if (p.shape === 'sphere') m = new T.Mesh(new T.SphereGeometry(p.r || 0.05, 24, 16), mats.glow);
@@ -645,7 +681,7 @@
     return { group, glow, beams, surface, labels: s.labels || [], spec: s };
   }
 
-  const API = { build, resolve, meshOf, BUILTINS, sdfMesh, partSdf, expandMirror, batPoints, coupeGeometry, coupeSection };
+  const API = { build, resolve, meshOf, BUILTINS, sdfMesh, partSdf, expandMirror, batPoints, coupeSection, makeBody, bodySection, M4_BODY };
   root.AssimilisHoloModels = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   // As a web worker: mesh specs off the main thread.

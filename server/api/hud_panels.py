@@ -11,8 +11,9 @@ Two doors:
   ``POST /api/hud/summon`` does the same as the public door for a signed-in page (the Core itself, the Canvas).
 
 Event: {"seq", "type": "summon_panel" | "dismiss_panels", "media", "src", "title", "position", "body", "at"}
-media: video | iframe | image | chart | text | code. ``src`` is an http(s) URL (or a same-origin path) for
-video / iframe / image; ``body`` carries the content for chart (JSON {labels, series|values, kind}), text and code.
+media: video | iframe | image | chart | text | code | hologram. ``src`` is an http(s) URL (or a same-origin path) for
+video / iframe / image; ``body`` carries the content for chart (JSON {labels, series|values, kind}), text and code,
+and for hologram the JSON spec of a realistic 3D hologram (assimilis-holo-models.js) that opens on the canvas.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-MEDIA = ("video", "iframe", "image", "chart", "text", "code", "3d", "html", "audio", "cad")
+MEDIA = ("video", "iframe", "image", "chart", "text", "code", "3d", "html", "audio", "cad", "hologram")
 POSITIONS = ("center", "left", "right")
 MAX_EVENTS = 200
 MAX_BODY = 200_000
@@ -134,8 +135,16 @@ def summon(body: dict) -> tuple[dict, int]:
         content = content[:MAX_BODY]
         if media in ("video", "iframe", "image", "audio") and not src:
             return {"error": "src must be a full http(s) URL for " + media}, 400
-        if media in ("chart", "text", "code", "html", "3d") and not content:
+        if media in ("chart", "text", "code", "html", "3d", "hologram") and not content:
             return {"error": "body is required for " + media}, 400
+        if media == "hologram":
+            import json
+            try:
+                spec = json.loads(content)
+            except ValueError:
+                spec = None
+            if not isinstance(spec, dict):
+                return {"error": "a hologram body is a JSON object (a model name or a spec)"}, 400
         position = body.get("position") if body.get("position") in POSITIONS else "center"
         event = {"type": "summon_panel", "media": media, "src": src,
                  "title": str(body.get("title") or "INCOMING FEED")[:48], "position": position, "body": content}

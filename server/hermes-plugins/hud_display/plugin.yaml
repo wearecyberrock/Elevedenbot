@@ -1,7 +1,8 @@
 name: hud_display
 version: 1.0.0
-description: Show videos, pages, images, charts, text and code as hologram panels on the Assimilis Core (from jarvis_ai)
+description: Show videos, pages, images, charts, text and code as hologram panels, and realistic 3D holograms on the canvas (from jarvis_ai)
 provides_tools:
   - hud_display
   - hud_dismiss
+  - holo_model
   - core_react

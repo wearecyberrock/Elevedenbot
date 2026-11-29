@@ -191,6 +191,31 @@
     },
     outputText: (obj) => { try { return TYPES[obj.type].text ? TYPES[obj.type].text(obj, RT.get(obj.id)) : ''; } catch (_) { return ''; } },
     menu: () => Object.entries(TYPES).filter(([, t]) => t.menu).map(([type, t]) => ({ type, label: t.menu.label, sub: t.menu.sub })),
+    /**
+     * Open (or, with spec.replace, update) an agent's hologram as a Holo 3D object in the middle of the view.
+     * spec: { model?: built-in name, title, parts, labels, reference, ... } (assimilis-holo-models.js).
+     */
+    showHologram(spec, opts) {
+      const world = W();
+      if (!world || typeof world.spawnObject !== 'function' || !spec || typeof spec !== 'object') return null;
+      const s = Object.assign({}, spec), replace = !!s.replace;
+      delete s.replace;
+      const title = String((opts && opts.title) || s.title || s.model || 'Hologram').slice(0, 80);
+      const isBuiltin = s.model && !s.parts && !s.labels && Object.keys(s).every((k) => k === 'model' || k === 'title');
+      const fields = isBuiltin ? { model: s.model, spec: null } : { spec: s };
+      const st = world.getState ? world.getState() : { objects: [] };
+      const last = replace ? (st.objects || []).filter((o) => o.type === 'holo3d' && o.agentHolo).pop() : null;
+      if (last) {
+        Object.assign(last, fields, { title, modelName: '', modelUrl: '' });
+        save();
+        world.refreshObjectBody && world.refreshObjectBody(last.id);
+        return last;
+      }
+      const vr = viewRect(), w = Math.min(900, Math.max(480, vr.w * 0.6)), h = Math.min(640, Math.max(360, vr.h * 0.7));
+      const made = world.spawnObject('holo3d', vr.x + (vr.w - w) / 2, vr.y + (vr.h - h) / 2, Object.assign({ title, agentHolo: true }, fields));
+      if (made) { place(made, made.x, made.y, w, h); save(); }
+      return made;
+    },
     /** Inline-handler entry: AssimilisHoloObjects.act(id, 'type.action', value). */
     act(id, action, value) {
       const obj = getObj(id);
@@ -653,8 +678,9 @@
         <label class="h3-chk"><input type="checkbox" ${obj.trueColor ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','trueColor',this.checked)">true colours</label>
         <label class="h3-file">Load model<input type="file" accept=".glb,.gltf,.stl,.obj" hidden onchange="AssimilisHoloObjects.act('${js(obj.id)}','file',this.files[0])"></label>
       </div>
-      <div class="h3-stage"><svg class="h3-labels"></svg><div class="h3-hud"><span class="h3-title"></span><span class="h3-read"></span></div><div class="h3-msg">Building hologram…</div></div>
+      <div class="h3-stage"><svg class="h3-labels"></svg><div class="h3-hud"><span class="h3-title"></span><span class="h3-ref"></span><span class="h3-read"></span></div><div class="h3-msg">Building hologram…</div></div>
       <div class="h3-bar"><input class="h3-url" placeholder="…or a model URL (.glb .gltf .stl .obj)" value="${esc(obj.modelUrl)}" onkeydown="if(event.key==='Enter')AssimilisHoloObjects.act('${js(obj.id)}','url',this.value)">
+        <span class="h3-views">${['front', 'side', 'rear', 'top', '3/4'].map((v) => `<button onclick="AssimilisHoloObjects.act('${js(obj.id)}','view','${v}')">${v}</button>`).join('')}</span>
         <label class="h3-rng">explode <input type="range" min="0" max="1" step="0.02" value="${Number(obj.explode) || 0}" oninput="AssimilisHoloObjects.act('${js(obj.id)}','explode',this.value)"></label></div>`;
     },
     mount(obj, rt) {
@@ -745,6 +771,13 @@
         W() && W().refreshObjectBody ? W().refreshObjectBody(obj.id) : rt.rebuild && rt.rebuild();
       },
       color: (obj, rt, v) => { obj.color = v; save(); rt.rebuild && rt.rebuild(); },
+      view: (obj, rt, v) => { // line the model up with a reference photo
+        if (!rt.camera || !rt.root) return;
+        const T = rt.T, box = new T.Box3().setFromObject(rt.root), c = box.getCenter(new T.Vector3()), r = box.getSize(new T.Vector3()).length() * 0.5 / Math.tan((rt.camera.fov * Math.PI) / 360);
+        const dir = { front: [0, 0.05, 1], side: [1, 0.05, 0], rear: [0, 0.12, -1], top: [0.001, 1, 0.001], '3/4': [0.62, 0.25, 0.75] }[v] || [0.62, 0.25, 0.75];
+        obj.spin = false; rt.root.rotation.y = 0; save();
+        rt.camera.position.copy(c).add(new T.Vector3(...dir).normalize().multiplyScalar(r)); rt.controls.target.copy(c); rt.controls.update();
+      },
       spin: (obj, rt, v) => { obj.spin = !!v; save(); },
       labels: (obj, rt, v) => { obj.labels = !!v; save(); },
       trueColor: (obj, rt, v) => { obj.trueColor = !!v; save(); rt.rebuild && rt.rebuild(); },
@@ -855,6 +888,23 @@
     }
     rt.u = { minY: box.min.y, maxY: box.max.y, mats: [mats.surface, ...(built ? built.beams.map((b) => b.material) : []), floor.material, ...wrapper.children.filter((c) => c.isPoints).map((c) => c.material)], glowMat: mats.glow, glowHot: mats.glowHot };
     rt.polys = built && built.surface ? Math.round(built.surface.geometry.index.count / 3).toLocaleString() : '';
+    // Reference check: the built size against the reference dimensions the spec declares (the skill's step 5).
+    const refEl = q(obj.id, '.h3-ref'), dims = s && s.reference && s.reference.dimensions;
+    rt.measured = null;
+    if (built && built.surface) {
+      const bb = new T.Box3().setFromObject(built.surface), sz = bb.getSize(new T.Vector3());
+      rt.measured = { length: +sz.z.toFixed(3), width: +sz.x.toFixed(3), height: +Math.max(bb.max.y, sz.y).toFixed(3) };
+    }
+    if (refEl) {
+      if (dims && rt.measured) {
+        const rows = ['length', 'width', 'height'].filter((k) => Number(dims[k]) > 0).map((k) => {
+          const want = Number(dims[k]), got = rt.measured[k], ok = Math.abs(got - want) / want <= 0.03;
+          return { k, ok, text: `${k[0].toUpperCase()} ${got.toFixed(2)}${ok ? '' : ` ≠ ${want.toFixed(2)}`}` };
+        });
+        refEl.textContent = 'REF ' + (rows.every((r) => r.ok) ? '✓ ' : '✗ ') + rows.map((r) => r.text).join(' · ');
+        refEl.classList.toggle('bad', !rows.every((r) => r.ok));
+      } else refEl.textContent = '';
+    }
     // camera framing
     const target = s && s.target ? new T.Vector3(...s.target) : center;
     const radius = Math.max(size.x, size.y, size.z) * 0.5 || 1;

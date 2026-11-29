@@ -4,7 +4,8 @@
 //   2. Live Browser streams a real Chromium tab (JPEG frames) and reads its text.
 //   3. Live Data Feed draws the server-health gauge; Holo 3D starts three.js; Sound Lab renders an effect;
 //      Mission Control lists the other objects; "arrange" places objects by name.
-//   4. No uncaught page errors.
+//   4. An agent hologram (hud panel 'hologram') opens as Holo 3D and passes its reference check.
+//   5. No uncaught page errors.
 // Run: node server/tests/browser_holo_objects_e2e.mjs   (needs Playwright with Chromium)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
@@ -87,13 +88,18 @@ try {
   const h = await show('holo3d', {}, 5000);
   check(await page.evaluate((id) => !!document.querySelector(`#dom-${id} .h3-stage canvas`) && document.querySelector(`#dom-${id} .h3-msg`).hidden, h), 'Holo 3D starts three.js');
   await page.evaluate((i) => window.AssimilisWorld.toggleMaximize(i), h);
+  // An agent's hologram (holo_model -> hud panel 'hologram') opens on the canvas and passes its reference check.
+  const ah = await page.evaluate(() => { const o = window.AssimilisHolo.summon({ media: 'hologram', title: 'Coupe', body: JSON.stringify({ model: 'sportscar', title: 'Coupe', labels: [] }) }); return o && o.id; });
+  check(!!ah, 'a hologram panel opens a Holo 3D object');
+  await page.waitForFunction((i) => { const e = document.querySelector(`#dom-${i} .h3-ref`); return e && /REF/.test(e.textContent); }, ah, { timeout: 90000 }).catch(() => {});
+  check(/REF ✓/.test(await page.evaluate((i) => document.querySelector(`#dom-${i} .h3-ref`).textContent, ah)), 'the coupé matches its reference dimensions (REF ✓)');
   const s = await show('soundlab', { mode: 'effects' }, 1500);
   await page.evaluate((id) => window.AssimilisHoloObjects.act(id, 'make'), s);
   await page.waitForTimeout(2500);
   check((await page.evaluate((id) => document.querySelector(`#dom-${id} .sl-audio`).src, s)).startsWith('blob:'), 'Sound Lab renders an effect');
   await page.evaluate((i) => window.AssimilisWorld.toggleMaximize(i), s);
   const m = await show('mission', {}, 2000);
-  check(await page.evaluate((id) => document.querySelectorAll(`#dom-${id} .mc-obj`).length, m) === 4, 'Mission Control lists the other objects');
+  check(await page.evaluate((id) => document.querySelectorAll(`#dom-${id} .mc-obj`).length, m) === 5, 'Mission Control lists the other objects');
   await page.evaluate((i) => window.AssimilisWorld.toggleMaximize(i), m);
   const r = await page.evaluate(() => window.AssimilisHoloObjects.arrange('live browser left, sound lab top-right, nothing here bottom'));
   check(r.done.length === 2 && r.missed.length === 1, 'arrange places named objects and reports the rest');

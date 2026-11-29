@@ -156,6 +156,11 @@ for (const k of ['human', 'armor', 'batsignal']) { const m = M.meshOf(M.resolve(
 let lo = [9, 9, 9], hi = [-9, -9, -9];
 for (let i = 0; i <= 200; i++) for (const p of M.coupeSection(i / 200)) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
 out.car = { w: hi[0] * 2, h: hi[1], l: hi[2] - lo[2] };
+// a different vehicle comes from numbers alone (the skill's workflow): a 4.2 m hatch with its own wheelbase and roof
+const hatch = M.makeBody({ shape: 'body', length: 4.2, wheels: { at: [0.8, 3.45], radius: 0.31 }, profile: { top: [[0, 0.75], [0.3, 0.95], [0.45, 1.45], [0.85, 1.42], [1, 1.1]] } });
+let hl = [9, 9, 9], hh = [-9, -9, -9];
+for (let i = 0; i <= 200; i++) for (const p of M.bodySection(hatch, i / 200)) for (let a = 0; a < 3; a++) { hl[a] = Math.min(hl[a], p[a]); hh[a] = Math.max(hh[a], p[a]); }
+out.hatch = { l: hh[2] - hl[2], h: hh[1], wheels: hatch.wheels.map((u) => +(u * 4.2).toFixed(3)) };
 const s = M.resolve({ model: 'human', title: 'x', parts: [{ shape: 'sphere', at: [0, 2, 0], r: 0.1 }] });
 out.merged = s.parts.length > M.resolve('human').parts.length;
 console.log(JSON.stringify(out));
@@ -170,6 +175,9 @@ console.log(JSON.stringify(out));
         self.assertAlmostEqual(out["car"]["w"], 1.887, delta=0.03)
         self.assertAlmostEqual(out["car"]["l"], 4.794, delta=0.05)
         self.assertTrue(out["merged"])
+        self.assertAlmostEqual(out["hatch"]["l"], 4.2, delta=0.05)
+        self.assertAlmostEqual(out["hatch"]["h"], 1.45, delta=0.03)
+        self.assertEqual(out["hatch"]["wheels"], [0.8, 3.45])
 
 
 if __name__ == "__main__":

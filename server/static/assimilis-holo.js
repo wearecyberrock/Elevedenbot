@@ -328,6 +328,12 @@
     const key = media + '|' + (o.src || '') + '|' + title + '|' + String(o.body || '').slice(0, 200);
     if (key === lastSummon.key && Date.now() - lastSummon.t < 8000) return null;   // repeated delivery
     lastSummon = { key, t: Date.now() };
+    // A realistic hologram (holo_model) opens as a Holo 3D object on the canvas.
+    if (media === 'hologram' && window.AssimilisHoloObjects && typeof window.AssimilisHoloObjects.showHologram === 'function') {
+      let spec = o.body;
+      if (typeof spec === 'string') { try { spec = JSON.parse(spec); } catch (_) { spec = null; } }
+      return spec && typeof spec === 'object' ? window.AssimilisHoloObjects.showHologram(spec, { title }) : null;
+    }
     // Parametric CAD summon spawns a live interactive Holo Studio CAD object onto the 3D Spatial Canvas
     if (media === 'cad' && window.AssimilisWorld && typeof window.AssimilisWorld.spawnObject === 'function') {
       let extra = { studioTab: 'cad', title: title || 'Parametric CAD' };

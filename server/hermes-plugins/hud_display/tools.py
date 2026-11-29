@@ -100,3 +100,28 @@ def core_react(args: dict, **kwargs) -> str:
         except (TypeError, ValueError):
             pass
     return _post(payload)
+
+
+def holo_model(args: dict, **kwargs) -> str:
+    """Show a realistic 3D hologram on the canvas: a built-in model or a spec built from real references."""
+    spec = args.get("spec")
+    if isinstance(spec, str) and spec.strip().startswith("{"):
+        try:
+            spec = json.loads(spec)
+        except ValueError:
+            return json.dumps({"error": "spec is not valid JSON"})
+    if not isinstance(spec, dict):
+        spec = {}
+    model = str(args.get("model") or spec.get("model") or "").strip()
+    if model:
+        spec["model"] = model
+    if not spec.get("model") and not spec.get("parts"):
+        return json.dumps({"error": "give a built-in model (human, armor, batsignal, sportscar) or a spec with parts"})
+    title = str(args.get("title") or spec.get("title") or spec.get("model") or "HOLOGRAM")[:48]
+    spec.setdefault("title", title)
+    if args.get("replace"):
+        spec["replace"] = True
+    body = json.dumps(spec)
+    if len(body) > 200_000:
+        return json.dumps({"error": "spec is too large (keep it under 200 kB)"})
+    return _post({"media": "hologram", "title": title, "body": body})
