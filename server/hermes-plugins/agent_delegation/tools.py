@@ -145,3 +145,13 @@ def post_run_note(args: dict[str, Any], **kwargs) -> str:
 def read_run_notes(args: dict[str, Any], **kwargs) -> str:
     run_id = str((args or {}).get("run_id") or _current_run(kwargs))
     return json.dumps(_hub({"op": "notes", "run_id": run_id}), indent=2)
+
+
+def memory_recall(args: dict[str, Any], **_kwargs) -> str:
+    return json.dumps(_hub({"op": "recall", "query": str((args or {}).get("query") or "")}), indent=2)
+
+
+def memory_remember(args: dict[str, Any], **_kwargs) -> str:
+    args = args or {}
+    return json.dumps(_hub({"op": "remember", "text": str(args.get("text") or ""), "why": str(args.get("why") or ""),
+                            "tags": args.get("tags") if isinstance(args.get("tags"), list) else [], "source": "hermes"}), indent=2)

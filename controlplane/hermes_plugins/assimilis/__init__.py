@@ -70,8 +70,30 @@ PROMPT = (
 )
 
 
+def _via_assimilis_server(message, timeout=8.0):
+    """Without the accounts service (a PC, a fresh server), the Assimilis server holds the same memory
+    (server/api/memory_hub.py): in-process when Hermes runs inside it, else over its loopback door."""
+    try:
+        from api import memory_hub  # Hermes running inside the Assimilis server
+        return memory_hub.owner_memory(message)
+    except ImportError:
+        pass
+    import urllib.request
+    url = os.environ.get('ASSIMILIS_HUB_URL') or 'http://127.0.0.1:%s/api/public/agents/hub' % (
+        os.environ.get('HERMES_WEBUI_PORT') or os.environ.get('PORT') or '8787')
+    key = os.environ.get('ASSIMILIS_PROVIDER_KEY', '')
+    req = urllib.request.Request(url, data=json.dumps(dict(op='owner_memory', message=message)).encode(), method='POST',
+                                 headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key,
+                                          'X-Assimilis-Hub-Agent': 'hermes'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        answer = json.loads(r.read().decode() or '{}')
+    return answer if isinstance(answer, dict) else {}
+
+
 def ask(message, path=SOCKET, timeout=5.0):
     """One request to the accounts service; returns its answer (a dict with ok)."""
+    if not os.path.exists(path):
+        return _via_assimilis_server(message, timeout=timeout)
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
         sock.settimeout(timeout)
         sock.connect(path)
@@ -101,10 +123,17 @@ class AssimilisMemoryProvider(MemoryProvider):
         return 'assimilis'
 
     def is_available(self):
-        return os.path.exists(self.path)
+        # The accounts service's socket (VPS), or the Assimilis server's own memory (server/api/memory_hub.py).
+        if os.path.exists(self.path):
+            return True
+        try:
+            from api import memory_hub  # noqa: F401  (Hermes inside the Assimilis server)
+            return True
+        except ImportError:
+            return bool(os.environ.get('ASSIMILIS_HUB_URL') or os.environ.get('HERMES_WEBUI_PORT'))
 
     def unavailable_reason(self):
-        return 'The Assimilis accounts service is not running (no %s).' % self.path
+        return 'Neither the Assimilis accounts service (%s) nor the Assimilis server is reachable.' % self.path
 
     def initialize(self, session_id, **kwargs):
         # Cron jobs and subagents read memory but never propose to it.

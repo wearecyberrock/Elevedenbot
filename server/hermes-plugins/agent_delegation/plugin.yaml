@@ -9,3 +9,5 @@ provides_tools:
   - check_agent_run
   - post_run_note
   - read_run_notes
+  - memory_recall
+  - memory_remember

@@ -33,3 +33,15 @@ def register(ctx):
         schema=schemas.READ_RUN_NOTES,
         handler=tools.read_run_notes,
     )
+    ctx.register_tool(
+        name="memory_recall",
+        toolset="delegation",
+        schema=schemas.MEMORY_RECALL,
+        handler=tools.memory_recall,
+    )
+    ctx.register_tool(
+        name="memory_remember",
+        toolset="delegation",
+        schema=schemas.MEMORY_REMEMBER,
+        handler=tools.memory_remember,
+    )

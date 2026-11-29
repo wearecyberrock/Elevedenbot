@@ -254,7 +254,7 @@ def test_mcp_server_speaks_mcp_and_hands_work_through_the_hub_door():
     out = [json.loads(line) for line in p.stdout.splitlines()]
     assert [o["id"] for o in out] == [1, 2, 3, 4]  # no answer to the notification
     assert out[0]["result"]["serverInfo"]["name"] == "assimilis-hub"
-    assert {t["name"] for t in out[1]["result"]["tools"]} == {"list_agents", "delegate", "check_run", "post_note", "read_notes"}
+    assert {t["name"] for t in out[1]["result"]["tools"]} == {"list_agents", "delegate", "check_run", "post_note", "read_notes", "recall", "remember"}
     sub, auth, who = seen[0]
     assert sub["op"] == "submit" and sub["agent"] == "hermes" and sub["parent_run"] == "hub_0123456789ab"
     assert sub["from_agent"] == "opencode" and auth == "Bearer asim_test" and who == "opencode"

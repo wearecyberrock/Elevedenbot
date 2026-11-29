@@ -4,7 +4,7 @@
 Stdio MCP (JSON-RPC 2.0, one message per line), standard library only, so every MCP-capable agent can start it:
 OpenCode (its opencode.json), Claude Code (--mcp-config), Codex (mcp_servers), OpenMausBot, Hermes.
 
-Tools: list_agents, delegate, check_run, post_note, read_notes. They call the Assimilis server's loopback hub door
+Tools: list_agents, delegate, check_run, post_note, read_notes, recall, remember (one memory for every agent). They call the Assimilis server's loopback hub door
 (POST /api/public/agents/hub, api/agent_hub.py) with the server's own key.
 
 Environment:
@@ -84,6 +84,14 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"run_id": {"type": "string"}, "text": {"type": "string"},
                                                      "to": {"type": "string", "description": "Optional agent id it is for"}},
                      "required": ["text"]}},
+    {"name": "recall", "description": "Search Assimilis's one memory (facts about the owner and their work, their notes, "
+                                      "and what agents did before) for anything about a topic.",
+     "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+    {"name": "remember", "description": ("Save a lasting fact to Assimilis's memory (about the owner, their business, "
+                                        "people, decisions or standing instructions), with why it matters. Never keys or passwords."),
+     "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "why": {"type": "string"},
+                                                     "tags": {"type": "array", "items": {"type": "string"}}},
+                     "required": ["text"]}},
     {"name": "read_notes", "description": "Read the job's shared board (what the other agents found and handed back).",
      "inputSchema": {"type": "object", "properties": {"run_id": {"type": "string"}}}},
 ]
@@ -110,6 +118,11 @@ def call_tool(name: str, args: dict) -> dict:
         if not run_id:
             return {"ok": False, "error": "run_id is required"}
         return hub({"op": "notes", "run_id": run_id, "for_agent": ""})
+    if name == "recall":
+        return hub({"op": "recall", "query": args.get("query") or ""})
+    if name == "remember":
+        return hub({"op": "remember", "text": args.get("text") or "", "why": args.get("why") or "",
+                    "tags": args.get("tags") if isinstance(args.get("tags"), list) else [], "source": AGENT})
     return {"ok": False, "error": f"unknown tool {name}"}
 
 

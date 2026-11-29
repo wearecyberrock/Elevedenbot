@@ -423,8 +423,12 @@ def handle(body: dict, *, caller: str = "") -> tuple[dict, int]:
             return {"ok": True, "run": retry(str(body.get("run_id") or ""))}, 200
         if op == "agents":
             return {"ok": True, "agents": agents()}, 200
+        if op in ("recall", "remember", "facts", "memory_status", "owner_memory"):
+            from api import memory_hub
+            return memory_hub.handle(dict(body, op="status" if op == "memory_status" else op), caller=caller)
     except HubError as exc:
         return {"ok": False, "error": str(exc)}, exc.status
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc)[:200]}, 400
-    return {"ok": False, "error": "op must be submit, get, wait, list, note, notes, cancel, retry or agents"}, 400
+    return {"ok": False, "error": "op must be submit, get, wait, list, note, notes, cancel, retry, agents, recall,"
+                                  " remember or facts"}, 400

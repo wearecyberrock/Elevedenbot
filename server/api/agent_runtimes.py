@@ -74,7 +74,9 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
         "If part of this job is better done by another agent, hand it over with the Assimilis hub tool"
         f" (delegate / hand_off) and pass parent_run=\"{run_id}\". Post findings other agents need with post_note on"
         f" run {run_id}, and read the run's board with read_notes. Do not hand the whole job back to the agent that"
-        " gave it to you.\n\n"
+        " gave it to you.\n"
+        "Assimilis has one memory for every agent: search it with recall, and save lasting facts (about the owner,"
+        " their work, decisions) with remember. Never put keys or passwords in memory.\n\n"
     )
 
 
@@ -472,10 +474,30 @@ def run(agent_id: str, task: str, *, model: str = "", run_id: str = "", depth: i
         post: Callable[[str, str], None] | None = None, board: Callable[[], str] | None = None) -> dict:
     """Run the agent's real runtime on ``task``. Raises AgentUnavailable when it cannot run here."""
     note = note or _noop
-    prompt = hub_preamble(run_id, agent_id, depth) + task
+    memory = ""
+    try:  # one memory: what Assimilis remembers about this task goes with it (api/memory_hub.py)
+        from api import memory_hub
+        memory = memory_hub.context_block(task[:4000])
+    except Exception as exc:
+        logger.debug("memory for task: %s", exc)
+    if memory:
+        note("Recalled from Assimilis memory for this task.")
+    prompt = hub_preamble(run_id, agent_id, depth) + memory + task
     model = "" if model in ("auto", "default") else (model or "")
     if not workdir:
         workdir = str(work_dir(run_id or "adhoc"))
+    res = _dispatch(agent_id, task, prompt, model=model, run_id=run_id, bot_name=bot_name, bots=bots, note=note,
+                    workdir=workdir, post=post, board=board)
+    try:
+        from api import memory_hub
+        memory_hub.record_episode(agent_id, task, str(res.get("text") or ""), run_id=run_id)
+    except Exception:
+        pass
+    return res
+
+
+def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str, bot_name: str, bots, note: Note,
+              workdir: str, post, board) -> dict:
     if agent_id == "hermes":
         return run_hermes_agent(prompt, system_prompt=HERMES_SYSTEM, model=model,
                                 session_id=f"hub-{run_id}" if run_id else "", note=note, workdir=workdir)

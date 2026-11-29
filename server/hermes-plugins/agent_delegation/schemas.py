@@ -128,3 +128,18 @@ READ_RUN_NOTES = {
     "description": "Read an Assimilis job's shared board: what the other agents on it found and handed back.",
     "parameters": {"type": "object", "properties": {"run_id": {"type": "string"}}},
 }
+
+
+MEMORY_RECALL = {
+    "name": "memory_recall",
+    "description": "Search Assimilis's one memory, shared by every agent: facts about the owner and their work, their notes, and what agents did before.",
+    "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]},
+}
+
+MEMORY_REMEMBER = {
+    "name": "memory_remember",
+    "description": "Save a lasting fact to Assimilis's shared memory (about the owner, their business, people, decisions or standing instructions), with why it matters. Never keys or passwords.",
+    "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "why": {"type": "string"},
+                                                    "tags": {"type": "array", "items": {"type": "string"}}},
+                   "required": ["text"]},
+}
