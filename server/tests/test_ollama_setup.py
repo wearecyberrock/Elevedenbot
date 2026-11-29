@@ -1,4 +1,5 @@
-"""Ollama set up for the owner (deploy/vps/setup-ollama.sh) and connected by itself (api/ollama_local.py)."""
+"""Ollama as an option: a setup script run by hand (deploy/vps/setup-ollama.sh), never by the VPS deploy, and connected
+by itself wherever it runs, e.g. the desktop (api/ollama_local.py)."""
 import json
 import os
 import subprocess
@@ -86,9 +87,10 @@ def test_picks_models_for_the_servers_memory_and_can_be_turned_off(fake):
     assert r.returncode == 0 and "skipped" in r.stdout and fake["log"].read_text() == ""
 
 
-def test_deploy_runs_it_and_a_failure_never_stops_a_deployment():
+def test_the_vps_deploy_never_installs_ollama():
+    # Ollama is an option for the desktop, not something the VPS gets (owner, 2026-11-29)
     deploy = (ROOT / "deploy" / "vps" / "deploy.sh").read_text()
-    assert "setup-ollama.sh" in deploy and "{ ollama_local || true; }" in deploy
+    assert "setup-ollama" not in deploy and "ollama" not in deploy.lower()
 
 
 def test_a_running_ollama_is_connected_without_changing_the_default_model(tmp_path, monkeypatch):

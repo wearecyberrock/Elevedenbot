@@ -1,6 +1,8 @@
 """Ollama on this machine, connected by itself (owner, 2026-11-29: "can't you do the ollama setup for me").
 
-When Ollama runs here (deploy/vps/setup-ollama.sh puts it on the VPS; on a PC the owner installs it) and Assimilis has no
+An option, never installed for the owner (owner, 2026-11-29: Ollama is for the desktop, not the VPS).
+When Ollama runs on the machine Assimilis runs on (the desktop app on a PC with Ollama installed from ollama.com, or a
+Linux machine set up with deploy/vps/setup-ollama.sh) and Assimilis has no
 Ollama set up yet, Assimilis adds it as a provider: its models appear in the one model list (/api/models/all), with a
 route for every agent. It never changes the default chat model. It checks at most every few minutes, with a short
 timeout, so a machine without Ollama pays nothing.

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Ollama on this server, set up for Assimilis (owner, 2026-11-29: "can't you do the ollama setup for me").
-# Run as root; deploy.sh runs it on every deployment. Safe to run again: it only does what is missing.
+# Ollama on a Linux machine, set up for Assimilis: an option, never run by a deployment (owner, 2026-11-29: "I won't
+# use Ollama on the VPS, I just want it to be an option so when I put it on the desktop I can use it").
+# Run it by hand, as root, only where you want local models: bash deploy/vps/setup-ollama.sh
+# (On a Mac or Windows PC, install Ollama from ollama.com instead; Assimilis connects it the same way.)
+# Safe to run again: it only does what is missing.
 #
 #   * Installs Ollama with its official installer when it is not there, or when it is older than Codex needs (0.13.4).
 #   * Keeps it private and light: it listens on 127.0.0.1 only (never the internet), loads one model at a time, runs
