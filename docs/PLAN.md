@@ -248,6 +248,38 @@ pushed to `v2`, ticked here.
       100% quiet flat zero-glow. Verified via `server/tests/test_jarvis_canvas_and_cad.py` + 12 V2 pytest suites and
       live Chromium visual audit across `1280×800`, `1440×900`, and `1920×1080` (0 page errors, 0 overlaps, 0 clipping).
 
+## Holo canvas and voices (owner's order, 2026-11-29)
+
+Shakir: "a more JARVIS hologram futuristic canvas of showing data, generating audio, video streaming browser,
+objects, multitasking"; the AI is Assimilis, and JARVIS, Ultron and Roamie are only voice choices.
+
+- [x] **Labels and voices:** the assistant is Assimilis everywhere. JARVIS, Ultron and Roamie are voices only.
+  Ultron is the Fish voice used so far (`06cfdb36…`); JARVIS has its own (`e13fa398…`). Old saved settings keep the
+  voice the owner hears.
+- [x] **Live Browser** (`browser`): a real Chromium tab streamed into the canvas (`server/api/holo_browser.py`).
+  - You can click, type, scroll and read it.
+  - Agents drive the shared "Agent tab" with the `canvas_browser` tool (`server/hermes-plugins/assimilis_canvas`).
+- [x] **Live Data Feed** (`datafeed`):
+  - sources: server health, runs, the agents registry, any URL or `/api` path (read by `server/api/holo_data.py`),
+    or a wire;
+  - shown as: gauge, sparkline, bars, table, globe or graph.
+- [x] **Holo 3D Viewer** (`holo3d`): three.js with a hologram shader, built-in scenes, `.glb`/`.gltf`/`.stl`/`.obj`
+  models and an explode slider.
+- [x] **Sound Lab** (`soundlab`):
+  - speech in JARVIS, Ultron or Roamie;
+  - built-in effects;
+  - described effects (ElevenLabs key);
+  - built-in ambient music.
+- [x] **Live Stream** (`stream`):
+  - screen share, camera, a video or `.m3u8` (hls.js) URL, or YouTube;
+  - picture-in-picture and recording.
+- [x] **Mission Control** (`mission`): running jobs and every object; tile, cascade, overview, and text arrange
+  ("browser left, data feed right").
+- [x] **Spatial sound:** the new objects' audio sits where the object is on the canvas.
+- [x] **Level of detail:** zoomed far out, or off-screen, the new objects stop drawing.
+- [ ] Voice "arrange" through the Core's voice commands. The arrange parser is ready (`AssimilisHoloObjects.arrange`).
+- [ ] An ElevenLabs key for described sound effects (Waiting on Shakir).
+
 ## Later (one at a time, each polished first)
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)
 

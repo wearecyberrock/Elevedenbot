@@ -113,6 +113,13 @@
     manager:     { icon: '📊', label: 'World manager',                        group: 'grp-os',           w: 620, h: 600 },
     office:      { icon: '📊', label: 'Microsoft (Excel, Word, Access)',      group: 'grp-data',         w: 620, h: 480 },
     output:      { icon: '◈',  label: 'Holo Output (3D · Code · Media)',      group: 'grp-media',        w: 680, h: 520 },
+    // Holo objects (assimilis-holo-objects.js): live web, live data, real 3D, sound, streams, multitasking.
+    browser:     { icon: '🌐', label: 'Live Browser',                         group: 'grp-media',        w: 860, h: 600 },
+    datafeed:    { icon: '📡', label: 'Live Data Feed',                       group: 'grp-media',        w: 560, h: 420 },
+    holo3d:      { icon: '🧊', label: 'Holo 3D Viewer',                       group: 'grp-media',        w: 620, h: 520 },
+    soundlab:    { icon: '🔊', label: 'Sound Lab',                            group: 'grp-media',        w: 520, h: 460 },
+    stream:      { icon: '📺', label: 'Live Stream (Screen · Camera · HLS)',  group: 'grp-media',        w: 640, h: 440 },
+    mission:     { icon: '🗂️', label: 'Mission Control (Running Jobs)',       group: 'grp-media',        w: 520, h: 480 },
     holo_morph:  { icon: '✦',  label: 'Holo Studio (CAD · 2D/3D Graphs · Media · Swarm)', group: 'grp-media', w: 780, h: 560 },
     delegation:  { icon: '🔀', label: 'Delegation Hub (Manager · Live Thoughts · All Agents)', group: 'grp-ai', w: 720, h: 640 },
     external:    { icon: '🌐', label: 'External App / Service',               group: 'grp-integrations', w: 480, h: 440 }
@@ -208,6 +215,7 @@
     plugin: 'plug',
     ai: 'spark', ppu: 'chip', mcp: 'plug', api: 'globe', fanout: 'split', image: 'image',
     audio: 'wave', video: 'video', doc: 'book', eden_graph: 'nodes', process_bus: 'pulse',
+    browser: 'globe', datafeed: 'pulse', holo3d: 'layers', soundlab: 'wave', stream: 'video', mission: 'nodes',
     vault: 'lock', memory: 'memory', note: 'note', graph: 'chart', circuit: 'gate', math: 'sigma',
     code: 'code', asci: 'code', table: 'table', frame: 'frame', mpu: 'memory', tpu: 'gauge', arci: 'terminal', tasks: 'history', board: 'board', skills: 'book', agents: 'user', logs: 'terminal', app: 'grid', sysmap: 'galaxy', records: 'table', people: 'user', hq: 'pulse', comms: 'chat', quiz: 'cap',
     subcanvas: 'layers', port_in: 'right', port_out: 'right', custom: 'chip', automation: 'history', report: 'book', bizhub: 'plug', manager: 'gauge', website: 'globe', office: 'table', engine: 'nodes', output: 'galaxy', holo_morph: 'radar', delegation: 'nodes', external: 'globe'
@@ -2960,6 +2968,10 @@
       }
     };
 
+    if (window.AssimilisHoloObjects && window.AssimilisHoloObjects.has(type)) {
+      return Object.assign(base, window.AssimilisHoloObjects.defaultData(type, extra), extra || {});
+    }
+
     if (type === 'output') {
       const defaults = (window.AssimilisHoloOutput && window.AssimilisHoloOutput.defaultData)
         ? window.AssimilisHoloOutput.defaultData(extra)
@@ -3625,6 +3637,9 @@
       }
       case 'video': {
         return obj.videoUrl || obj.motionPrompt || '';
+      }
+      case 'browser': case 'datafeed': case 'holo3d': case 'soundlab': case 'stream': case 'mission': {
+        return window.AssimilisHoloObjects ? window.AssimilisHoloObjects.outputText(obj) : '';
       }
       case 'output': {
         return (window.AssimilisHoloOutput && window.AssimilisHoloOutput.outputText)
@@ -24633,6 +24648,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
 
   function buildObjectBodyHtml(obj) {
+    if (window.AssimilisHoloObjects && window.AssimilisHoloObjects.has(obj.type)) return window.AssimilisHoloObjects.buildBodyHtml(obj);
     switch (obj.type) {
       case 'subcanvas':   return buildSubcanvasBodyHtml(obj);
       case 'port_in':
@@ -28086,6 +28102,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (obj.type === 'audio') updateAudioDom(obj);
     if (obj.type === 'video') updateVideoDom(obj);
     if (obj.type === 'output' && window.AssimilisHoloOutput) window.AssimilisHoloOutput.mount(obj);
+    if (window.AssimilisHoloObjects && window.AssimilisHoloObjects.has(obj.type)) window.AssimilisHoloObjects.mount(obj);
     if (obj.type === 'holo_morph' && window.AssimilisHoloStudio) window.AssimilisHoloStudio.mount(obj);
     if (obj.type === 'delegation' && window.AssimilisDelegation) window.AssimilisDelegation.mount(obj);
     if (obj.type === 'doc') updateDocDom(obj);
@@ -29945,6 +29962,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         ${TOOL_APP_ORDER.map((id) => `<button onclick="AssimilisWorld.addApp('${jsStr(id)}')"><span class="ico">${svgIcon(APP_SPECS[id].glyph, 16)}</span><div><strong>${escHtml(APP_SPECS[id].name)}</strong><span class="sub">${escHtml(APP_SPECS[id].tagline)}</span></div></button>`).join('')}
         ${toolPlugins}
         <button onclick="window.AssimilisHoloStudio?AssimilisHoloStudio.spawnWorld('world-earth'):AssimilisWorld.spawnObject('holo_morph')"><span class="ico">${typeIcon('holo_morph', 16)}</span><div><strong>Holo Forge (3D Worlds · CAD · Signs · Code · Media)</strong><span class="sub">One-prompt 3D worlds, exploded parametric CAD, animated signs, live code, charts &amp; .HTML/.PNG/.WEBM/.STL export</span></div></button>
+        ${window.AssimilisHoloObjects ? window.AssimilisHoloObjects.menu().map((m) => `<button onclick="AssimilisWorld.spawnObject('${jsStr(m.type)}')"><span class="ico">${typeIcon(m.type, 16)}</span><div><strong>${escHtml(m.label)}</strong><span class="sub">${escHtml(m.sub)}</span></div></button>`).join('') : ''}
         <button onclick="AssimilisWorld.spawnObject('fanout')"><span class="ico">${typeIcon('fanout', 16)}</span><div><strong>Fan-Out Demux (1-to-N)</strong><span class="sub">30 Creative Angles &amp; Batch Media Spawner</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('image')"><span class="ico">${typeIcon('image', 16)}</span><div><strong>Image Asset &amp; Generator</strong><span class="sub">Aspect Ratios (1:1, 9:16) &amp; Stylized Canvas</span></div></button>
         <button onclick="AssimilisWorld.spawnObject('audio')"><span class="ico">${typeIcon('audio', 16)}</span><div><strong>Audio Synth &amp; Waveform</strong><span class="sub">Web Audio Polyphonic Synth &amp; HTML5 Canvas</span></div></button>
@@ -34059,6 +34077,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       const obj = getObject(objId);
       if (obj) pushHistorySnapshot('Delete ' + obj.title);
       stopAiBrainStream(objId);
+      if (obj && window.AssimilisHoloObjects && window.AssimilisHoloObjects.has(obj.type)) window.AssimilisHoloObjects.unmount(obj);
       // A deleted Bot HQ's team leaves the server too. Undo brings the object back with its copy of the team, and
       // the next draw saves it again (its sync state is forgotten here, so it reads the server afresh).
       if (obj && obj.type === 'app' && obj.appId === 'all-agents-in-one') {

@@ -37,7 +37,7 @@ sync_plugins() {
     cp -R "$pdir" "/root/.hermes/plugins/$pname"
   done
   if [ -x /root/.local/bin/hermes ]; then
-    for plug in hud_display agent_delegation texting-style email-drafts remote-cua slack-check slack-connect; do
+    for plug in hud_display assimilis_canvas agent_delegation texting-style email-drafts remote-cua slack-check slack-connect; do
       HERMES_HOME=/root/.hermes /root/.local/bin/hermes plugins enable "$plug" >/dev/null 2>&1 || true
     done
   fi

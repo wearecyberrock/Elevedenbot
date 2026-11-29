@@ -16559,6 +16559,15 @@ def handle_get(handler, parsed) -> bool:
         return _recorder_reply(handler, world_recorder.public_get(parsed.path.rsplit("/", 1)[-1], parse_qs(parsed.query),
                                                                   _recorder_viewer(handler)))
     # The voice studio's files (signed in: this path is not public).
+    if parsed.path == "/api/holo/browser/frame":
+        # Live Browser objects: the newest screen of a tab (JPEG, long-poll; webui/api/holo_browser.py).
+        from api import holo_browser
+        q = parse_qs(parsed.query)
+        try:
+            since = int((q.get("since") or ["0"])[0] or 0)
+        except ValueError:
+            since = 0
+        return holo_browser.send_frame(handler, (q.get("id") or [""])[0], since)
     if parsed.path == "/api/world/voice/file":
         from api import world_recorder, world_voice
         q = parse_qs(parsed.query)
@@ -18971,6 +18980,27 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"error": "Not JSON"}, status=400)
         payload, status = hud_panels.summon(sent)
         return j(handler, payload, status=status)
+    if parsed.path == "/api/public/holo/browser":
+        # Assimilis V2: the Hermes assimilis_canvas plugin drives a Live Browser tab the owner watches (holo_browser.py).
+        # Loopback only, with the HUD token, browsing ops only.
+        from api import holo_browser, hud_panels
+        if (handler.client_address[0] not in ("127.0.0.1", "::1")
+                or handler.headers.get("X-Real-IP") or handler.headers.get("X-Forwarded-For")):
+            return j(handler, {"error": "Loopback only"}, status=403)
+        if not hud_panels.token_ok(handler.headers.get("X-Assimilis-Hud-Token", "")):
+            return j(handler, {"error": "Bad HUD token"}, status=401)
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+            sent = json.loads(handler.rfile.read(n) or b"{}") if 0 < n <= 65536 else {}
+        except ValueError:
+            return j(handler, {"error": "Not JSON"}, status=400)
+        if str(sent.get("op")) not in holo_browser.AGENT_OPS:
+            return j(handler, {"error": "Not an agent browser op"}, status=400)
+        if sent.get("op") in ("open", "navigate") and not sent.get("width"):
+            sent.setdefault("width", 1280)
+            sent.setdefault("height", 800)
+        payload, status = holo_browser.handle(sent)
+        return j(handler, payload, status=status)
     if parsed.path in ("/api/public/agents/delegate", "/api/public/agents/registry"):
         # Assimilis V2: Hermes agent_delegation plugin loopback door (loopback + provider or HUD token).
         from api import agent_delegation, agent_registry, assimilis_provider, hud_panels
@@ -19449,6 +19479,18 @@ def handle_post(handler, parsed) -> bool:
             },
             status=410,
         )
+
+    if parsed.path == "/api/holo/data":
+        # Live Data Feed (read a JSON/text source) and Sound Lab effects (holo_data.py).
+        from api import holo_data
+        payload, status = holo_data.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/holo/browser":
+        # Live Browser objects: open, navigate, click, type, scroll, read a real Chromium tab (holo_browser.py).
+        from api import holo_browser
+        payload, status = holo_browser.handle(body)
+        return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/voice":
         # The voice studio (VoiceStudio · assimilated): voices, stories, transcripts and dubs.

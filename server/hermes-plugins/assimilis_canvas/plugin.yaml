@@ -1,0 +1,5 @@
+name: assimilis_canvas
+version: 1.0.0
+description: Browse the web in the Assimilis canvas's Live Browser, which the owner watches live and can take over
+provides_tools:
+  - canvas_browser

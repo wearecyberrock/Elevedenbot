@@ -298,7 +298,7 @@ function prepareHermes(dir, dataDir) {
     }
   } catch (_) {}
   run(['-c', 'from tools.skills_sync import sync_skills; sync_skills(quiet=True)']);
-  for (const plug of ['hud_display', 'texting-style', 'email-drafts', 'remote-cua', 'slack-check', 'slack-connect']) {
+  for (const plug of ['hud_display', 'assimilis_canvas', 'texting-style', 'email-drafts', 'remote-cua', 'slack-check', 'slack-connect']) {
     run(['-m', 'hermes_cli.main', 'plugins', 'enable', plug]);
   }
 }
