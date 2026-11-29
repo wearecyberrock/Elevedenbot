@@ -44,8 +44,6 @@
       info: 'Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)', url: '../t3code/', engine: true, preferredType: 'code' },
     { id: 'bothq', label: 'Bot HQ', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
       info: 'All Agents in One: specialist squad (Lead, Coder, Researcher, Reviewer)', url: '../bothq', engine: true, preferredType: 'code' },
-    { id: 'chappa-v2', label: 'Chappa V2', kind: 'agent', category: 'coding', delegatable: true,
-      info: 'Cybersecurity Agent: 3D Hacker Mask · HackingTool v2 · God\'s Eye View · Vigil AI SOC', url: '../chappa-v2/', engine: true, preferredType: 'text' },
     // Design
     { id: 'opendesign', label: 'Open Design', kind: 'agent', category: 'design', delegatable: true,
       info: 'Design agent: UI briefs, design systems, layouts & brand kits', url: '../design/', engine: true, preferredType: 'image' }
@@ -73,8 +71,6 @@
       info: 'Assimilis Communication Center: business WhatsApp, client inbox & follow-ups', url: '/wahgwan', engine: false },
     { id: 'memory', label: 'Assimilis Memory', kind: 'system', sub: 'Knowledge & Vault',
       info: 'Unified memory, Obsidian Markdown vault, Graphify & Supermemory', url: '../world?solo=memory', engine: true },
-    { id: 'chappa', label: 'Chappa', kind: 'system', sub: 'Security Mode',
-      info: 'Security & OSINT system mode (God\'s Red Eye, Blue Team Sekki)', url: '../chappa', engine: true },
     { id: 'hes', label: 'HES', kind: 'system', sub: 'Personal OS',
       info: 'Human Efficiency System — stats, quests, habits & life ops', url: '/hes', engine: false },
     { id: 'uwi', label: 'UWI Academic', kind: 'system', sub: 'Personal OS',

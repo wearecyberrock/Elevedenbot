@@ -209,24 +209,6 @@ AGENTS: list[dict[str, Any]] = [
         "preferred_model_types": ["text", "code"],
         "aliases": ["bot-hq", "all-agents-in-one", "aaio", "team", "swarm", "squad"],
     },
-    {
-        "id": "chappa-v2",
-        "label": "Chappa V2",
-        "icon": "chappa",
-        "accent": "#08b6e8",
-        "kind": "agent",
-        "category": "coding",
-        "category_label": "Security",
-        "info": "Autonomous Cybersecurity Agent (3D Hacker Mask · HackingTool v2 · God's Eye View · Vigil AI SOC)",
-        "url": "../chappa-v2/",
-        "engine": True,
-        "app_id": "chappa-v2",
-        "multi_agent": False,
-        "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["text", "code"],
-        "aliases": ["chappa2", "cyber-agent", "vigil", "hackingtool", "godseye", "gods-eye"],
-    },
     # Design
     {
         "id": "opendesign",
@@ -391,23 +373,6 @@ SYSTEMS: list[dict[str, Any]] = [
         "aliases": ["vault", "obsidian", "graphify", "supermemory"],
     },
     {
-        "id": "chappa",
-        "label": "Chappa",
-        "icon": "chappa",
-        "accent": "#f87171",
-        "kind": "system",
-        "category": "system",
-        "category_label": "System",
-        "sub": "Security Mode",
-        "info": "Security & OSINT system mode (God's Red Eye, Blue Team Sekki) — NOT an agent",
-        "url": "../chappa",
-        "engine": True,
-        "app_id": "chappa",
-        "tool": False,
-        "delegatable": False,
-        "aliases": ["security", "osint", "sekki"],
-    },
-    {
         "id": "hes",
         "label": "HES",
         "icon": "hes",
@@ -549,11 +514,6 @@ def list_registry(*, include_live: bool = True) -> dict[str, Any]:
         try:
             from api import hermes_webui_proxy
             live_map["hermes-ui"] = bool(hermes_webui_proxy.status().get("available"))
-        except Exception:
-            pass
-        try:
-            from api import chappa_proxy
-            live_map["chappa-v2"] = bool(chappa_proxy.status().get("available"))
         except Exception:
             pass
 

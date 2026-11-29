@@ -28,10 +28,10 @@ def _drain_events(sub_q: queue.Queue) -> list[dict]:
 
 def test_every_agent_has_icon_and_accent_for_delegation_roster():
     reg = agent_registry.list_registry(include_live=False)
-    assert reg["total"] == 9
+    assert reg["total"] == 8
     agent_ids = {a["id"] for a in reg["agents"]}
-    assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion", "chappa-v2"}
-    for non_agent in ("chappa", "wahgwan", "carmic", "higgsfield", "hes", "uwi", "hermes-ui", "agent-reach", "holo-studio", "holo-output"):
+    assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
+    for non_agent in ("chappa", "chappa-v2", "wahgwan", "carmic", "higgsfield", "hes", "uwi", "hermes-ui", "agent-reach", "holo-studio", "holo-output"):
         assert non_agent not in agent_ids
     for a in reg["agents"]:
         assert a.get("kind") == "agent"

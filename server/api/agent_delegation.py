@@ -82,11 +82,6 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
     "companion": (
         "You are the Assimilis Companion (Roamies). Give a friendly, concise desktop-assistant reply."
     ),
-    "chappa-v2": (
-        "You are Chappa V2 (Assimilis Autonomous Cybersecurity Agent combining HackingTool v2, "
-        "God's Eye View 3D Globe, and Vigil AI SOC). Provide clear tactical recon/SOC verdicts, "
-        "IOC correlation, and safe authorization steps."
-    ),
 }
 
 _STRUCTURED_OUTPUT_INSTRUCTION = (
@@ -372,9 +367,7 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
         return "openmausbot", "Personal/workflow task routed to OpenMausBot"
     if re.search(r"\b(companion|roamies|desktop\s+sidekick)\b", s):
         return "companion", "Desktop companion task routed to Companion"
-    if re.search(r"\b(chappa[- ]?v?2|vigil|hacking\s*tools?|god'?s?\s*eye|cybersecurity|pentest|nmap|ioc|mitre|cve)\b", s):
-        return "chappa-v2", "Cybersecurity task routed to Chappa V2"
-    if re.search(r"\b(osint|security\s+audit|vulnerability|threat|chappa|sekki|orchestrate|system)\b", s):
+    if re.search(r"\b(osint|security\s+audit|vulnerability|threat|orchestrate|system)\b", s):
         return "hermes", "Core orchestration & system task routed to Hermes"
     return "openmausbot", "General personal agent task routed to OpenMausBot"
 

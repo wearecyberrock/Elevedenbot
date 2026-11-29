@@ -52,17 +52,6 @@
       "url": "/t3code/"
     },
     {
-      "id": "chappa-v2",
-      "name": "Chappa V2",
-      "category": "agent",
-      "subcategory": "security",
-      "icon": "CV",
-      "desc": "Autonomous Cybersecurity Agent · 3D Hacker Mask, HackingTool v2, God's Eye View & Vigil AI SOC",
-      "status": "live",
-      "label": "agent · on demand",
-      "url": "/chappa-v2/"
-    },
-    {
       "id": "bothq",
       "name": "Bot HQ",
       "category": "agent",
@@ -139,17 +128,6 @@
       "status": "preview",
       "label": "system · unified",
       "action": "system-map"
-    },
-    {
-      "id": "chappa",
-      "name": "Chappa",
-      "category": "system",
-      "subcategory": "security",
-      "icon": "CH",
-      "desc": "System object · Security & OSINT mode (God's Red Eye, Blue Team Sekki) — not an agent",
-      "status": "preview",
-      "label": "system · security mode",
-      "action": "chappa"
     },
     {
       "id": "hes",

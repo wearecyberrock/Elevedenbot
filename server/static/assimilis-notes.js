@@ -31,7 +31,7 @@
     'open-generative-ai', 'astryx', 'parallax', 'nod', 'private-agent',
     'blender-mcp', 'book-to-skill'
   ]);
-  const RETIRED_APPS = new Set(['quantgent']);
+  const RETIRED_APPS = new Set(['quantgent', 'chappa', 'chappa-v2']);
   const RETIRED_TYPES = new Set(['hq', 'setup', 'crew', 'people', 'website', 'engine']);
   function isRetiredObject(obj) {
     if (!obj || typeof obj !== 'object') return false;
@@ -1294,8 +1294,8 @@
 
 
   // Canonical 4-pillar sidebar group mapping for every object, app, and plugin.
-  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign', 'chappa-v2']);
-  const SYSTEM_APP_IDS = new Set(['wahgwan', 'chappa', 'hes', 'uwi', 'hermes-ui']);
+  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);
+  const SYSTEM_APP_IDS = new Set(['wahgwan', 'hes', 'uwi', 'hermes-ui']);
   const TOOL_APP_IDS = new Set(['carmic', 'agent-reach']);
   const AGENT_PLUGIN_IDS = new Set(['roamies', 'hermes-bot-kit']);
   const TOOL_PLUGIN_IDS = new Set(['open-higgsfield', 'voicestudio', 'openwhispr', 'cap']);
@@ -15608,8 +15608,6 @@ Combine it into one answer for the owner: what the team found, the one decision 
                     does: ['Courses', 'Coursework and deadlines', 'Timetable', 'Study planner'], url: '../uwi', embed: '../uwi', category: 'system' },
     carmic:       { name: 'Carmic Studio', tagline: 'Video & comic editor, proof sheets & clips (Tool Object)', glyph: 'film', color: '#c48b7c',
                     does: ['Scene editing', 'Design Library images', 'Proof sheets', 'MP4 export'], url: '', embed: null, native: true, category: 'tool' },
-    chappa:       { name: 'Chappa', tagline: 'Security & OSINT system mode (NOT an agent)', glyph: 'shield', color: '#e5534b',
-                    does: ["OSINT: God's Red Eye", 'Blue team: Sekki', 'Red team: Malgent (not built yet)'], url: '../chappa', embed: '../chappa', live: 'security', category: 'system' },
     'agent-reach': { name: 'Agent Reach', tagline: 'Multi-platform web & social reader (Tool Object)', glyph: 'radar', color: '#9d8ec7',
                     does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true, category: 'tool' },
     opendesign:   { name: 'Open Design · assimilated', tagline: 'Design agent workspace (Open Design, Apache-2.0)', glyph: 'brush', color: '#b98aa2',
@@ -15625,20 +15623,17 @@ Combine it into one answer for the owner: what the team found, the one decision 
     botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack agent (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
                     does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent', agentType: 'personal' },
     openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team agent workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
-                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' },
-    'chappa-v2':  { name: 'Chappa V2 · assimilated', tagline: 'Cybersecurity Agent (3D Hacker Mask · HackingTool v2 · God\'s Eye View · Vigil AI SOC)', glyph: 'shield', color: '#08b6e8',
-                    does: ['Live 3D Hacker Mask + threat badge (click Open for full Cyber Command Center)', 'HackingTool v2 recon piped live to God\'s Eye View 3D Globe & Vigil AI SOC', 'Standalone local-first agent on Hermes + Antigravity'], url: '../chappa-v2/', embed: '../chappa-v2/embed', liveEmbed: true, category: 'agent', agentType: 'coding' }
+                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
   };
-  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'chappa-v2', 'opendesign'];
+  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign'];
   const TOOL_APP_ORDER = ['carmic', 'agent-reach'];
-  const SYSTEM_APP_ORDER = ['wahgwan', 'chappa', 'hes', 'uwi', 'hermes-ui'];
+  const SYSTEM_APP_ORDER = ['wahgwan', 'hes', 'uwi', 'hermes-ui'];
   const APP_ORDER = [...AGENT_APP_ORDER, ...TOOL_APP_ORDER, ...SYSTEM_APP_ORDER];
-  // Words for the prompt bar: "open quantgent", "show the system".
+  // Words for the prompt bar: "open opencode", "show the system".
   const APP_WORDS = [
     [/^(open ?maus ?bot|maus ?bot|open ?maus|maus)$/, 'openmausbot'],
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
     [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'], [/^(carmic|carmic studio|studio)$/, 'carmic'],
-    [/^(chappa|security|osint|sekki)$/, 'chappa'],
     [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'], [/^(code|coding|assimilis code|open ?code)$/, 'opencode'],
     [/^(all agents( in one)?|bot ?hq|agent team|team of agents|multi[- ]?agent( team)?|squad)$/, 'all-agents-in-one'],
     [/^(hermes ?(web ?ui|ui|dashboard|plugins?))$/, 'hermes-ui'], [/^(bot ?kit|grok ?bot|email drafts|remote mac|remote cua)$/, 'botkit'],

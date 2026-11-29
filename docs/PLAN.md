@@ -384,7 +384,7 @@ one key vault; part 3: sharing models, memory and keys with the phone).
   `@openai/codex` (`0.172.0`) alongside existing `claude` (`2.1.323`).
 
 ## Later (one at a time, each polished first)
-Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)
+Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)
 
 ## Waiting on Shakir
 - **Real T3 Code on the VPS (your Claude and ChatGPT plans):** as root on the VPS, run each of these once:

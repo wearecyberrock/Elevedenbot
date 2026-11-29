@@ -25,19 +25,19 @@ def test_four_pillar_taxonomy_strictly_separates_agents_tools_systems_and_extern
     tool_ids = {t["id"] for t in reg["tools"]}
     system_ids = {s["id"] for s in reg["systems"]}
 
-    # Exactly 9 real autonomous agents
-    assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion", "chappa-v2"}
+    # Exactly 8 real autonomous agents (Chappa moved out as a separate external product)
+    assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
     # Tools are studios/editors/readers, NEVER agents (legacy Holo Studio & Holo Output retired)
     assert {"carmic", "higgsfield", "voicestudio", "openwhispr", "cap", "agent-reach"} == tool_ids
-    # Systems are OS centers/modes (Wha Gwan, Memory, Chappa, HES, UWI, Hermes WebUI), NEVER agents
-    assert {"wahgwan", "memory", "chappa", "hes", "uwi", "hermes-ui"} == system_ids
+    # Systems are OS centers/modes (Wha Gwan, Memory, HES, UWI, Hermes WebUI), NEVER agents
+    assert {"wahgwan", "memory", "hes", "uwi", "hermes-ui"} == system_ids
     # Zero overlap across pillars
     assert agent_ids.isdisjoint(tool_ids)
     assert agent_ids.isdisjoint(system_ids)
     assert tool_ids.isdisjoint(system_ids)
 
-    # Delegation refuses non-agents like Chappa, Carmic, Wha Gwan, Quantgent
-    for bad_target in ("chappa", "carmic", "wahgwan", "higgsfield", "hes", "quantgent"):
+    # Delegation refuses non-agents & externalized products like Chappa, Chappa V2, Carmic, Wha Gwan, Quantgent
+    for bad_target in ("chappa", "chappa-v2", "carmic", "wahgwan", "higgsfield", "hes", "quantgent"):
         assert agent_registry.resolve_agent_id(bad_target) is None
         res, status = agent_delegation.delegate(bad_target, "do something")
         assert status == 400 and res["ok"] is False
@@ -116,7 +116,8 @@ def test_frontend_four_pillar_wiring_and_tools_json():
 
     assert [c["id"] for c in tools["categories"]] == ["agent", "tool", "system", "external"]
     by_id = {t["id"]: t for t in tools["tools"]}
-    assert by_id["chappa"]["category"] == "system"
+    assert "chappa" not in by_id
+    assert "chappa-v2" not in by_id
     assert by_id["wahgwan"]["category"] == "system"
     assert by_id["carmic"]["category"] == "tool"
     assert by_id["higgsfield"]["category"] == "tool"
@@ -133,7 +134,7 @@ def test_frontend_four_pillar_wiring_and_tools_json():
     assert "case 'external':    return buildExternalBodyHtml(obj);" in notes_js
     assert "chappa" not in deleg_js.split("FALLBACK_AGENTS", 1)[1].split("];", 1)[0]
     # Sidebar groups separate spawned Agent, Tool, System, and External objects cleanly
-    assert "const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign', 'chappa-v2']);" in notes_js
+    assert "const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);" in notes_js
     assert "groupId: (extra && extra.groupId) || canonicalGroupForObject(type, extra)," in notes_js
     assert "{ id: 'grp-ai',           name: 'Agents'," in notes_js
     assert "{ id: 'grp-os',           name: 'System'," in notes_js

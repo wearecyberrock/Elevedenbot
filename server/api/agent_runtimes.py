@@ -70,7 +70,7 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
         f"[Assimilis hub] You are '{agent_id}' working on Assimilis run {run_id} (handoff depth {depth}).\n"
         "Other Assimilis agents are available: hermes (engine, tools, memory), opencode (coding), t3code (Claude Code /"
         " Codex), opendesign (design), bothq (a team), botkit (email, Slack, remote Mac), openmausbot (personal bots,"
-        " research), chappa-v2 (security).\n"
+        " research), companion (paired PC).\n"
         "If part of this job is better done by another agent, hand it over with the Assimilis hub tool"
         f" (delegate / hand_off) and pass parent_run=\"{run_id}\". Post findings other agents need with post_note on"
         f" run {run_id}, and read the run's board with read_notes. Do not hand the whole job back to the agent that"
@@ -508,15 +508,6 @@ def run_botkit(task: str, *, bot_name: str = "", note: Note = _noop) -> dict:
     return {"text": text or "Bot Kit took the job.", "via": "botkit", "profile": bot_name or "default"}
 
 
-def run_chappa(task: str, *, model: str = "", note: Note = _noop) -> dict:
-    from api import chappa_proxy
-    note("Chappa V2 is working…")
-    res = chappa_proxy.delegate_task(task, model=model)
-    if not res.get("ok"):
-        raise AgentUnavailable("chappa-v2", str(res.get("error") or "Chappa V2 is not running"), "start the Chappa V2 service")
-    return {"text": res.get("reply", ""), "via": "chappa-v2", "mask_state": res.get("mask_state", "IDLE")}
-
-
 def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = _noop) -> dict:
     """Run a hub job on a paired online Companion desktop (Part 3 device_share E2EE queue)."""
     from api import device_share
@@ -586,8 +577,6 @@ def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str,
         return run_botkit(prompt, bot_name=bot_name, note=note)
     if agent_id == "openmausbot":
         return run_openmausbot(prompt, model=model, bot_name=bot_name, note=note)
-    if agent_id == "chappa-v2":
-        return run_chappa(prompt, model=model, note=note)
     if agent_id == "companion":
         return run_companion(prompt, model=model, run_id=run_id, note=note)
     raise AgentUnavailable(agent_id, "no runtime is known for this agent")

@@ -53,8 +53,10 @@ def test_agent_registry_separates_all_agents_by_type():
     assert {"carmic", "higgsfield", "agent-reach"}.issubset(tool_ids)
     assert "holo-output" not in tool_ids
     assert "holo-studio" not in tool_ids
-    assert {"wahgwan", "chappa", "memory", "hes", "uwi", "hermes-ui"}.issubset(sys_ids)
+    assert {"wahgwan", "memory", "hes", "uwi", "hermes-ui"}.issubset(sys_ids)
     assert "chappa" not in by_id
+    assert "chappa-v2" not in by_id
+    assert "chappa" not in sys_ids
     assert "wahgwan" not in by_id
     assert "higgsfield" not in by_id
 
