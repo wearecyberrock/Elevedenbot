@@ -29,7 +29,9 @@ DELEGATE_TO_AGENT = {
         "'opencode' (coding/debugging/refactoring), 't3code' (Claude Code/Codex/OpenCode/Cursor control plane), "
         "'bothq' (All Agents in One specialist squad), 'botkit' (Bot Mode, email drafts, remote Mac & Slack), "
         "'opendesign' (UI/brand/design briefs), 'companion' (Roamies desktop assistant), "
-        "or 'auto' (let Assimilis pick the best agent). Tools (Carmic, Higgsfield, Agent Reach, Holo Studio) "
+        "or 'auto' (let Assimilis pick the best agent). Each agent runs its REAL runtime (Hermes with tools, Claude "
+        "Code / Codex for t3code, OpenCode, Open Design, a Bot HQ team...). The run starts at once; you get its run id "
+        "and, if it finishes in time, its result. Tools (Carmic, Higgsfield, Agent Reach, Holo Studio) "
         "and Systems (Wha Gwan, Chappa, HES, Memory) are NOT agents — delegate to an agent to operate them."
     ),
     "parameters": {
@@ -67,6 +69,14 @@ DELEGATE_TO_AGENT = {
                 "type": "boolean",
                 "description": "If true, also summon the delegated result onto the Core hologram HUD.",
             },
+            "parent_run": {
+                "type": "string",
+                "description": "The Assimilis run you are working on (given at the top of your task), so the handoff joins that job and its limits.",
+            },
+            "wait_seconds": {
+                "type": "number",
+                "description": "Wait up to this long for the result (max 120, default 90). If it is not done, call check_agent_run later.",
+            },
             "orchestrate": {
                 "type": "boolean",
                 "description": "If true (or agent='team'/'manager'), the selected Manager plans and dispatches to multiple specialist agents in parallel while streaming live thoughts and summaries in the Delegation Object.",
@@ -83,4 +93,38 @@ DELEGATE_TO_AGENT = {
         },
         "required": ["agent", "task"],
     },
+}
+
+
+CHECK_AGENT_RUN = {
+    "name": "check_agent_run",
+    "description": "Check (and optionally wait up to 120 s for) an Assimilis agent run you handed out: status, result, and the job's shared board.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "run_id": {"type": "string"},
+            "wait_seconds": {"type": "number", "description": "Wait up to this long for it to finish (max 120)."},
+        },
+        "required": ["run_id"],
+    },
+}
+
+POST_RUN_NOTE = {
+    "name": "post_run_note",
+    "description": "Post a note on an Assimilis job's shared board so the other agents on it see it (findings, file paths, a question for a named agent).",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "run_id": {"type": "string"},
+            "text": {"type": "string"},
+            "to": {"type": "string", "description": "Optional agent id the note is for."},
+        },
+        "required": ["text"],
+    },
+}
+
+READ_RUN_NOTES = {
+    "name": "read_run_notes",
+    "description": "Read an Assimilis job's shared board: what the other agents on it found and handed back.",
+    "parameters": {"type": "object", "properties": {"run_id": {"type": "string"}}},
 }

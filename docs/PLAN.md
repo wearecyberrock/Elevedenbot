@@ -281,10 +281,43 @@ objects, multitasking"; the AI is Assimilis, and JARVIS, Ultron and Roamie are o
   command bar, the Core, voice and the companion, handled on the device with no AI call.
 - [ ] An ElevenLabs key for described sound effects (Waiting on Shakir).
 
-## Later (one at a time, each polished first)
+## Agents that are real and hand work to each other (owner's order, 2026-11-29)
+
+Shakir: "All agents should be real. Agents hand work to each other on their own." Part 1 of 3 (part 2: one memory and
+one key vault; part 3: sharing models, memory and keys with the phone).
+
+- [x] **Every agent runs for real** (`server/api/agent_runtimes.py`). No more role-play; an agent that cannot run says why
+  and what fixes it.
+  - **Hermes:** a real Hermes agent with its tools, as an unattended session (approvals are refused, never left waiting).
+  - **T3 Code:** Claude Code (`claude -p`, the owner's Claude plan) or Codex (`codex exec`, the ChatGPT plan), headless.
+    When one hits its usage limit, the other takes over.
+  - **Open Design:** a run on its own daemon (create a project, start a run, wait for it).
+  - **Bot HQ:** a team of real Hermes agents working on a shared board, then a Lead agent writes the answer.
+  - **OpenCode, Bot Kit, OpenMausBot and Chappa V2:** their own servers, with no role-play fallback.
+  - **Companion:** runs on a computer the server cannot reach, so it says so (part 3 connects it).
+- [x] **Agent hub** (`server/api/agent_hub.py`): any agent hands work to any other.
+  - Runs are saved to disk; a restart marks in-flight runs "interrupted", and they can be retried.
+  - Each job has a shared board (notes plus every result) that all its agents read.
+  - Limits: 4 levels deep, one agent at most twice in a chain, no ping-pong, 20 runs and 60 minutes per job, 4 jobs at
+    once. No approval per handoff (owner's decision).
+  - Every run shows live in the Delegation object.
+- [x] **One way in for every agent:**
+  - Hermes uses its plugin tools `delegate_to_agent`, `check_agent_run`, `post_run_note` and `read_run_notes`. These
+    submit once, so the old run-twice bug is gone.
+  - Other agents use the `assimilis-hub` MCP server (`server/mcp/assimilis_hub_mcp.py`), which is wired into OpenCode's
+    settings and into every Claude Code and Codex run.
+- [ ] OpenMausBot's own bots using the hub MCP (it has an MCP bridge; it needs wiring once it is built on the server).
+
+
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)
 
 ## Waiting on Shakir
+- **Real T3 Code on the VPS (your Claude and ChatGPT plans):** as root on the VPS, run each of these once:
+  - `npm i -g @anthropic-ai/claude-code @openai/codex`
+  - `claude` (sign in with your Claude account)
+  - `codex login` (sign in with ChatGPT)
+
+  Until then, T3 Code answers "Claude Code is not installed" instead of pretending.
 - **Deploy 2026-11-26 audit fixes on the VPS:** Run `bash /opt/assimilis/deploy/vps/deploy.sh` as root on the VPS (which pulls `main`, syncs the updated `assimilis-code.service` `WorkingDirectory=/opt/assimilis`, and restarts `assimilis-webui.service` & `assimilis-code.service`), and remove or replace the invalid `ANTHROPIC_API_KEY` in `/root/.hermes/.env` if Anthropic models are desired (auto-routing now fails over cleanly to Google Antigravity OAuth either way).
 - Model keys / Antigravity sign-in on the desktop (first run of the desktop app).
 - GitHub Actions billing (Settings > Billing & plans), so the Windows and Mac installers can build.

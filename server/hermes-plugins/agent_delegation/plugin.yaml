@@ -6,3 +6,6 @@ license: MIT
 provides_tools:
   - list_assimilis_agents
   - delegate_to_agent
+  - check_agent_run
+  - post_run_note
+  - read_run_notes

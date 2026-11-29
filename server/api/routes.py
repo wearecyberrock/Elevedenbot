@@ -19001,7 +19001,7 @@ def handle_post(handler, parsed) -> bool:
             sent.setdefault("height", 800)
         payload, status = holo_browser.handle(sent)
         return j(handler, payload, status=status)
-    if parsed.path in ("/api/public/agents/delegate", "/api/public/agents/registry"):
+    if parsed.path in ("/api/public/agents/delegate", "/api/public/agents/registry", "/api/public/agents/hub"):
         # Assimilis V2: Hermes agent_delegation plugin loopback door (loopback + provider or HUD token).
         from api import agent_delegation, agent_registry, assimilis_provider, hud_panels
         if (handler.client_address[0] not in ("127.0.0.1", "::1")
@@ -19029,6 +19029,12 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"error": "Not JSON"}, status=400)
         if parsed.path == "/api/public/agents/registry":
             return j(handler, agent_registry.list_registry(include_live=True))
+        if parsed.path == "/api/public/agents/hub":
+            # The agent hub (api/agent_hub.py): agents hand work to each other (Hermes plugin, assimilis-hub MCP).
+            from api import agent_hub
+            caller = re.sub(r"[^a-z0-9_-]", "", str(handler.headers.get("X-Assimilis-Hub-Agent") or "").lower())[:40]
+            payload, status = agent_hub.handle(sent, caller=caller)
+            return j(handler, payload, status=status)
         raw_ag = str(sent.get("agent") or "auto").strip().lower()
         if bool(sent.get("orchestrate")) or raw_ag in ("team", "manager", "multi", "orchestrate"):
             payload, status = agent_delegation.orchestrate_run(
@@ -19039,7 +19045,7 @@ def handle_post(handler, parsed) -> bool:
                 context=str(sent.get("context") or ""),
                 source=str(sent.get("delegated_by") or "hermes"),
                 show_panel=bool(sent.get("show_panel")),
-                wait=True,
+                wait=bool(sent.get("wait", True)),
             )
             return j(handler, payload, status=status)
         payload, status = agent_delegation.delegate(
@@ -19573,6 +19579,14 @@ def handle_post(handler, parsed) -> bool:
             show_panel=bool(b.get("show_panel")),
             delegated_by=str(b.get("delegated_by") or "core"),
         )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/hub":
+        # The agent hub for the signed-in owner (Delegation object, Core): submit, check, board, cancel, retry.
+        from api import agent_hub
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_hub.handle(b, caller="owner")
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegation/run":

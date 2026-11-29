@@ -1,0 +1,465 @@
+"""Real agent runtimes: when Assimilis hands work to an agent, the agent itself does it (owner, 2026-11-29).
+
+"All agents should be real. Agents hand work to each other on their own."
+
+One function, ``run(agent_id, task, ...)``, starts the agent's own runtime and returns what it produced. There is no
+role-play fallback any more: an agent that cannot run says so (``AgentUnavailable`` with the reason and what would
+make it run), and the hub can hand the job to another agent instead.
+
+Agent        Runtime
+-----------  -----------------------------------------------------------------------------------------------
+hermes       a real Hermes agent (AIAgent) with its tools, skills, memory provider and MCP servers, as an
+             unattended session (anything that needs approval is refused, never left waiting)
+opencode     an OpenCode session on the local OpenCode server (api/opencode_proxy.py)
+t3code       the coding CLIs T3 Code drives, headless: Claude Code (``claude -p``, the owner's Claude plan) or
+             Codex (``codex exec``, the owner's ChatGPT plan). When one hits its usage limit the other is tried.
+opendesign   an Open Design run on its daemon (POST /api/projects, POST /api/runs, GET /api/runs/:id)
+bothq        a Bot HQ team: one real Hermes agent per role, working in parallel on a shared board, then the Lead
+             (also a real Hermes agent) reads the board and writes the answer
+botkit       a Bot Kit profile turn (api/world_botkit.py)
+openmausbot  a MausBot in the OpenMausBot workspace (api/openmausbot_proxy.py)
+chappa-v2    the Chappa V2 security agent (api/chappa_proxy.py)
+companion    the Roamies desktop app on the owner's computer: not reachable from the server, so it says so
+
+Every runtime gets the hub preamble (``hub_preamble``): the run id, and how to hand work on, post to the run's shared
+board and read it, through the Assimilis hub tools (Hermes plugin / the assimilis-hub MCP server).
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from pathlib import Path
+from typing import Any, Callable
+
+logger = logging.getLogger(__name__)
+
+CLI_TIMEOUT_S = int(os.environ.get("ASSIMILIS_AGENT_CLI_TIMEOUT", "1500"))      # 25 minutes for a coding CLI run
+OD_TIMEOUT_S = int(os.environ.get("ASSIMILIS_OPENDESIGN_RUN_TIMEOUT", "1200"))   # 20 minutes for a design run
+MAX_TEAM = 5
+USAGE_LIMIT_RE = re.compile(r"(usage limit|rate limit|quota|limit reached|too many requests|hit your limit|429)", re.I)
+
+
+class AgentUnavailable(RuntimeError):
+    """The agent's own runtime is not there (not installed, not signed in, server down). ``need`` says what fixes it."""
+
+    def __init__(self, agent: str, reason: str, need: str = ""):
+        super().__init__(f"{agent}: {reason}" + (f" ({need})" if need else ""))
+        self.agent, self.reason, self.need = agent, reason, need
+
+
+Note = Callable[[str], None]
+
+
+def _noop(_msg: str) -> None:
+    pass
+
+
+def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
+    """What every agent is told about the hub, so it can hand work on and share what it finds."""
+    if not run_id:
+        return ""
+    return (
+        f"[Assimilis hub] You are '{agent_id}' working on Assimilis run {run_id} (handoff depth {depth}).\n"
+        "Other Assimilis agents are available: hermes (engine, tools, memory), opencode (coding), t3code (Claude Code /"
+        " Codex), opendesign (design), bothq (a team), botkit (email, Slack, remote Mac), openmausbot (personal bots,"
+        " research), chappa-v2 (security).\n"
+        "If part of this job is better done by another agent, hand it over with the Assimilis hub tool"
+        f" (delegate / hand_off) and pass parent_run=\"{run_id}\". Post findings other agents need with post_note on"
+        f" run {run_id}, and read the run's board with read_notes. Do not hand the whole job back to the agent that"
+        " gave it to you.\n\n"
+    )
+
+
+# ── Hermes: a real agent with its tools ──────────────────────────────────────────────────────────────────────
+
+def _platform_toolsets(cfg: dict) -> list[str] | None:
+    """The toolsets the owner allows for unattended runs (Hermes's 'cron' platform setting), else Hermes's default."""
+    try:
+        from hermes_cli.tools_config import _get_platform_tools
+        tools = _get_platform_tools(cfg or {}, "cron")
+        return sorted(tools) if tools else None
+    except Exception:
+        return None
+
+
+def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", session_id: str = "",
+                     note: Note = _noop, workdir: str = "") -> dict:
+    """One real Hermes agent turn: tools, skills, memory provider and MCP servers, unattended (approvals refused)."""
+    from api import profiles as profiles_api
+    from api import routes as routes_api
+    from api.config import get_config, get_effective_default_model, resolve_model_provider
+
+    sid = session_id or f"hub-{uuid.uuid4().hex[:12]}"
+    profile = profiles_api.get_active_profile_name() or "default"
+    with profiles_api.profile_env_for_background_worker(profile, "assimilis hub agent", logger_override=logger):
+        cfg = get_config() or {}
+        want = model if model and model not in ("auto", "default") else (get_effective_default_model() or "")
+        main_model, main_provider, main_base_url = resolve_model_provider(want, explicitly_picked=bool(model))
+        rt = None
+        api_key = None
+        try:
+            from api.oauth import resolve_runtime_provider_with_anthropic_env_lock
+            from hermes_cli.runtime_provider import resolve_runtime_provider
+            rt = resolve_runtime_provider_with_anthropic_env_lock(resolve_runtime_provider, requested=main_provider)
+            api_key = rt.get("api_key")
+            main_provider = main_provider or rt.get("provider")
+            main_base_url = main_base_url or rt.get("base_url")
+        except Exception as exc:
+            logger.debug("hub hermes runtime resolution: %s", exc)
+        bundle = routes_api._resolve_agent_connection_bundle(main_provider, api_key, main_base_url, rt)
+        routes_api.ensure_agent_runtime_current()
+        AIAgent = routes_api.require_ai_agent_class()
+        kwargs: dict[str, Any] = dict(routes_api._agent_bundle_kwargs(AIAgent, bundle))
+        toolsets = _platform_toolsets(cfg)
+        if toolsets is not None:
+            kwargs["enabled_toolsets"] = toolsets
+        tokens = None
+        try:
+            from gateway.session_context import set_session_vars
+            # 'api_server' is an unattended platform: approvals follow approvals.unattended_mode (deny by default)
+            tokens = set_session_vars(platform="api_server", source="assimilis-hub", session_id=sid,
+                                      async_delivery=False, cwd=workdir)
+        except Exception:
+            tokens = None
+        try:
+            note(f"Hermes agent started ({main_model or 'default model'}, session {sid}).")
+            agent = AIAgent(model=main_model, provider=bundle["provider"], base_url=bundle["base_url"],
+                            api_key=bundle["api_key"], platform="api_server", quiet_mode=True, session_id=sid, **kwargs)
+            result = agent.run_conversation(user_message=task, system_message=system_prompt or None,
+                                            conversation_history=[], task_id=sid)
+        finally:
+            if tokens is not None:
+                try:
+                    from gateway.session_context import clear_session_vars
+                    clear_session_vars(tokens)
+                except Exception:
+                    pass
+    text = str((result or {}).get("final_response") or "").strip()
+    err = (result or {}).get("error") if isinstance(result, dict) else None
+    if not text and err:
+        raise RuntimeError(f"Hermes agent failed: {str(err)[:300]}")
+    return {"text": text, "via": "hermes-agent", "model": want or main_model, "session_id": sid}
+
+
+# ── T3 Code: Claude Code / Codex headless ────────────────────────────────────────────────────────────────────
+
+def _cli(name: str) -> str:
+    env = os.environ.get(f"ASSIMILIS_{name.upper()}_BIN", "").strip()
+    return env if env and Path(env).is_file() else (shutil.which(name) or "")
+
+
+def hub_mcp_command(agent_id: str, run_id: str) -> dict:
+    """How a CLI agent starts the assimilis-hub MCP server for this run (stdio)."""
+    script = Path(__file__).resolve().parents[1] / "mcp" / "assimilis_hub_mcp.py"
+    env = {"ASSIMILIS_HUB_AGENT": agent_id, "ASSIMILIS_HUB_PARENT_RUN": run_id or ""}
+    try:
+        from api import assimilis_provider
+        env["ASSIMILIS_HUB_URL"] = assimilis_provider.base_url().split("/api/", 1)[0] + "/api/public/agents/hub"
+        env["ASSIMILIS_PROVIDER_KEY"] = assimilis_provider.key()
+    except Exception:
+        pass
+    return {"command": shutil.which("python3") or "python3", "args": [str(script)], "env": env}
+
+
+def _run_cli(cmd: list[str], *, cwd: str, env: dict, timeout: int) -> tuple[int, str, str]:
+    proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+
+def run_claude_code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
+    """Claude Code, headless (``claude -p``), signed in with the owner's own Claude plan. Edits stay in workdir."""
+    exe = _cli("claude")
+    if not exe:
+        raise AgentUnavailable("claude-code", "Claude Code is not installed on this server",
+                               "install it (npm i -g @anthropic-ai/claude-code) and run `claude` once to sign in")
+    mcp = hub_mcp_command("t3code", run_id)
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        json.dump({"mcpServers": {"assimilis-hub": mcp}}, fh)
+        mcp_file = fh.name
+    try:
+        cmd = [exe, "-p", task, "--output-format", "json", "--mcp-config", mcp_file,
+               "--permission-mode", "acceptEdits", "--allowedTools", "mcp__assimilis-hub"]
+        if model:
+            cmd += ["--model", model]
+        note("Claude Code is working (your Claude plan)…")
+        code, out, err = _run_cli(cmd, cwd=workdir, env=dict(os.environ), timeout=CLI_TIMEOUT_S)
+    finally:
+        try:
+            os.unlink(mcp_file)
+        except OSError:
+            pass
+    text = ""
+    try:
+        data = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
+        text = str(data.get("result") or "").strip()
+        if data.get("is_error"):
+            raise RuntimeError(text or "Claude Code reported an error")
+    except ValueError:
+        text = out.strip()
+    if code != 0 and not text:
+        msg = (err or out).strip()[-400:]
+        if USAGE_LIMIT_RE.search(msg):
+            raise AgentUnavailable("claude-code", "usage limit reached", "it resets on your Claude plan's schedule")
+        if re.search(r"(log ?in|sign ?in|auth|credential)", msg, re.I):
+            raise AgentUnavailable("claude-code", "not signed in", "run `claude` once on the server and sign in")
+        raise RuntimeError(f"Claude Code failed: {msg}")
+    return {"text": text, "via": "claude-code", "model": model or "claude (your plan)"}
+
+
+def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
+    """Codex, headless (``codex exec``), signed in with the owner's ChatGPT plan. Writes stay in workdir."""
+    exe = _cli("codex")
+    if not exe:
+        raise AgentUnavailable("codex", "Codex is not installed on this server",
+                               "install it (npm i -g @openai/codex) and run `codex login`")
+    mcp = hub_mcp_command("t3code", run_id)
+    out_file = Path(tempfile.mkdtemp(prefix="hub-codex-")) / "last.txt"
+    cfg = [
+        "-c", f"mcp_servers.assimilis-hub.command={json.dumps(mcp['command'])}",
+        "-c", f"mcp_servers.assimilis-hub.args={json.dumps(mcp['args'])}",
+    ]
+    for k, v in mcp["env"].items():
+        cfg += ["-c", f"mcp_servers.assimilis-hub.env.{k}={json.dumps(v)}"]
+    cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-C", workdir,
+           "--output-last-message", str(out_file), *cfg]
+    if model:
+        cmd += ["-m", model]
+    cmd.append(task)
+    note("Codex is working (your ChatGPT plan)…")
+    code, out, err = _run_cli(cmd, cwd=workdir, env=dict(os.environ), timeout=CLI_TIMEOUT_S)
+    try:
+        text = out_file.read_text(encoding="utf-8").strip()
+    except OSError:
+        text = ""
+    shutil.rmtree(out_file.parent, ignore_errors=True)
+    if code != 0 and not text:
+        msg = (err or out).strip()[-400:]
+        if USAGE_LIMIT_RE.search(msg):
+            raise AgentUnavailable("codex", "usage limit reached", "it resets on your ChatGPT plan's schedule")
+        if re.search(r"(log ?in|sign ?in|auth|credential)", msg, re.I):
+            raise AgentUnavailable("codex", "not signed in", "run `codex login` on the server")
+        raise RuntimeError(f"Codex failed: {msg}")
+    return {"text": text or out.strip()[-4000:], "via": "codex", "model": model or "codex (your plan)"}
+
+
+def run_t3code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
+    """T3 Code's engines: the one the model choice names first (claude / codex), then the other on a limit."""
+    pick = (model or "").lower()
+    order = ["codex", "claude"] if pick.startswith(("codex", "gpt", "openai")) else ["claude", "codex"]
+    sub_model = model.split(":", 1)[1] if ":" in model else ""
+    reasons = []
+    for engine in order:
+        try:
+            if engine == "claude":
+                return run_claude_code(task, run_id=run_id, workdir=workdir, model=sub_model if order[0] == "claude" else "", note=note)
+            return run_codex(task, run_id=run_id, workdir=workdir, model=sub_model if order[0] == "codex" else "", note=note)
+        except AgentUnavailable as exc:
+            reasons.append(f"{exc.agent}: {exc.reason}" + (f" ({exc.need})" if exc.need else ""))
+            note(f"{exc.agent} unavailable ({exc.reason}); trying the other engine…")
+    raise AgentUnavailable("t3code", "neither Claude Code nor Codex can run: " + "; ".join(reasons))
+
+
+# ── Open Design: a run on its daemon ─────────────────────────────────────────────────────────────────────────
+
+def run_opendesign(task: str, *, run_id: str, note: Note = _noop) -> dict:
+    from api import opendesign_proxy
+    st, _ = opendesign_proxy.call("GET", "/api/app-config", timeout=4.0)
+    if st >= 300 and hasattr(opendesign_proxy, "ensure_running"):
+        try:
+            opendesign_proxy.ensure_running()
+            st, _ = opendesign_proxy.call("GET", "/api/app-config", timeout=4.0)
+        except Exception:
+            pass
+    if st >= 300:
+        raise AgentUnavailable("opendesign", "the Open Design workspace is not running",
+                               "install it (server/deployment/assimilis-opendesign) or open /design/ once")
+    pid = f"hub-{(run_id or uuid.uuid4().hex)[-12:]}"
+    st, proj = opendesign_proxy.call("POST", "/api/projects", {"id": pid, "name": f"Assimilis {pid}"}, timeout=30.0)
+    if st >= 300 and st != 409:
+        raise RuntimeError(f"Open Design could not create a project (HTTP {st}): {str(proj)[:200]}")
+    st, started = opendesign_proxy.call("POST", "/api/runs", {"projectId": pid, "message": task}, timeout=60.0)
+    if st >= 300 or not isinstance(started, dict) or not started.get("runId"):
+        raise RuntimeError(f"Open Design could not start the run (HTTP {st}): {str(started)[:200]}")
+    od_run = str(started["runId"])
+    note(f"Open Design run {od_run} started in project {pid}…")
+    deadline = time.monotonic() + OD_TIMEOUT_S
+    status: dict = {}
+    while time.monotonic() < deadline:
+        st, status = opendesign_proxy.call("GET", f"/api/runs/{od_run}", timeout=15.0)
+        state = str((status or {}).get("status") or "") if isinstance(status, dict) else ""
+        if state in ("succeeded", "completed", "done", "failed", "error", "cancelled", "canceled"):
+            break
+        time.sleep(3)
+    else:
+        raise RuntimeError(f"Open Design run {od_run} did not finish in {OD_TIMEOUT_S // 60} minutes")
+    state = str(status.get("status") or "")
+    if state in ("failed", "error", "cancelled", "canceled"):
+        raise RuntimeError(f"Open Design run {od_run} {state}: {str(status.get('error') or '')[:300]}")
+    st, files = opendesign_proxy.call("GET", f"/api/projects/{pid}/files", timeout=15.0)
+    names = []
+    if isinstance(files, dict):
+        files = files.get("files") or files.get("items") or []
+    for f in (files or [])[:30]:
+        names.append(str(f.get("path") or f.get("name") or f) if isinstance(f, dict) else str(f))
+    text = (f"Open Design finished run {od_run} in project {pid}.\n"
+            + (f"Files: {', '.join(names)}\n" if names else "")
+            + f"Open it at /design/ (project {pid}).")
+    return {"text": text, "via": "opendesign", "project": pid, "od_run": od_run, "files": names}
+
+
+# ── Bot HQ: a team of real Hermes agents on a shared board ───────────────────────────────────────────────────
+
+def run_bothq(task: str, *, run_id: str, roles: list[str] | None, model: str = "", note: Note = _noop,
+              post: Callable[[str, str], None] | None = None, board: Callable[[], str] | None = None,
+              workdir: str = "") -> dict:
+    team = [r.strip() for r in (roles or ["Researcher", "Builder", "Reviewer"]) if str(r).strip()][:MAX_TEAM]
+    note(f"Bot HQ team at work: {', '.join(team)} (each a real Hermes agent), then the Lead.")
+    results: dict[str, str] = {}
+    errors: dict[str, str] = {}
+
+    def one(role: str) -> None:
+        try:
+            res = run_hermes_agent(
+                f"{hub_preamble(run_id, 'bothq', 1)}You are the {role} in a Bot HQ team. Do the {role.lower()}'s part of"
+                f" this job and post your key findings to the run board (post_note) as you go.\n\nJob: {task}",
+                system_prompt=f"You are the {role} of an Assimilis Bot HQ team.", model=model,
+                session_id=f"hub-{run_id}-{re.sub(r'[^a-z0-9]+', '-', role.lower())}", note=note, workdir=workdir)
+            results[role] = res.get("text", "")
+            if post:
+                post(f"bothq/{role}", res.get("text", "")[:4000])
+        except Exception as exc:
+            errors[role] = str(exc)[:300]
+
+    threads = [threading.Thread(target=one, args=(r,), daemon=True) for r in team]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=CLI_TIMEOUT_S)
+    if not results:
+        raise RuntimeError("Bot HQ team could not run: " + "; ".join(f"{k}: {v}" for k, v in errors.items()))
+    shared = board() if board else "\n\n".join(f"## {k}\n{v}" for k, v in results.items())
+    lead = run_hermes_agent(
+        f"{hub_preamble(run_id, 'bothq', 1)}You are the Lead of a Bot HQ team. Your team worked on this job:\n{task}\n\n"
+        f"Their work (the run board):\n{shared[:24000]}\n\nCheck it, fix gaps yourself, and write the final answer.",
+        system_prompt="You are the Lead of an Assimilis Bot HQ team.", model=model,
+        session_id=f"hub-{run_id}-lead", note=note, workdir=workdir)
+    return {"text": lead.get("text", ""), "via": "bothq-team", "squad": team, "model": lead.get("model", model),
+            "team_errors": errors}
+
+
+# ── the rest: real servers, no role-play fallback ────────────────────────────────────────────────────────────
+
+def run_opencode(task: str, *, model: str = "", title: str = "", note: Note = _noop) -> dict:
+    from api import opencode_proxy
+    ref = (opencode_proxy.core_model_ref(model=model) if model else opencode_proxy.core_model_ref()).get("opencode")
+    st, sess = opencode_proxy.call("POST", "/session", {"title": f"Assimilis: {title or task}"[:60]})
+    if st >= 300 or not isinstance(sess, dict) or not sess.get("id"):
+        raise AgentUnavailable("opencode", f"the OpenCode server answered HTTP {st}", "start it or open /opencode/ once")
+    sid = str(sess["id"])
+    note(f"OpenCode session {sid[:10]} is working…")
+    body: dict[str, Any] = {"parts": [{"type": "text", "text": task}]}
+    if ref and "/" in ref:
+        pid, mid = ref.split("/", 1)
+        body["model"] = {"providerID": pid, "modelID": mid}
+    st2, res = opencode_proxy.call("POST", f"/session/{sid}/message", body)
+    if st2 >= 300 or not isinstance(res, dict):
+        raise RuntimeError(f"OpenCode turn failed (HTTP {st2})")
+    parts = [p.get("text", "") for p in (res.get("parts") or []) if isinstance(p, dict) and p.get("type") == "text"]
+    text = "\n".join(t for t in parts if t).strip() or str(res.get("text") or "").strip()
+    return {"text": text or "OpenCode finished the turn.", "via": "opencode", "session_id": sid, "model": ref or model}
+
+
+def run_openmausbot(task: str, *, model: str = "", bot_name: str = "", note: Note = _noop) -> dict:
+    from api import openmausbot_proxy
+    status = openmausbot_proxy.status()
+    if not (status.get("built") or status.get("available")):
+        raise AgentUnavailable("openmausbot", "the OpenMausBot workspace is not built or running", "build it (components/openmausbot/build.sh)")
+    instance, model_id = "", ""
+    if model and model not in ("auto", "default"):
+        if model.startswith("openmausbot:"):
+            rest = model[len("openmausbot:"):]
+            instance, model_id = rest.split("/", 1) if "/" in rest else ("", rest)
+        else:
+            instance, model_id = "openai-compat-assimilis", model
+    note(f"{bot_name or 'MausBot'} is working in OpenMausBot…")
+    res = openmausbot_proxy.delegate_to_bot(task, bot_name=bot_name, instance_id=instance, model_id=model_id, wait_seconds=600.0)
+    return {"text": res.get("text", ""), "via": "openmausbot", "bot_id": res.get("bot_id", ""),
+            "bot_name": res.get("bot_name", "MausBot"), "thread_id": res.get("thread_id", ""), "pending": bool(res.get("pending"))}
+
+
+def run_botkit(task: str, *, bot_name: str = "", note: Note = _noop) -> dict:
+    from api import world_botkit
+    note(f"Bot Kit profile '{bot_name or 'default'}' is working…")
+    res, code = world_botkit.handle_rpc({"method": "prompt.submit", "params": {"text": task, "profile": bot_name or "default"}})
+    if code >= 300:
+        raise AgentUnavailable("botkit", str(res.get("error") or f"Bot Kit answered HTTP {code}"))
+    text = ""
+    for ev in res.get("events") or []:
+        if isinstance(ev, dict) and ev.get("type") == "message.complete":
+            text = str((ev.get("payload") or {}).get("text") or "").strip()
+    return {"text": text or "Bot Kit took the job.", "via": "botkit", "profile": bot_name or "default"}
+
+
+def run_chappa(task: str, *, model: str = "", note: Note = _noop) -> dict:
+    from api import chappa_proxy
+    note("Chappa V2 is working…")
+    res = chappa_proxy.delegate_task(task, model=model)
+    if not res.get("ok"):
+        raise AgentUnavailable("chappa-v2", str(res.get("error") or "Chappa V2 is not running"), "start the Chappa V2 service")
+    return {"text": res.get("reply", ""), "via": "chappa-v2", "mask_state": res.get("mask_state", "IDLE")}
+
+
+# ── dispatch ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+HERMES_SYSTEM = ("You are Hermes, the Assimilis engine: you plan, use your tools, skills and memory, and hand work to"
+                 " other Assimilis agents when they are better suited. Deliver a clear, verified result.")
+
+
+def run(agent_id: str, task: str, *, model: str = "", run_id: str = "", depth: int = 0, bot_name: str = "",
+        bots: list[str] | None = None, note: Note | None = None, workdir: str = "",
+        post: Callable[[str, str], None] | None = None, board: Callable[[], str] | None = None) -> dict:
+    """Run the agent's real runtime on ``task``. Raises AgentUnavailable when it cannot run here."""
+    note = note or _noop
+    prompt = hub_preamble(run_id, agent_id, depth) + task
+    model = "" if model in ("auto", "default") else (model or "")
+    if not workdir:
+        workdir = str(work_dir(run_id or "adhoc"))
+    if agent_id == "hermes":
+        return run_hermes_agent(prompt, system_prompt=HERMES_SYSTEM, model=model,
+                                session_id=f"hub-{run_id}" if run_id else "", note=note, workdir=workdir)
+    if agent_id == "t3code":
+        return run_t3code(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
+    if agent_id == "opencode":
+        return run_opencode(prompt, model=model, title=task[:50], note=note)
+    if agent_id == "opendesign":
+        return run_opendesign(prompt, run_id=run_id, note=note)
+    if agent_id == "bothq":
+        return run_bothq(task, run_id=run_id, roles=bots, model=model, note=note, post=post, board=board, workdir=workdir)
+    if agent_id == "botkit":
+        return run_botkit(prompt, bot_name=bot_name, note=note)
+    if agent_id == "openmausbot":
+        return run_openmausbot(prompt, model=model, bot_name=bot_name, note=note)
+    if agent_id == "chappa-v2":
+        return run_chappa(prompt, model=model, note=note)
+    if agent_id == "companion":
+        raise AgentUnavailable("companion", "the Companion (Roamies) runs on your computer, which the server cannot reach",
+                               "open the Assimilis Companion on your computer; device sharing (part 3) will connect it")
+    raise AgentUnavailable(agent_id, "no runtime is known for this agent")
+
+
+def work_dir(run_id: str) -> Path:
+    """Where an agent's files for a run go (one folder per root run, shared by the agents on it)."""
+    from api import agent_delegation
+    root = Path(os.environ.get("ASSIMILIS_HUB_WORKDIR", "") or (agent_delegation._state_dir() / "agent_hub" / "work"))
+    safe = re.sub(r"[^A-Za-z0-9_-]", "", run_id)[:64] or "adhoc"
+    p = root / safe
+    p.mkdir(parents=True, exist_ok=True)
+    return p

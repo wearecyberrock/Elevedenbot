@@ -200,13 +200,14 @@ def test_agent_delegation_auto_routing_and_execution(tmp_path, monkeypatch):
     assert agent_delegation.choose_agent_for_task("Draft email follow-up in Bot Kit")[0] == "botkit"
     assert agent_delegation.choose_agent_for_task("Run an OSINT security audit in Chappa mode")[0] == "hermes"
 
-    # Set a custom Antigravity model for Open Design and verify delegation uses it + saves brief
+    # Set a custom Antigravity model for Open Design and verify delegation runs Open Design itself with it
     agent_models.handle({"agent": "opendesign", "model": "@antigravity:gemini-4-argon-high", "provider": "antigravity"})
+    from api import agent_runtimes
     with mock.patch.object(
-        assimilis_provider,
-        "complete_text",
-        return_value={"text": "# Glass UI System\n\nClean design tokens.", "model": "@antigravity:gemini-4-argon-high"},
-    ) as m_complete:
+        agent_runtimes,
+        "run",
+        return_value={"text": "# Glass UI System\n\nClean design tokens.", "via": "opendesign"},
+    ) as m_run:
         res, status = agent_delegation.delegate("opendesign", "Design a sleek analytics dashboard")
     assert status == 200
     assert res["ok"] is True
@@ -214,7 +215,8 @@ def test_agent_delegation_auto_routing_and_execution(tmp_path, monkeypatch):
     assert res["category"] == "design"
     assert res["model"] == "@antigravity:gemini-4-argon-high"
     assert Path(res["brief_path"]).is_file()
-    assert m_complete.call_args[0][0] == "@antigravity:gemini-4-argon-high"
+    assert m_run.call_args[0][0] == "opendesign"
+    assert m_run.call_args[1]["model"] == "@antigravity:gemini-4-argon-high"
 
     # Delegation log recorded it
     hist = agent_delegation.list_delegations()
@@ -253,7 +255,8 @@ def test_hermes_agent_delegation_plugin_registers_tools():
                 registered[name] = (toolset, schema, handler)
 
         plug.register(FakeCtx())
-        assert set(registered.keys()) == {"list_assimilis_agents", "delegate_to_agent"}
+        assert set(registered.keys()) == {"list_assimilis_agents", "delegate_to_agent", "check_agent_run",
+                                          "post_run_note", "read_run_notes"}
         out = json.loads(registered["list_assimilis_agents"][2]({"category": "personal"}))
         assert out["ok"] is True
         assert any(a["id"] == "openmausbot" for a in out["agents"])

@@ -15,3 +15,21 @@ def register(ctx):
         schema=schemas.DELEGATE_TO_AGENT,
         handler=tools.delegate_to_agent,
     )
+    ctx.register_tool(
+        name="check_agent_run",
+        toolset="delegation",
+        schema=schemas.CHECK_AGENT_RUN,
+        handler=tools.check_agent_run,
+    )
+    ctx.register_tool(
+        name="post_run_note",
+        toolset="delegation",
+        schema=schemas.POST_RUN_NOTE,
+        handler=tools.post_run_note,
+    )
+    ctx.register_tool(
+        name="read_run_notes",
+        toolset="delegation",
+        schema=schemas.READ_RUN_NOTES,
+        handler=tools.read_run_notes,
+    )

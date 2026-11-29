@@ -505,6 +505,17 @@ def _fallback_default_model(provs: dict[str, dict], default_model: str) -> str:
     return ""
 
 
+def hub_mcp_entry() -> dict[str, Any]:
+    """OpenCode's MCP entry for the Assimilis agent hub (server/mcp/assimilis_hub_mcp.py): hand work to other agents."""
+    try:
+        from api import agent_runtimes
+        m = agent_runtimes.hub_mcp_command("opencode", "")
+    except Exception:
+        return {}
+    env = {k: v for k, v in m["env"].items() if v and k != "ASSIMILIS_HUB_PARENT_RUN"}
+    return {"type": "local", "command": [m["command"], *m["args"]], "environment": env, "enabled": True}
+
+
 def write_runtime_opencode_config(providers: dict[str, dict] | None = None, default_model: str = "") -> str:
     """Persist runtime opencode.json (mode 0600) with ask-first permissions, Assimilis providers & Core model."""
     path = _runtime_config_path()
@@ -522,6 +533,9 @@ def write_runtime_opencode_config(providers: dict[str, dict] | None = None, defa
     chosen_default = _fallback_default_model(provs, default_model)
     if chosen_default:
         doc["model"] = chosen_default
+    hub = hub_mcp_entry()
+    if hub:
+        doc["mcp"] = {"assimilis-hub": hub}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

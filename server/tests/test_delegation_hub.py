@@ -13,7 +13,7 @@ SERVER_DIR = Path(__file__).resolve().parents[1]
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
-from api import agent_delegation, agent_registry, assimilis_provider, opencode_proxy, world_studio  # noqa: E402
+from api import agent_delegation, agent_registry, agent_runtimes, assimilis_provider, opencode_proxy, world_studio  # noqa: E402
 
 
 def _drain_events(sub_q: queue.Queue) -> list[dict]:
@@ -117,11 +117,16 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
             ),
         }
 
+    def fake_runtime(agent, task, **kw):
+        # each specialist runs its REAL runtime (api/agent_runtimes.py); here a stand-in answers per agent
+        persona = {"opendesign": "You are Open Design", "opencode": "You are OpenCode"}[agent]
+        return dict(fake_complete("m", [], system_prompt=persona), via=agent)
+
     sub = agent_delegation.subscribe()
     try:
         with (
             mock.patch.object(assimilis_provider, "complete_text", side_effect=fake_complete),
-            mock.patch.object(opencode_proxy, "call", return_value=(503, {})),
+            mock.patch.object(agent_runtimes, "run", side_effect=fake_runtime),
         ):
             res, status = agent_delegation.orchestrate_run(
                 "Design and build a live telemetry card in React",
@@ -165,9 +170,9 @@ def test_single_delegate_and_external_chat_events_stream_into_live_state(tmp_pat
     sub = agent_delegation.subscribe()
     try:
         with mock.patch.object(
-            assimilis_provider,
-            "complete_text",
-            return_value={"text": "# Command Deck UI Brief\n\nClean holographic glass tokens.", "model": "auto"},
+            agent_runtimes,
+            "run",
+            return_value={"text": "# Command Deck UI Brief\n\nClean holographic glass tokens.", "model": "auto", "via": "opendesign"},
         ):
             res, status = agent_delegation.delegate(
                 "opendesign",
@@ -230,3 +235,13 @@ def test_frontend_delegation_object_and_hud_wiring():
     assert "delegation:  { type: 'delegation' }" in notes_js
     assert "AssimilisDelegation.mount(obj)" in notes_js
     assert "AssimilisDelegation.toggleHud()" in cmd_js
+
+
+def test_delegate_never_role_plays_an_agent_that_cannot_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("ASSIMILIS_WORLD_STATE", str(tmp_path / "state"))
+    with mock.patch.object(agent_runtimes, "run", side_effect=agent_runtimes.AgentUnavailable(
+            "opendesign", "the Open Design workspace is not running", "open /design/ once")), \
+            mock.patch.object(assimilis_provider, "complete_text", side_effect=AssertionError("no role-play")):
+        res, status = agent_delegation.delegate("opendesign", "Design a card", delegated_by="hermes")
+    assert status == 502 and res["ok"] is False
+    assert "not running" in res["error"] and "open /design/ once" in res["error"]

@@ -639,11 +639,14 @@ def _execute_single_agent(
     show_panel: bool = False,
     structured_thoughts: bool = False,
     on_thought: Any = None,
+    run_id: str = "",
 ) -> dict[str, Any]:
-    """Execute one specialist agent and return a partial result dict."""
-    spec = agent_registry.AGENT_BY_ID[agent_id]
-    out: dict[str, Any] = {}
-    suffix = _STRUCTURED_OUTPUT_INSTRUCTION if structured_thoughts else ""
+    """Run one agent's REAL runtime (api/agent_runtimes.py) and return a partial result dict.
+
+    No role-play: an agent that cannot run here raises ``agent_runtimes.AgentUnavailable`` (reason + what fixes it),
+    which the callers report as that step's error.
+    """
+    from api import agent_runtimes
 
     def _note(msg: str) -> None:
         if callable(on_thought):
@@ -652,171 +655,18 @@ def _execute_single_agent(
             except Exception:
                 pass
 
-    # 1. OpenMausBot (multi-bot personal & team agent)
-    if agent_id == "openmausbot":
-        from api import openmausbot_proxy
-        if openmausbot_proxy.status().get("built") or openmausbot_proxy.status().get("available"):
-            _note(f"Connecting to OpenMausBot workspace ({bot_name or 'primary MausBot'})…")
-            omb_instance = ""
-            omb_model = ""
-            if chosen_model and chosen_model not in ("auto", "default"):
-                if chosen_model.startswith("openmausbot:"):
-                    rest = chosen_model[len("openmausbot:"):]
-                    if "/" in rest:
-                        omb_instance, omb_model = rest.split("/", 1)
-                    else:
-                        omb_model = rest
-                else:
-                    omb_instance = "openai-compat-assimilis"
-                    omb_model = chosen_model
-            omb_res = openmausbot_proxy.delegate_to_bot(
-                full_prompt,
-                bot_name=bot_name,
-                instance_id=omb_instance,
-                model_id=omb_model,
-                wait_seconds=35.0,
-            )
-            out.update({
-                "via": "openmausbot",
-                "bot_id": omb_res.get("bot_id", ""),
-                "bot_name": omb_res.get("bot_name", "MausBot"),
-                "thread_id": omb_res.get("thread_id", ""),
-                "pending": bool(omb_res.get("pending")),
-                "text": omb_res.get("text", ""),
-            })
-        else:
-            from api import assimilis_provider
-            _note(f"Running {bot_name or 'MausBot'} via Assimilis unified model ({chosen_model})…")
-            ans = assimilis_provider.complete_text(
-                chosen_model,
-                [{"role": "user", "content": full_prompt}],
-                system_prompt=f"You are {bot_name or 'MausBot'} inside OpenMausBot. Answer helpfully and concisely." + suffix,
-            )
-            out.update({"via": "assimilis_provider_fallback", "text": ans.get("text", ""), "model": ans.get("model", chosen_model)})
-
-    # 1b. Chappa V2 (standalone Cybersecurity Agent: 3D Mask + HackingTool + God's Eye + Vigil)
-    elif agent_id == "chappa-v2":
-        from api import chappa_proxy
-        _note("Dispatching cybersecurity task to Chappa V2…")
-        cres = chappa_proxy.delegate_task(full_prompt, model=chosen_model)
-        if cres.get("ok"):
-            out.update({
-                "via": "chappa-v2",
-                "mask_state": cres.get("mask_state", "IDLE"),
-                "text": cres.get("reply", ""),
-            })
-        else:
-            from api import assimilis_provider
-            ans = assimilis_provider.complete_text(
-                chosen_model,
-                [{"role": "user", "content": full_prompt}],
-                system_prompt=AGENT_PROFILES["chappa-v2"] + suffix,
-            )
-            out.update({"via": "assimilis_provider_fallback", "text": ans.get("text", ""), "model": ans.get("model", chosen_model)})
-
-    # 2. OpenCode (coding & engineering agent)
-    elif agent_id == "opencode":
-        from api import opencode_proxy
-        _note(f"Opening OpenCode coding session with model {chosen_model}…")
-        oc_ref = opencode_proxy.core_model_ref(model=model_override).get("opencode") if model_override else opencode_proxy.core_model_ref().get("opencode")
-        st, sess = opencode_proxy.call("POST", "/session", {"title": f"Delegated: {clean_task[:50]}"})
-        handled_by_opencode = False
-        if st < 300 and isinstance(sess, dict) and sess.get("id"):
-            sid = str(sess["id"])
-            _note(f"OpenCode session {sid[:10]} active — analyzing codebase & drafting changes…")
-            msg_body: dict[str, Any] = {"parts": [{"type": "text", "text": full_prompt}]}
-            if oc_ref and "/" in oc_ref:
-                pid, mid = oc_ref.split("/", 1)
-                msg_body["model"] = {"providerID": pid, "modelID": mid}
-            st2, res2 = opencode_proxy.call("POST", f"/session/{sid}/message", msg_body)
-            if st2 < 300 and isinstance(res2, dict):
-                parts = [p.get("text", "") for p in (res2.get("parts") or []) if isinstance(p, dict) and p.get("type") == "text"]
-                text = "\n".join(t for t in parts if t).strip() or str(res2.get("text") or "").strip()
-                out.update({"via": "opencode", "session_id": sid, "model": oc_ref or chosen_model, "text": text or "OpenCode completed the turn."})
-                handled_by_opencode = True
-            else:
-                _note(f"OpenCode turn returned HTTP {st2} — falling back to Assimilis unified model ({chosen_model})…")
-        if not handled_by_opencode:
-            from api import assimilis_provider
-            if st >= 300:
-                _note(f"OpenCode server offline — running OpenCode persona on unified model {chosen_model}…")
-            ans = assimilis_provider.complete_text(
-                chosen_model,
-                [{"role": "user", "content": full_prompt}],
-                system_prompt=_AGENT_SYSTEM_PROMPTS["opencode"] + suffix,
-            )
-            out.update({"via": "assimilis_provider_fallback", "text": ans.get("text", ""), "model": ans.get("model", chosen_model)})
-
-    # 3. Open Design (design briefs, UI systems & brand kits)
-    elif agent_id == "opendesign":
-        from api import assimilis_provider
-        _note(f"Drafting UI/brand design system brief with {chosen_model}…")
-        ans = assimilis_provider.complete_text(
-            chosen_model,
-            [{"role": "user", "content": full_prompt}],
-            system_prompt=_AGENT_SYSTEM_PROMPTS["opendesign"] + suffix,
-        )
-        text = str(ans.get("text") or "").strip()
-        used_model = str(ans.get("model") or chosen_model)
-        brief_path = _save_opendesign_brief(clean_task, text, used_model)
-        out.update({"via": "opendesign", "model": used_model, "text": text, "brief_path": brief_path})
-
-    # 4. Bot Kit
-    elif agent_id == "botkit":
-        from api import world_botkit
-        _note(f"Handing off to Bot Kit profile '{bot_name or 'default'}'…")
-        rpc_res, rpc_status = world_botkit.handle_rpc({
-            "method": "prompt.submit",
-            "params": {"text": full_prompt, "profile": bot_name or "default"},
-        })
-        if rpc_status >= 300:
-            raise RuntimeError(str(rpc_res.get("error") or f"Bot Kit returned HTTP {rpc_status}"))
-        reply_text = ""
-        for ev in rpc_res.get("events") or []:
-            if isinstance(ev, dict) and ev.get("type") == "message.complete":
-                reply_text = str((ev.get("payload") or {}).get("text") or "").strip()
-        out.update({"via": "botkit", "profile": bot_name or "default", "text": reply_text or "Delegated to Bot Kit."})
-
-    # 6. Bot HQ / All Agents in One
-    elif agent_id == "bothq":
-        from api import assimilis_provider
-        squad = [str(b).strip() for b in (bots or ["Lead", "Coder", "Researcher", "Reviewer"]) if str(b).strip()][:5]
-        _note(f"Coordinating Bot HQ squad ({', '.join(squad)}) in {mode} mode…")
-        sys_prompt = (
-            f"{_AGENT_SYSTEM_PROMPTS['bothq']}\n"
-            f"Active squad roles ({mode}): {', '.join(squad)}.\n"
-            "Structure the response with a short section per active specialist, then a Final Synthesis."
-            + suffix
-        )
-        ans = assimilis_provider.complete_text(
-            chosen_model,
-            [{"role": "user", "content": full_prompt}],
-            system_prompt=sys_prompt,
-        )
-        out.update({
-            "via": "bothq",
-            "squad": squad,
-            "mode": mode,
-            "model": str(ans.get("model") or chosen_model),
-            "text": str(ans.get("text") or "").strip(),
-        })
-
-    # 7. All other specialized Assimilis agents
-    else:
-        from api import assimilis_provider
-        _note(f"Executing {spec['label']} specialist workflow with {chosen_model}…")
-        sys_prompt = _AGENT_SYSTEM_PROMPTS.get(agent_id, f"You are {spec['label']} ({spec['info']}). Complete the delegated task cleanly.") + suffix
-        ans = assimilis_provider.complete_text(
-            chosen_model,
-            [{"role": "user", "content": full_prompt}],
-            system_prompt=sys_prompt,
-        )
-        out.update({
-            "via": "assimilis_provider",
-            "model": str(ans.get("model") or chosen_model),
-            "text": str(ans.get("text") or "").strip(),
-        })
-
+    suffix = ("\n\n" + _STRUCTURED_OUTPUT_INSTRUCTION) if structured_thoughts else ""
+    out = agent_runtimes.run(
+        agent_id,
+        full_prompt + suffix,
+        model=model_override or chosen_model,
+        run_id=run_id,
+        bot_name=bot_name,
+        bots=bots,
+        note=_note,
+    )
+    if agent_id == "opendesign" and out.get("text"):
+        out.setdefault("brief_path", _save_opendesign_brief(clean_task, out["text"], str(out.get("model") or chosen_model)))
     return out
 
 
