@@ -7223,13 +7223,17 @@
   function jarvisVoiceEnginePref() {
     try { return String(localStorage.getItem('assimilis-jarvis-engine') || 'auto'); } catch (_) { return 'auto'; }
   }
+  // Voice choices. The assistant is always Assimilis; JARVIS, Ultron and Roamie are only voices.
+  const VOICE_PERSONAS = ['jarvis', 'ultron', 'roamie'];
+  const VOICE_PERSONA_LABEL = { jarvis: 'JARVIS', ultron: 'Ultron', roamie: 'Roamie' };
+  function voicePersonaLabel(p) { return VOICE_PERSONA_LABEL[p] || VOICE_PERSONA_LABEL.jarvis; }
   function jarvisVoicePersonaPref() {
     try {
       const saved = String(localStorage.getItem('assimilis-jarvis-persona') || '').toLowerCase();
-      if (saved === 'jarvis' || saved === 'roamie') return saved;
+      if (VOICE_PERSONAS.includes(saved)) return saved;
     } catch (_) {}
-    const srv = (vsState && vsState.fish && vsState.fish.persona) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.persona);
-    return String(srv || 'jarvis').toLowerCase() === 'roamie' ? 'roamie' : 'jarvis';
+    const srv = String((vsState && vsState.fish && vsState.fish.persona) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.persona) || 'jarvis').toLowerCase();
+    return VOICE_PERSONAS.includes(srv) ? srv : 'jarvis';
   }
   function jarvisVoiceModelPref() {
     const srv = String((vsState && vsState.fish && vsState.fish.model) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_model) || '').trim();
@@ -7255,18 +7259,20 @@
     const persona = jarvisVoicePersonaPref();
     const def = (J && J.PERSONAS && J.PERSONAS[persona]) || (J && J.JARVIS_DEFAULTS) || {
       profileId: 'vp-jarvis', edgeVoice: 'en-GB-RyanNeural', rate: -6, pitch: -3,
-      fishVoice: '06cfdb3653a4496983d6ad77f98cc184', fishModel: 's2.1-pro-free',
+      fishVoice: 'e13fa398a7f445a685316a3de6089ce7', fishModel: 's2.1-pro-free',
     };
     const prof = (typeof vsProfiles === 'function' ? vsProfiles() : []).find((p) => p.id === def.profileId);
     const eng = jarvisVoiceEnginePref();
     const hasServerVoiceMeta = Boolean((vsState && vsState.fish) || (coreMain && coreMain.account && coreMain.account.voice));
     const fishConfigured = Boolean((vsState && vsState.fish && vsState.fish.configured) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_configured));
     const srvFishVoice = (vsState && vsState.fish && vsState.fish.voice) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.fish_voice) || '';
-    const fishVoice = persona === 'jarvis' && srvFishVoice ? srvFishVoice : def.fishVoice;
+    // The server's saved Fish voice belongs to the persona it was saved for; never apply it to another voice.
+    const srvPersona = String((vsState && vsState.fish && vsState.fish.persona) || (coreMain && coreMain.account && coreMain.account.voice && coreMain.account.voice.persona) || '').toLowerCase();
+    const fishVoice = srvFishVoice && srvPersona === persona ? srvFishVoice : (def.fishVoice || '');
     return {
       engine: eng,
       persona,
-      preferFish: eng === 'fish' || (eng === 'auto' && (fishConfigured || !hasServerVoiceMeta)),
+      preferFish: !!fishVoice && (eng === 'fish' || (eng === 'auto' && (fishConfigured || !hasServerVoiceMeta))),
       profile: prof ? prof.id : def.profileId,
       voice: prof && prof.voice ? prof.voice : def.edgeVoice,
       rate: prof && prof.rate != null ? prof.rate : def.rate,
@@ -13272,18 +13278,22 @@
     const loopOn = typeof justTalkState !== 'undefined' && justTalkState.loop;
     const typeOn = typeof speakToTypeActive !== 'undefined' && speakToTypeActive;
     const sttEng = typeof openWhisprEnginePref === 'function' ? openWhisprEnginePref() : 'auto';
-    const fish = (vsState && vsState.fish) || { configured: false, voice: '06cfdb3653a4496983d6ad77f98cc184', model: 's2.1-pro-free' };
-    const targetId = persona === 'roamie' ? 'vp-roamie' : 'vp-jarvis';
+    const fish = (vsState && vsState.fish) || { configured: false, voice: '', model: 's2.1-pro-free' };
+    const targetId = `vp-${persona}`;
     const jarvisProf = vsProfiles().find((p) => p.id === targetId);
-    const activeVoice = (eng === 'fish' || (eng === 'auto' && fish.configured)) && fish.configured
-      ? `Fish ${model} · ${persona === 'roamie' ? 'Roamie' : 'JARVIS'}`
-      : (jarvisProf ? jarvisProf.voice : (persona === 'roamie' ? 'en-US-AndrewMultilingualNeural' : 'en-GB-RyanNeural'));
+    const JP = typeof window !== 'undefined' && window.AssimilisJarvis && window.AssimilisJarvis.PERSONAS;
+    const pDef = (JP && JP[persona]) || {};
+    const hasFishVoice = Boolean((jarvisProf && jarvisProf.fish_voice) || pDef.fishVoice);
+    const activeVoice = (eng === 'fish' || (eng === 'auto' && fish.configured)) && fish.configured && hasFishVoice
+      ? `Fish ${model} · ${voicePersonaLabel(persona)}`
+      : (jarvisProf ? jarvisProf.voice : (pDef.edgeVoice || 'en-GB-RyanNeural'));
     const id = (x) => `vs-j-${x}-${escHtml(obj.id)}`;
     return `<div class="vs-jarvis-deck" role="region" aria-label="Voice Command Deck">
       <div class="vs-j-head">
-        <div class="vs-j-title"><span class="vs-j-orb"></span><div><b>${persona === 'roamie' ? 'Roamie Voice Core' : 'Assimilis Voice Core'}</b><small>${escHtml(activeVoice)}</small></div></div>
+        <div class="vs-j-title"><span class="vs-j-orb"></span><div><b>Assimilis Voice Core</b><small>${escHtml(activeVoice)}</small></div></div>
         <div class="vs-j-actions">
           <button type="button" class="o-btn ${persona === 'jarvis' ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisPersona('${jsStr(obj.id)}','jarvis')">JARVIS (UK)</button>
+          <button type="button" class="o-btn ${persona === 'ultron' ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisPersona('${jsStr(obj.id)}','ultron')">Ultron</button>
           <button type="button" class="o-btn ${persona === 'roamie' ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisPersona('${jsStr(obj.id)}','roamie')">Roamie</button>
           <button type="button" class="o-btn ${jarvisProf ? 'on' : 'go'}" onclick="AssimilisWorld.vsJarvisActivate('${jsStr(obj.id)}')">${jarvisProf ? '✓ Preset Active' : 'Activate Preset'}</button>
           <button type="button" class="o-btn ${autoOn ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisAutoToggle('${jsStr(obj.id)}')">Auto-Speak: ${autoOn ? 'On' : 'Off'}</button>
@@ -13312,7 +13322,7 @@
       ${obj.vsFishOpen ? `<div class="vs-j-fish">
         <div class="book-row">
           <input class="o-input" type="password" id="${id('fkey')}" placeholder="${fish.configured ? 'API key saved (enter new to replace)' : 'Paste FISH_API_KEY'}" autocomplete="off">
-          <input class="o-input proj-narrow" id="${id('fvoice')}" value="${escHtml(fish.voice || '06cfdb3653a4496983d6ad77f98cc184')}" placeholder="Fish Voice ID" title="Fish Audio voice ID">
+          <input class="o-input proj-narrow" id="${id('fvoice')}" value="${escHtml((String(fish.persona || '') === persona && fish.voice) || pDef.fishVoice || '')}" placeholder="Fish Voice ID" title="Fish Audio voice ID">
           <button type="button" class="o-btn go" onclick="AssimilisWorld.vsSaveFish('${jsStr(obj.id)}')">Save</button>
           ${fish.configured ? `<button type="button" class="o-btn" onclick="AssimilisWorld.vsClearFish('${jsStr(obj.id)}')">Clear Key</button>` : ''}
         </div>
@@ -13326,7 +13336,7 @@
           <option value="[excited]">[excited]</option>
         </select>
         <input class="o-input" id="${id('say')}" value="${escHtml(obj.vsSayText || 'Good evening, sir. All Assimilis systems and memory stores are online.')}" maxlength="500" placeholder="Type anything to speak aloud…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}');}">
-        <button type="button" class="o-btn go" onclick="AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}')">▶ Speak as ${persona === 'roamie' ? 'Roamie' : 'JARVIS'}</button>
+        <button type="button" class="o-btn go" onclick="AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}')">▶ Speak as ${voicePersonaLabel(persona)}</button>
         <button type="button" class="o-btn" onclick="AssimilisWorld.vsJarvisStop()">Stop</button>
       </div>
       <div class="vs-j-meter" aria-hidden="true"><div id="vsJarvisMeterBar"></div></div>
@@ -20902,7 +20912,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const pBtn = typeof document !== 'undefined' && document.getElementById('awCorePersonaBtn');
     if (pBtn) {
       const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
-      pBtn.innerHTML = `<span>${persona === 'roamie' ? 'Persona: Roamie' : 'Persona: Assimilis'}</span>`;
+      pBtn.innerHTML = `<span>Voice: ${voicePersonaLabel(persona)}</span>`;
       pBtn.classList.toggle('on', true);
     }
     if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
@@ -20918,7 +20928,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <span class="core-title">Assimilis<span>Core</span></span>
         <button type="button" class="core-pill core-stop hidden" id="awCoreStopBtn" title="Stop the agent (Esc)" aria-label="Stop the agent" onclick="AssimilisWorld.coreStop()">■ STOP</button>
         <button type="button" class="core-pill on" id="awCoreVoiceBtn" title="Toggle voice narration" onclick="AssimilisWorld.vsJarvisAutoToggle('')">${svgIcon('volume', 13)}<span>Voice: On</span></button>
-        <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice persona (Assimilis / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
+        <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice (JARVIS / Ultron / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
         <button type="button" class="core-pill" id="awCoreTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()">${svgIcon('mic', 13)}<span>Just Talk</span></button>
         <button type="button" class="core-pill" id="awCoreLoopBtn" title="Hands-free continuous conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
         <button type="button" class="core-pill" id="awCoreAppsBtn" title="Quick-open Bot Kit, Bot HQ, OpenCode, Carmic & all Assimilis apps" onclick="AssimilisWorld.coreAppsMenu(this)"><span>Apps ▾</span></button>
@@ -21225,7 +21235,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const thinkTextEl = document.getElementById('awCoreThinkText');
     if (!el || !msgsHost || !coreWanted()) return;
     coreHudAttach(el, 'core-thread');
-    const persona = typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie' ? 'ROAMIE' : 'ASSIMILIS';
+    // The assistant's name on its messages and header. JARVIS, Ultron and Roamie are only voices.
+    const persona = 'ASSIMILIS';
     const lblSpan = el.querySelector('.core-hud-label span:last-child');
     if (lblSpan) lblSpan.textContent = `Coordinate Comms // ${persona}`;
 
@@ -21244,7 +21255,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (!msgs.length) {
       if (chartHost) { chartHost.classList.add('hidden'); chartHost.innerHTML = ''; }
       if (thinkStrip) thinkStrip.classList.add('hidden');
-      msgsHost.innerHTML = `<div class="core-msg it hint">${persona} Core ready (separate session from World). Ask below, drag or double-click any HUD window to morph/expand, or press Just Talk.</div>`;
+      msgsHost.innerHTML = `<div class="core-msg it hint">Assimilis Core ready (separate session from World). Ask below, drag or double-click any HUD window to morph/expand, or press Just Talk.</div>`;
       coreAnchors();
       return;
     }
@@ -21983,9 +21994,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     roamieSpeechId = '', roamieSpeechText = '', roamieSayHandle = null, roamieThinkKey = '', roamieNoteShown = '';
 
   function companionPersonaTitle() {
-    return (typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie')
-      ? 'Roamie Companion'
-      : 'Assimilis Companion';
+    return 'Assimilis Companion';
   }
   function companionRoamieAgent() {
     return (typeof window !== 'undefined' && window.Roamie && Array.isArray(window.Roamie.tiles) && window.Roamie.tiles[0] && window.Roamie.tiles[0].creature && window.Roamie.tiles[0].creature.agent) || null;
@@ -32179,7 +32188,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     async vsJarvisActivate(objId) {
       const o = getObject(objId); if (!o) return;
       const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
-      const r = await vsCall(o, { op: 'jarvis_preset', persona }, `${persona === 'roamie' ? 'Roamie' : 'Assimilis'} voice profile activated`);
+      const r = await vsCall(o, { op: 'jarvis_preset', persona }, `${voicePersonaLabel(persona)} voice profile activated`);
       if (r && r.profile) jarvisSpeak(persona === 'roamie' ? 'Roamie voice online and ready.' : 'Voice calibration complete. Ready at your service, sir.', { persona, profile: r.profile.id, voice: r.profile.voice, rate: r.profile.rate, pitch: r.profile.pitch });
     },
     vsJarvisAutoToggle(objId) {
@@ -32195,7 +32204,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (objId) refreshObjectBody(objId);
     },
     async vsJarvisPersona(objId, persona) {
-      const next = String(persona || '').toLowerCase() === 'roamie' ? 'roamie' : 'jarvis';
+      const wanted = String(persona || '').toLowerCase();
+      const next = VOICE_PERSONAS.includes(wanted) ? wanted : 'jarvis';
       try { localStorage.setItem('assimilis-jarvis-persona', next); } catch (_) {}
       if (objId) {
         const o = getObject(objId);
@@ -32206,7 +32216,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
       if (typeof coreTopSync === 'function') coreTopSync();
       if (typeof coreThread === 'function' && coreWanted()) coreThread();
-      flashCommandHint(`Voice Persona: ${next === 'roamie' ? 'Roamie' : 'Assimilis'}`);
+      flashCommandHint(`Voice: ${voicePersonaLabel(next)}`);
     },
     vsJarvisModel(objId, model) {
       const next = String(model || 's2.1-pro-free').trim() || 's2.1-pro-free';
@@ -33372,7 +33382,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     coreRefreshNow() { coreRefresh(true); flashCommandHint('Telemetry refreshed'); },
     coreHudReset() { return coreHudReset(); },
     coreDeclutter(mode) { return coreDeclutter(mode); },
-    jarvisPersonaNext() { return jarvisVoicePersonaPref() === 'roamie' ? 'jarvis' : 'roamie'; },
+    jarvisPersonaNext() {
+      const i = VOICE_PERSONAS.indexOf(jarvisVoicePersonaPref());
+      return VOICE_PERSONAS[(i + 1) % VOICE_PERSONAS.length];
+    },
     focusGroupOnCanvas(gid) {
       if (coreWanted()) depthGo('canvas');
       const grp = (state.groups || []).find((g) => g.id === gid);

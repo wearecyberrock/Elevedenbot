@@ -74,7 +74,9 @@ MIME = {"mp3": "audio/mpeg", "wav": "audio/wav", "mp4": "video/mp4", "srt": "app
         "txt": "text/plain; charset=utf-8", "m4a": "audio/mp4", "webm": "audio/webm", "ogg": "audio/ogg",
         "mov": "video/quicktime", "mkv": "video/x-matroska", "flac": "audio/flac"}
 FISH_API = "https://api.fish.audio"
-FISH_DEFAULT_VOICE = "06cfdb3653a4496983d6ad77f98cc184"
+ULTRON_VOICE_ID = "06cfdb3653a4496983d6ad77f98cc184"  # the Fish Audio voice Assimilis has used so far is Ultron's
+JARVIS_VOICE_ID = "e13fa398a7f445a685316a3de6089ce7"  # JARVIS's own Fish voice (Roamies' JARVIS look uses it too)
+FISH_DEFAULT_VOICE = ULTRON_VOICE_ID
 ROAMIE_VOICE_ID = "2680da81de8348a68e1f4dbaa79272f1"
 FISH_MODELS = ("drama-3", "s2.1-pro", "s2.1-pro-free")
 FISH_DEFAULT_MODEL = "s2.1-pro-free"
@@ -84,8 +86,17 @@ JARVIS_PRESET = {
     "voice": "en-GB-RyanNeural",
     "rate": -6,
     "pitch": -3,
-    "fish_voice": FISH_DEFAULT_VOICE,
-    "note": "Calm British AI butler (Jarvis profile)",
+    "fish_voice": JARVIS_VOICE_ID,
+    "note": "Calm British AI butler voice",
+}
+ULTRON_PRESET = {
+    "id": "vp-ultron",
+    "name": "Ultron (Assimilis)",
+    "voice": "en-US-ChristopherNeural",
+    "rate": -4,
+    "pitch": -8,
+    "fish_voice": ULTRON_VOICE_ID,
+    "note": "Cold, deep synthetic voice",
 }
 ROAMIE_PRESET = {
     "id": "vp-roamie",
@@ -96,7 +107,19 @@ ROAMIE_PRESET = {
     "fish_voice": ROAMIE_VOICE_ID,
     "note": "Roamies companion voice",
 }
-PERSONAS = {"jarvis": JARVIS_PRESET, "roamie": ROAMIE_PRESET}
+# Voices the assistant can speak with. The assistant is always Assimilis; these are only voice choices.
+PERSONAS = {"jarvis": JARVIS_PRESET, "ultron": ULTRON_PRESET, "roamie": ROAMIE_PRESET}
+
+
+def persona_key(value: str, default: str = "jarvis") -> str:
+    """A known persona key for any input (unknown values fall back to [default])."""
+    v = str(value or "").strip().lower()
+    return v if v in PERSONAS else default
+
+
+def persona_for_fish_voice(vid: str) -> str:
+    """Which persona owns a Fish Audio voice id ("" if none)."""
+    return next((k for k, v in PERSONAS.items() if vid and v.get("fish_voice") == vid), "")
 ROAMIES_BEATS_DIR = Path(__file__).resolve().parents[2] / "roamies" / "showcase" / "tauri" / "sidecar" / "beats"  # V2: the full Roamies
 BEAT_PHRASES = (
     "One sec.", "On it.", "Hang on.", "Hold on.", "Got it.", "Okay.", "Sure.", "Right.", "Alright.", "Gotcha.",
@@ -314,7 +337,7 @@ fish_speak._last_model = FISH_DEFAULT_MODEL
 
 def get_beat_pcm(phrase: str = "", persona: str = "jarvis", model: str = "", speak=None) -> dict:
     """Return a low-latency acknowledgment beat from Roamies' pre-rendered PCM pack (or Edge fallback)."""
-    p_key = "roamie" if str(persona).lower() == "roamie" else "jarvis"
+    p_key = persona_key(persona)
     preset = PERSONAS[p_key]
     vid = preset["fish_voice"]
     chosen = " ".join(str(phrase or "").split())[:60]
@@ -336,7 +359,8 @@ def get_beat_pcm(phrase: str = "", persona: str = "jarvis", model: str = "", spe
     if "drama-3" not in try_models:
         try_models.append("drama-3")
 
-    for candidate_vid in (vid, "e13fa398a7f445a685316a3de6089ce7"):
+    # Only this voice's own clips: a voice without a beat pack (Ultron) falls through to Edge, never another voice.
+    for candidate_vid in ((vid,) if vid else ()):
         for mdl in try_models:
             set_key = f"{candidate_vid}:{mdl}"
             s_info = sets.get(set_key) if isinstance(sets, dict) else None
@@ -408,8 +432,15 @@ def _load() -> dict:
         data = {}
     fish = data.get("fish") if isinstance(data.get("fish"), dict) else {}
     persona = str(fish.get("persona") or "").lower()
+    voice = str(fish.get("voice") or "")
     if persona not in PERSONAS:
-        persona = "roamie" if str(fish.get("voice") or "") == ROAMIE_VOICE_ID else "jarvis"
+        persona = persona_for_fish_voice(voice) or "jarvis"
+    # Before Ultron had its own entry, its Fish voice was saved as "JARVIS": keep what the owner hears, named right.
+    if persona == "jarvis" and voice == ULTRON_VOICE_ID:
+        persona = "ultron"
+    for row in data.get("profiles", []) if isinstance(data.get("profiles"), list) else []:
+        if isinstance(row, dict) and row.get("id") == JARVIS_PRESET["id"] and row.get("fish_voice") == ULTRON_VOICE_ID:
+            row["fish_voice"] = JARVIS_VOICE_ID
     return {"profiles": [x for x in data.get("profiles", []) if isinstance(x, dict)],
             "favourites": [x for x in data.get("favourites", []) if isinstance(x, str)],
             "projects": [x for x in data.get("projects", []) if isinstance(x, dict) and _PID.match(str(x.get("id")))],
@@ -1284,12 +1315,7 @@ def _resolve_persona(body: dict, fish_cfg: dict) -> tuple[str, dict]:
     p = str(body.get("persona") or "").strip().lower()
     if not p:
         prof_id = str(body.get("profile") or "").strip()
-        if prof_id == ROAMIE_PRESET["id"]:
-            p = "roamie"
-        elif prof_id == JARVIS_PRESET["id"]:
-            p = "jarvis"
-        else:
-            p = str(fish_cfg.get("persona") or "jarvis").lower()
+        p = next((k for k, v in PERSONAS.items() if v["id"] == prof_id), "") or str(fish_cfg.get("persona") or "jarvis").lower()
     if p not in PERSONAS:
         p = "jarvis"
     return p, PERSONAS[p]
@@ -1323,10 +1349,7 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                 db = _load()
                 prof = next((x for x in db["profiles"] if x["id"] == body.get("profile")), None)
                 if not prof:
-                    if body.get("profile") == ROAMIE_PRESET["id"]:
-                        prof = dict(ROAMIE_PRESET)
-                    elif body.get("profile") == JARVIS_PRESET["id"]:
-                        prof = dict(JARVIS_PRESET)
+                    prof = next((dict(v) for v in PERSONAS.values() if v["id"] == body.get("profile")), None)
                 fish_cfg = dict(db.get("fish") or {})
             text = " ".join(str(body.get("text") or "Hello! This is how I sound. I can read your stories, scripts and notes.").split())[:300]
             eng = req_eng or ("fish" if (fish_key() and prof and prof.get("fish_voice")) else "edge")
@@ -1374,9 +1397,12 @@ def handle(body, speak=None, voices=None, stt=None, llm=None) -> tuple[dict, int
                     if not speak:
                         raise
             has_fish = bool(fish_key())
-            use_fish = (eng == "fish" and (has_fish or not speak)) or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True)))
+            # A persona never borrows another persona's Fish voice; one without a Fish voice uses Edge.
+            fish_vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "")
+                           or (p_def["fish_voice"] if body.get("persona") else (fish_cfg.get("voice") or FISH_DEFAULT_VOICE)))
+            use_fish = bool(fish_vid) and ((eng == "fish" and (has_fish or not speak)) or (eng == "auto" and has_fish and bool(body.get("prefer_fish", True))))
             if use_fish:
-                vid = str(body.get("fish_voice") or (prof.get("fish_voice") if prof else "") or (p_def["fish_voice"] if body.get("persona") else fish_cfg.get("voice")) or FISH_DEFAULT_VOICE)
+                vid = fish_vid
                 mdl = str(body.get("fish_model") or fish_cfg.get("model") or FISH_DEFAULT_MODEL)
                 if want_pcm:
                     try:

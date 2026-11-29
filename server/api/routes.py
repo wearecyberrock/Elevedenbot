@@ -25895,10 +25895,14 @@ def _handle_tts(handler, parsed):
             saved_fish = {}
         persona_key = str(data.get("persona") or saved_fish.get("persona") or "").strip().lower()
         saved_vid = str(saved_fish.get("voice") or "").strip()
-        if persona_key == "roamie":
-            default_vid = saved_vid if (saved_vid and saved_fish.get("persona") == "roamie") else world_voice.ROAMIE_VOICE_ID
+        persona_key = world_voice.persona_key(persona_key)
+        if saved_vid and world_voice.persona_key(saved_fish.get("persona")) == persona_key:
+            default_vid = saved_vid
         else:
-            default_vid = saved_vid or world_voice.FISH_DEFAULT_VOICE
+            default_vid = world_voice.PERSONAS[persona_key]["fish_voice"]
+        if not default_vid and not (data.get("fish_voice") or data.get("voice")):
+            # This persona has no Fish voice: never speak with another persona's.
+            return _bad(handler, "This voice has no Fish Audio voice yet; it speaks with Edge", 409)
         fish_vid = str(data.get("fish_voice") or data.get("voice") or default_vid).strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", fish_vid):
             fish_vid = default_vid

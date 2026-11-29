@@ -245,7 +245,8 @@ def test_full_opencode_on_8443_is_owner_gated_and_cookie_free():
     assert "proxy_set_header Origin $assimilis_code_gate_origin;" in conf
     assert "proxy_pass http://127.0.0.1:7458;" in conf and 'proxy_set_header Cookie "";' in conf
     assert 'data-app="OpenCode"' in conf
-    assert "ocOpenFull() { window.open('https://' + location.hostname + ':8443/'" in JS
+    # Stage 2.1: the World's "open full OpenCode" button opens the same-origin /opencode/ app (behind the login).
+    assert "openShellTabOrWindow('opencode', '/opencode/');" in JS
 
 
 def test_opencode_models_share_keys_default_and_follow_assimilis():

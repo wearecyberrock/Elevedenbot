@@ -16,6 +16,16 @@
     edgeVoice: 'en-GB-RyanNeural',
     rate: -6,
     pitch: -3,
+    fishVoice: 'e13fa398a7f445a685316a3de6089ce7', // JARVIS's own Fish voice (Ultron's is below)
+    fishModel: 's2.1-pro-free',
+  };
+
+  const ULTRON_DEFAULTS = {
+    profileId: 'vp-ultron',
+    name: 'Ultron (Assimilis)',
+    edgeVoice: 'en-US-ChristopherNeural',
+    rate: -4,
+    pitch: -8,
     fishVoice: '06cfdb3653a4496983d6ad77f98cc184',
     fishModel: 's2.1-pro-free',
   };
@@ -30,7 +40,8 @@
     fishModel: 's2.1-pro-free',
   };
 
-  const PERSONAS = { jarvis: JARVIS_DEFAULTS, roamie: ROAMIE_DEFAULTS };
+  // Voice choices only: the assistant is always Assimilis.
+  const PERSONAS = { jarvis: JARVIS_DEFAULTS, ultron: ULTRON_DEFAULTS, roamie: ROAMIE_DEFAULTS };
 
   const BEATS = [
     'One sec.', 'On it.', 'Hang on.', 'Hold on.', 'Got it.', 'Okay.', 'Sure.', 'Right.', 'Alright.', 'Gotcha.',
@@ -787,11 +798,14 @@
 
     function resolveCfg(cfg) {
       cfg = cfg || {};
-      const personaKey = String(cfg.persona || (String(cfg.profile || '').includes('roamie') ? 'roamie' : 'jarvis')).toLowerCase() === 'roamie'
-        ? 'roamie' : 'jarvis';
+      const fromProfile = Object.keys(PERSONAS).find((k) => PERSONAS[k].profileId === String(cfg.profile || '')) || '';
+      const wanted = String(cfg.persona || fromProfile || 'jarvis').toLowerCase();
+      const personaKey = PERSONAS[wanted] ? wanted : 'jarvis';
       const def = PERSONAS[personaKey];
       const engine = (cfg.engine || 'auto').toLowerCase();
-      const preferFish = cfg.preferFish !== undefined ? !!cfg.preferFish : (engine === 'fish' || engine === 'auto');
+      const fishVoiceId = cfg.fishVoice || def.fishVoice;
+      // A voice with no Fish Audio id uses Edge, never another voice's Fish id.
+      const preferFish = !!fishVoiceId && (cfg.preferFish !== undefined ? !!cfg.preferFish : (engine === 'fish' || engine === 'auto'));
       const keepCues = engine === 'fish' || (engine === 'auto' && preferFish);
       return {
         persona: personaKey,
@@ -802,7 +816,7 @@
         profile: cfg.profile || def.profileId,
         rate: cfg.rate != null ? cfg.rate : def.rate,
         pitch: cfg.pitch != null ? cfg.pitch : def.pitch,
-        fishVoice: cfg.fishVoice || def.fishVoice,
+        fishVoice: fishVoiceId,
         fishModel: cfg.fishModel || def.fishModel,
       };
     }
@@ -2408,6 +2422,7 @@
 
   const AssimilisJarvis = {
     JARVIS_DEFAULTS,
+    ULTRON_DEFAULTS,
     ROAMIE_DEFAULTS,
     PERSONAS,
     BEATS,

@@ -215,9 +215,9 @@ def _account():
         from api import world_voice
         fish_configured = bool(world_voice.fish_key())
         vfish = world_voice._load().get("fish") or {}
-        fish_voice = str(vfish.get("voice") or world_voice.FISH_DEFAULT_VOICE)
+        persona = world_voice.persona_key(vfish.get("persona"))
+        fish_voice = str(vfish.get("voice") or world_voice.PERSONAS[persona]["fish_voice"])
         fish_model = str(vfish.get("model") or world_voice.FISH_DEFAULT_MODEL)
-        persona = str(vfish.get("persona") or "jarvis")
     except Exception:
         pass
     return {"profile": profile_name, "auth_enabled": auth_enabled, "bot_name": bot_name,
