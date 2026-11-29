@@ -7527,7 +7527,7 @@
           if (parsedActs && Array.isArray(parsedActs.steps) && parsedActs.steps.length) {
             setTimeout(() => {
               window.AssimilisHands.runSteps(parsedActs.steps, {
-                confirmFn: (step) => Promise.resolve(typeof confirm !== 'function' || confirm('Allow JARVIS to run desktop action: ' + (step.op || step.type || JSON.stringify(step)) + '?')),
+                confirmFn: (step) => Promise.resolve(typeof confirm !== 'function' || confirm('Allow Assimilis to run desktop action: ' + (step.op || step.type || JSON.stringify(step)) + '?')),
               }).catch(() => {});
             }, 60);
           }
@@ -13279,9 +13279,9 @@
       ? `Fish ${model} · ${persona === 'roamie' ? 'Roamie' : 'JARVIS'}`
       : (jarvisProf ? jarvisProf.voice : (persona === 'roamie' ? 'en-US-AndrewMultilingualNeural' : 'en-GB-RyanNeural'));
     const id = (x) => `vs-j-${x}-${escHtml(obj.id)}`;
-    return `<div class="vs-jarvis-deck" role="region" aria-label="JARVIS Voice Command Deck">
+    return `<div class="vs-jarvis-deck" role="region" aria-label="Voice Command Deck">
       <div class="vs-j-head">
-        <div class="vs-j-title"><span class="vs-j-orb"></span><div><b>${persona === 'roamie' ? 'Roamie Voice Core' : 'JARVIS Voice Core'}</b><small>${escHtml(activeVoice)}</small></div></div>
+        <div class="vs-j-title"><span class="vs-j-orb"></span><div><b>${persona === 'roamie' ? 'Roamie Voice Core' : 'Assimilis Voice Core'}</b><small>${escHtml(activeVoice)}</small></div></div>
         <div class="vs-j-actions">
           <button type="button" class="o-btn ${persona === 'jarvis' ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisPersona('${jsStr(obj.id)}','jarvis')">JARVIS (UK)</button>
           <button type="button" class="o-btn ${persona === 'roamie' ? 'on' : ''}" onclick="AssimilisWorld.vsJarvisPersona('${jsStr(obj.id)}','roamie')">Roamie</button>
@@ -13318,14 +13318,14 @@
         </div>
       </div>` : ''}
       <div class="vs-j-play">
-        <select class="ppu-select" id="${id('mood')}" aria-label="JARVIS cue">
+        <select class="ppu-select" id="${id('mood')}" aria-label="Voice cue">
           <option value="">Natural tone</option>
           <option value="[warm]">[warm]</option>
           <option value="[serious]">[serious]</option>
           <option value="[encouraging]">[encouraging]</option>
           <option value="[excited]">[excited]</option>
         </select>
-        <input class="o-input" id="${id('say')}" value="${escHtml(obj.vsSayText || 'Good evening, sir. All Assimilis systems and memory stores are online.')}" maxlength="500" placeholder="Type anything for JARVIS to speak aloud…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}');}">
+        <input class="o-input" id="${id('say')}" value="${escHtml(obj.vsSayText || 'Good evening, sir. All Assimilis systems and memory stores are online.')}" maxlength="500" placeholder="Type anything to speak aloud…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}');}">
         <button type="button" class="o-btn go" onclick="AssimilisWorld.vsJarvisSpeak('${jsStr(obj.id)}')">▶ Speak as ${persona === 'roamie' ? 'Roamie' : 'JARVIS'}</button>
         <button type="button" class="o-btn" onclick="AssimilisWorld.vsJarvisStop()">Stop</button>
       </div>
@@ -20902,7 +20902,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const pBtn = typeof document !== 'undefined' && document.getElementById('awCorePersonaBtn');
     if (pBtn) {
       const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
-      pBtn.innerHTML = `<span>${persona === 'roamie' ? 'Persona: Roamie' : 'Persona: JARVIS'}</span>`;
+      pBtn.innerHTML = `<span>${persona === 'roamie' ? 'Persona: Roamie' : 'Persona: Assimilis'}</span>`;
       pBtn.classList.toggle('on', true);
     }
     if (typeof justTalkSyncUi === 'function') justTalkSyncUi();
@@ -20915,10 +20915,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
     coreEl.setAttribute('aria-label', 'The Core');
     coreEl.innerHTML = `<div class="core-stage" id="awCoreStage"></div>
       <div class="core-top">
-        <span class="core-title">Assimilis<span>JARVIS Core</span></span>
+        <span class="core-title">Assimilis<span>Core</span></span>
         <button type="button" class="core-pill core-stop hidden" id="awCoreStopBtn" title="Stop the agent (Esc)" aria-label="Stop the agent" onclick="AssimilisWorld.coreStop()">■ STOP</button>
         <button type="button" class="core-pill on" id="awCoreVoiceBtn" title="Toggle voice narration" onclick="AssimilisWorld.vsJarvisAutoToggle('')">${svgIcon('volume', 13)}<span>Voice: On</span></button>
-        <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice persona (JARVIS / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
+        <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice persona (Assimilis / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
         <button type="button" class="core-pill" id="awCoreTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()">${svgIcon('mic', 13)}<span>Just Talk</span></button>
         <button type="button" class="core-pill" id="awCoreLoopBtn" title="Hands-free continuous conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
         <button type="button" class="core-pill" id="awCoreAppsBtn" title="Quick-open Bot Kit, Bot HQ, OpenCode, Carmic & all Assimilis apps" onclick="AssimilisWorld.coreAppsMenu(this)"><span>Apps ▾</span></button>
@@ -20934,7 +20934,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       <div class="core-frame" id="awCoreFrame" aria-label="Readouts"></div>
       <div class="core-card core-hud-win morph-chamfer hidden" id="awCoreCard" role="dialog" aria-label="Node"></div>
       <div class="core-thread core-hud-win morph-chamfer" id="awCoreThread" aria-live="polite">
-        ${coreHudHeadHtml('core-thread', 'Coordinate Comms // JARVIS')}
+        ${coreHudHeadHtml('core-thread', 'Coordinate Comms // ASSIMILIS')}
         <div class="core-think-strip hidden" id="awCoreThink"><span class="core-think-tag">Thinking</span><span class="core-think-text" id="awCoreThinkText"></span></div>
         <div class="core-live-chart core-hud-win morph-chart hidden" id="awCoreLiveChart"></div>
         <div class="core-msgs" id="awCoreMsgs"></div>
@@ -21225,7 +21225,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const thinkTextEl = document.getElementById('awCoreThinkText');
     if (!el || !msgsHost || !coreWanted()) return;
     coreHudAttach(el, 'core-thread');
-    const persona = typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie' ? 'ROAMIE' : 'JARVIS';
+    const persona = typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie' ? 'ROAMIE' : 'ASSIMILIS';
     const lblSpan = el.querySelector('.core-hud-label span:last-child');
     if (lblSpan) lblSpan.textContent = `Coordinate Comms // ${persona}`;
 
@@ -21985,7 +21985,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function companionPersonaTitle() {
     return (typeof jarvisVoicePersonaPref === 'function' && jarvisVoicePersonaPref() === 'roamie')
       ? 'Roamie Companion'
-      : 'JARVIS Companion';
+      : 'Assimilis Companion';
   }
   function companionRoamieAgent() {
     return (typeof window !== 'undefined' && window.Roamie && Array.isArray(window.Roamie.tiles) && window.Roamie.tiles[0] && window.Roamie.tiles[0].creature && window.Roamie.tiles[0].creature.agent) || null;
@@ -21999,7 +21999,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         roamieStageCanvas = document.createElement('canvas');
         roamieStageCanvas.id = 'awRoamieStage';
         roamieStageCanvas.className = 'aw-roamie-stage';
-        roamieStageCanvas.setAttribute('aria-label', 'Floating JARVIS Companion');
+        roamieStageCanvas.setAttribute('aria-label', 'Floating Assimilis Companion');
         document.body.appendChild(roamieStageCanvas);
       }
     }
@@ -22097,7 +22097,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     jarvisCompEl.id = 'awJarvisCompanion';
     jarvisCompEl.className = 'jarvis-companion hidden core-hud-win morph-chamfer';
     jarvisCompEl.setAttribute('role', 'region');
-    jarvisCompEl.setAttribute('aria-label', 'JARVIS Companion');
+    jarvisCompEl.setAttribute('aria-label', 'Assimilis Companion');
     jarvisCompEl.innerHTML = `<div class="jarvis-comp-head" id="awCompDrag" title="Drag to move · Double-click to open full Core">
         <span class="jarvis-comp-title"><i class="jarvis-comp-dot"></i><b id="awCompTitleText">${escHtml(companionPersonaTitle())}</b></span>
         <span class="jarvis-comp-acts">
@@ -22124,7 +22124,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <div class="jarvis-comp-bar">
           <button type="button" class="jarvis-comp-btn" id="awCompTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()"><span>Just Talk</span></button>
           <button type="button" class="jarvis-comp-btn" id="awCompLoopBtn" title="Hands-free conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
-          <input type="text" class="jarvis-comp-input" id="awCompInput" placeholder="Ask JARVIS or command screen…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.companionAsk();}">
+          <input type="text" class="jarvis-comp-input" id="awCompInput" placeholder="Ask Assimilis or command the screen…" onkeydown="if(event.key==='Enter'){event.preventDefault();AssimilisWorld.companionAsk();}">
           <button type="button" class="o-btn go jarvis-comp-send" onclick="AssimilisWorld.companionAsk()">Run</button>
           <button type="button" class="o-btn jarvis-comp-stop" title="Stop speech" onclick="AssimilisWorld.vsJarvisStop()">■</button>
         </div>
@@ -22554,7 +22554,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     if (/^(?:expand(?:\s+to)?\s+core|back\s+to\s+(?:the\s+)?core|open(?:\s+the)?\s+core|full\s+core)[.!?]*$/i.test(t)) {
       companionMode(false);
       depthGo('brain');
-      return 'Expanded to JARVIS Core';
+      return 'Expanded to the Core';
     }
     if (/^(?:close|hide|exit|stop|dismiss|disable|turn\s+off)\s+(?:the\s+)?(?:(?:assimilis|jarvis|floating)\s+)?(?:companion|roamies(?:\s+mode)?)(?:\s+mode)?[.!?]*$/i.test(t)) {
       companionMode(false);
@@ -29511,7 +29511,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
   }
   function fullAutoHtml() {
     const on = !!(fullAutoState && fullAutoState.enabled);
-    return `<div class="aw-set-row"><span>${on ? '<span class="aw-fullauto-on">On</span>: the agent, Jarvis on your computers and your linked devices do everything without asking.' : 'Off: risky steps ask first.'}</span>
+    return `<div class="aw-set-row"><span>${on ? '<span class="aw-fullauto-on">On</span>: the agent, Assimilis on your computers and your linked devices do everything without asking.' : 'Off: risky steps ask first.'}</span>
       <button type="button" class="aw-btn${on ? '' : ' primary'}" onclick="AssimilisWorld.setFullAuto(${on ? 'false' : 'true'})">${on ? 'Turn off' : 'Turn on Full Auto'}</button></div>
       <p class="o-muted">One switch for everything: tool approvals, commands, file changes, sending and posting, and commands between your devices. The stop button and Esc always work, and wiping disks or the system is always refused.</p>`;
   }
@@ -29852,7 +29852,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     toggleSpatialCadence(force) {
       spatialCam.onTwos = typeof force === 'boolean' ? force : !spatialCam.onTwos;
       applyWorldTransform();
-      toast(spatialCam.onTwos ? 'Spider-Verse "On Twos" cadence (12fps)' : 'Smooth JARVIS motion cadence (60fps)');
+      toast(spatialCam.onTwos ? 'Spider-Verse "On Twos" cadence (12fps)' : 'Smooth motion cadence (60fps)');
     },
 
     nudgeObjectZ(objId, delta) {
@@ -32179,8 +32179,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     async vsJarvisActivate(objId) {
       const o = getObject(objId); if (!o) return;
       const persona = typeof jarvisVoicePersonaPref === 'function' ? jarvisVoicePersonaPref() : 'jarvis';
-      const r = await vsCall(o, { op: 'jarvis_preset', persona }, `${persona === 'roamie' ? 'Roamie' : 'JARVIS'} voice profile activated`);
-      if (r && r.profile) jarvisSpeak(persona === 'roamie' ? 'Roamie voice online and ready.' : 'JARVIS voice calibration complete. Ready at your service, sir.', { persona, profile: r.profile.id, voice: r.profile.voice, rate: r.profile.rate, pitch: r.profile.pitch });
+      const r = await vsCall(o, { op: 'jarvis_preset', persona }, `${persona === 'roamie' ? 'Roamie' : 'Assimilis'} voice profile activated`);
+      if (r && r.profile) jarvisSpeak(persona === 'roamie' ? 'Roamie voice online and ready.' : 'Voice calibration complete. Ready at your service, sir.', { persona, profile: r.profile.id, voice: r.profile.voice, rate: r.profile.rate, pitch: r.profile.pitch });
     },
     vsJarvisAutoToggle(objId) {
       const on = !jarvisVoiceOn();
@@ -32206,7 +32206,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       }
       if (typeof coreTopSync === 'function') coreTopSync();
       if (typeof coreThread === 'function' && coreWanted()) coreThread();
-      flashCommandHint(`Voice Persona: ${next === 'roamie' ? 'Roamie' : 'JARVIS'}`);
+      flashCommandHint(`Voice Persona: ${next === 'roamie' ? 'Roamie' : 'Assimilis'}`);
     },
     vsJarvisModel(objId, model) {
       const next = String(model || 's2.1-pro-free').trim() || 's2.1-pro-free';

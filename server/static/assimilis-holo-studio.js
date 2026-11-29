@@ -46,7 +46,7 @@
       case 'blueprint': return { bg: '#081b36', c1: '#eaf6ff', c2: '#7dc7ff', c3: '#ffffff', grid: 'rgba(125,199,255,0.22)', label: 'BLUEPRINT CAD' };
       case 'solid':     return { bg: '#13161d', c1: '#8ab4f8', c2: '#e2e8f0', c3: '#38bdf8', grid: 'rgba(255,255,255,0.08)', label: 'STUDIO SOLID' };
       case 'neon':      return { bg: '#05040c', c1: '#00f5ff', c2: '#ff1e8e', c3: '#ffe600', grid: 'rgba(0,245,255,0.22)', label: 'CYBER NEON' };
-      default:          return { bg: '#050914', c1: '#08b6e8', c2: '#5ce5f5', c3: '#e81c2e', grid: 'rgba(8,182,232,0.20)', label: 'JARVIS HOLOGRAM' };
+      default:          return { bg: '#050914', c1: '#08b6e8', c2: '#5ce5f5', c3: '#e81c2e', grid: 'rgba(8,182,232,0.20)', label: 'ASSIMILIS HOLOGRAM' };
     }
   }
 
