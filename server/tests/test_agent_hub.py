@@ -359,3 +359,81 @@ def test_opencode_gets_the_hub_as_an_mcp_server(tmp_path, monkeypatch):
     assert hub["environment"]["ASSIMILIS_HUB_AGENT"] == "opencode"
     assert hub["environment"]["ASSIMILIS_HUB_URL"].endswith("/api/public/agents/hub")
     assert oct(cfg.stat().st_mode & 0o777) == "0o600"  # it carries the server key
+
+
+def test_opencode_runs_unattended_in_the_job_folder_and_waits_for_the_whole_turn(tmp_path, monkeypatch):
+    from api import opencode_proxy
+
+    calls, statuses = [], [{"s1": {"type": "busy"}}, {"s1": {"type": "busy"}}, {}]
+    monkeypatch.setattr(opencode_proxy, "write_runtime_opencode_config", lambda *a, **k: "")
+    monkeypatch.setattr(opencode_proxy, "core_model_ref", lambda model="", provider="": {"opencode": "assimilis-hermes/glm-5"})
+    monkeypatch.setattr(agent_runtimes.time, "sleep", lambda s: None)
+
+    def fake_call(method, path, body=None, query=None):
+        calls.append((method, path, body, query))
+        if (method, path) == ("POST", "/session"):
+            return 200, {"id": "s1"}
+        if path.endswith("/prompt_async"):
+            return 204, None
+        if path == "/session/status":
+            return 200, statuses.pop(0) if statuses else {}
+        if path.endswith("/message"):
+            return 200, [{"info": {"role": "user"}, "parts": [{"type": "text", "text": "do it"}]},
+                         {"info": {"role": "assistant"}, "parts": [{"type": "text", "text": "Done: 3 files changed"}]}]
+        return 404, {}
+
+    monkeypatch.setattr(opencode_proxy, "call", fake_call)
+    res = agent_runtimes.run_opencode("do it", workdir=str(tmp_path))
+    assert res["text"] == "Done: 3 files changed" and res["session_id"] == "s1"
+    prompt = next(c for c in calls if c[1].endswith("/prompt_async"))
+    assert prompt[2]["agent"] == "assimilis-hub" and prompt[2]["model"] == {"providerID": "assimilis-hermes", "modelID": "glm-5"}
+    assert all(c[3] == {"directory": str(tmp_path)} for c in calls)
+    # the hub agent never stops on "ask"; the owner's own sessions still ask first
+    cfg = tmp_path / "opencode.json"
+    monkeypatch.undo()
+    monkeypatch.setattr(opencode_proxy, "_runtime_config_path", lambda: cfg)
+    opencode_proxy.write_runtime_opencode_config(providers={})
+    doc = json.loads(cfg.read_text())
+    assert doc["permission"]["edit"] == "ask" and doc["permission"]["bash"] == "ask"
+    hub_agent = doc["agent"]["assimilis-hub"]
+    assert hub_agent["permission"]["edit"] == "allow" and hub_agent["permission"]["bash"] == "allow"
+    assert hub_agent["permission"]["external_directory"] == "deny"
+
+
+def test_openmausbot_waits_for_the_new_reply_not_an_old_one_and_gets_the_hub(tmp_path, monkeypatch):
+    from api import openmausbot_proxy
+
+    busy = [True, True, False, False]
+    monkeypatch.setattr(openmausbot_proxy, "ensure_local_server", lambda: (True, ""))
+    monkeypatch.setattr(openmausbot_proxy.time, "sleep", lambda s: None)
+
+    def fake_call(method, path, body=None, *, timeout=15.0):
+        if (method, path) == ("GET", "/api/bots"):
+            return 200, {"bots": [{"id": "b1", "name": "Scout"}]}
+        if path == "/api/bots/b1/tasks":
+            return 201, {"task": {"threadId": "t1"}}
+        if path == "/api/bots/b1/messages":
+            return 202, {"ok": True, "threadId": "t1", "message": {"id": "m2", "role": "user"}}
+        if path == "/api/bots/b1?messages=0":
+            return 200, {"bot": {"id": "b1", "tasks": [{"threadId": "t1", "busy": busy.pop(0) if busy else False}]}}
+        if path.startswith("/api/threads/t1/messages"):
+            return 200, {"messages": [
+                {"id": "m0", "role": "bot", "kind": "text", "text": "an OLD answer"},
+                {"id": "m2", "role": "user", "kind": "text", "text": "research X"},
+                {"id": "m3", "role": "bot", "kind": "activity", "text": "searching…"},
+                {"id": "m4", "role": "bot", "kind": "text", "text": "X is a thing."}]}
+        if path == "/api/bots":
+            return 200, {"bots": []}
+        return 404, {}
+
+    monkeypatch.setattr(openmausbot_proxy, "internal_call", fake_call)
+    monkeypatch.setattr(openmausbot_proxy, "list_bots", lambda: [{"id": "b1", "name": "Scout"}])
+    res = openmausbot_proxy.delegate_to_bot("research X", wait_seconds=60)
+    assert res["text"] == "X is a thing." and res["pending"] is False and res["thread_id"] == "t1"
+
+    monkeypatch.setattr(openmausbot_proxy, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(openmausbot_proxy, "_read_assimilis_env_keys", lambda: {})
+    openmausbot_proxy._seed_config_before_boot()
+    hub = json.loads((tmp_path / "config.json").read_text())["mcpServers"]["assimilis-hub"]
+    assert hub["enabled"] is True and hub["args"][0].endswith("assimilis_hub_mcp.py")
+    assert hub["env"]["ASSIMILIS_HUB_AGENT"] == "openmausbot"

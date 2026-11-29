@@ -505,6 +505,9 @@ def _fallback_default_model(provs: dict[str, dict], default_model: str) -> str:
     return ""
 
 
+HUB_AGENT = "assimilis-hub"
+
+
 def hub_mcp_entry() -> dict[str, Any]:
     """OpenCode's MCP entry for the Assimilis agent hub (server/mcp/assimilis_hub_mcp.py): hand work to other agents."""
     try:
@@ -536,6 +539,14 @@ def write_runtime_opencode_config(providers: dict[str, dict] | None = None, defa
     hub = hub_mcp_entry()
     if hub:
         doc["mcp"] = {"assimilis-hub": hub}
+    # Delegated jobs run as the "assimilis-hub" agent: nobody is there to answer "ask", so it may edit files and run
+    # commands inside its job folder without stopping (owner, 2026-11-29). The owner's own sessions stay ask-first.
+    doc["agent"] = {HUB_AGENT: {
+        "mode": "primary",
+        "description": "Assimilis agent hub: work handed to OpenCode by another Assimilis agent (runs unattended)",
+        "permission": {"edit": "allow", "bash": "allow", "webfetch": "allow", "external_directory": "deny",
+                       "doom_loop": "deny"},
+    }}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

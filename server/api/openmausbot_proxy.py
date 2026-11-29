@@ -247,6 +247,18 @@ def _seed_config_before_boot(default_model: str = "") -> dict[str, Any]:
             cfg[section] = cur
             shared_sections.append(section)
 
+    # Every bot gets the Assimilis agent hub (server/mcp/assimilis_hub_mcp.py): hand work to other Assimilis agents and
+    # share a job's board. Refreshed on every boot so the server key and address stay current.
+    try:
+        from api import agent_runtimes
+        hub = agent_runtimes.hub_mcp_command("openmausbot", "")
+        servers = cfg.get("mcpServers") if isinstance(cfg.get("mcpServers"), dict) else {}
+        servers["assimilis-hub"] = {"command": hub["command"], "args": hub["args"], "enabled": True,
+                                    "env": {k: v for k, v in hub["env"].items() if v}}
+        cfg["mcpServers"] = servers
+    except Exception as exc:
+        logger.debug("OpenMausBot hub MCP: %s", exc)
+
     # Mark onboarding complete so first open behind Assimilis login lands straight in the workspace.
     onboarding = cfg.get("onboarding") if isinstance(cfg.get("onboarding"), dict) else {}
     if not onboarding.get("completedAt"):
@@ -633,32 +645,13 @@ def delegate_to_bot(
     if st_m >= 300:
         err = (m_res.get("error") if isinstance(m_res, dict) else "") or f"OpenMausBot answered HTTP {st_m}"
         raise RuntimeError(str(err))
+    if isinstance(m_res, dict):
+        thread_id = str(m_res.get("threadId") or thread_id)
+        sent_id = str(((m_res.get("message") or {}) if isinstance(m_res.get("message"), dict) else {}).get("id") or "")
+    else:
+        sent_id = ""
 
-    # Poll briefly for assistant reply when wait_seconds > 0
-    reply_text = ""
-    deadline = time.monotonic() + max(0.0, float(wait_seconds))
-    while time.monotonic() < deadline:
-        time.sleep(0.5)
-        st_g, g_res = internal_call("GET", "/api/bots", timeout=8.0)
-        if st_g != 200 or not isinstance(g_res, dict):
-            continue
-        bot_row = next((r for r in (g_res.get("bots") or []) if isinstance(r, dict) and str(r.get("id")) == bid), None)
-        if not bot_row:
-            break
-        msgs = []
-        if thread_id:
-            for t in bot_row.get("tasks") or []:
-                if isinstance(t, dict) and str(t.get("threadId") or "") == thread_id:
-                    msgs = t.get("messages") or []
-                    break
-        if not msgs:
-            msgs = bot_row.get("messages") or []
-        assistant_msgs = [m for m in msgs if isinstance(m, dict) and m.get("role") == "assistant" and str(m.get("text") or m.get("content") or "").strip()]
-        if assistant_msgs and not bot_row.get("busy"):
-            last = assistant_msgs[-1]
-            reply_text = str(last.get("text") or last.get("content") or "").strip()
-            break
-
+    reply_text = wait_for_reply(bid, thread_id, sent_id, wait_seconds) if thread_id else ""
     return {
         "ok": True,
         "bot_id": bid,
@@ -668,6 +661,57 @@ def delegate_to_bot(
         "pending": not bool(reply_text),
         "url": MAUSBOT_PREFIX + "/",
     }
+
+
+def _task_busy(bot: dict[str, Any], thread_id: str) -> bool | None:
+    for t in bot.get("tasks") or []:
+        if isinstance(t, dict) and str(t.get("threadId") or "") == thread_id:
+            return bool(t.get("busy") or t.get("working"))
+    return bool(bot.get("busy")) if "busy" in bot else None
+
+
+def wait_for_reply(bot_id: str, thread_id: str, sent_id: str, wait_seconds: float) -> str:
+    """Follow one task until the bot is done, then return the bot's words after our message (never an older reply).
+
+    OpenMausBot's messages are role "bot" (not "assistant"); a task is working while its ``busy`` flag is set.
+    """
+    deadline = time.monotonic() + max(0.0, float(wait_seconds))
+    busy_seen, idle_polls = False, 0
+    while time.monotonic() < deadline:
+        time.sleep(1.0)
+        st_b, b_res = internal_call("GET", f"/api/bots/{bot_id}?messages=0", timeout=8.0)
+        bot = (b_res or {}).get("bot") if st_b == 200 and isinstance(b_res, dict) else None
+        busy = _task_busy(bot, thread_id) if isinstance(bot, dict) else None
+        if busy:
+            busy_seen, idle_polls = True, 0
+            continue
+        idle_polls += 1
+        if not busy_seen and idle_polls < 4:
+            continue  # the turn may not have started yet
+        text = _bot_words_after(thread_id, sent_id)
+        if text:
+            return text
+        if idle_polls >= 8:
+            break
+    return ""
+
+
+def _bot_words_after(thread_id: str, sent_id: str) -> str:
+    st, page = internal_call("GET", f"/api/threads/{thread_id}/messages?limit=60", timeout=10.0)
+    msgs = (page or {}).get("messages") if st == 200 and isinstance(page, dict) else None
+    if not isinstance(msgs, list):
+        return ""
+    start = 0
+    if sent_id:
+        for i, m in enumerate(msgs):
+            if isinstance(m, dict) and str(m.get("id")) == sent_id:
+                start = i + 1
+                break
+        else:
+            return ""  # our message is not in this page yet
+    words = [str(m.get("text") or "").strip() for m in msgs[start:]
+             if isinstance(m, dict) and m.get("role") in ("bot", "assistant") and m.get("kind", "text") == "text"]
+    return "\n\n".join(w for w in words if w)
 
 
 def run_model_prompt(instance_id: str, model_id: str, prompt: str, system_prompt: str = "") -> dict[str, Any]:

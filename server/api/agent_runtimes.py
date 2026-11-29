@@ -357,23 +357,60 @@ def run_bothq(task: str, *, run_id: str, roles: list[str] | None, model: str = "
 
 # ── the rest: real servers, no role-play fallback ────────────────────────────────────────────────────────────
 
-def run_opencode(task: str, *, model: str = "", title: str = "", note: Note = _noop) -> dict:
+def run_opencode(task: str, *, model: str = "", title: str = "", workdir: str = "", note: Note = _noop) -> dict:
+    """An OpenCode session in the job's folder, as the unattended 'assimilis-hub' agent (never stops on 'ask').
+
+    The turn is started with prompt_async and followed until OpenCode is idle again, so a long job is not cut off
+    by an HTTP timeout.
+    """
     from api import opencode_proxy
     ref = (opencode_proxy.core_model_ref(model=model) if model else opencode_proxy.core_model_ref()).get("opencode")
-    st, sess = opencode_proxy.call("POST", "/session", {"title": f"Assimilis: {title or task}"[:60]})
+    try:  # make sure OpenCode's settings carry the hub agent and the hub MCP server
+        opencode_proxy.write_runtime_opencode_config()
+    except Exception as exc:
+        logger.debug("opencode config refresh: %s", exc)
+    query = {"directory": workdir} if workdir else None
+    st, sess = opencode_proxy.call("POST", "/session", {"title": f"Assimilis: {title or task}"[:60]}, query=query)
     if st >= 300 or not isinstance(sess, dict) or not sess.get("id"):
         raise AgentUnavailable("opencode", f"the OpenCode server answered HTTP {st}", "start it or open /opencode/ once")
     sid = str(sess["id"])
-    note(f"OpenCode session {sid[:10]} is working…")
-    body: dict[str, Any] = {"parts": [{"type": "text", "text": task}]}
+    note(f"OpenCode session {sid[:10]} is working in {workdir or 'its workspace'}…")
+    body: dict[str, Any] = {"parts": [{"type": "text", "text": task}], "agent": opencode_proxy.HUB_AGENT}
     if ref and "/" in ref:
         pid, mid = ref.split("/", 1)
         body["model"] = {"providerID": pid, "modelID": mid}
-    st2, res = opencode_proxy.call("POST", f"/session/{sid}/message", body)
-    if st2 >= 300 or not isinstance(res, dict):
-        raise RuntimeError(f"OpenCode turn failed (HTTP {st2})")
-    parts = [p.get("text", "") for p in (res.get("parts") or []) if isinstance(p, dict) and p.get("type") == "text"]
-    text = "\n".join(t for t in parts if t).strip() or str(res.get("text") or "").strip()
+    st2, res = opencode_proxy.call("POST", f"/session/{sid}/prompt_async", body, query=query)
+    if st2 >= 300:
+        raise RuntimeError(f"OpenCode could not start the turn (HTTP {st2}): {str(res)[:200]}")
+    deadline = time.monotonic() + CLI_TIMEOUT_S
+    busy_seen, idle_streak = False, 0
+    while time.monotonic() < deadline:
+        time.sleep(2)
+        st3, status = opencode_proxy.call("GET", "/session/status", query=query)
+        state = ""
+        if st3 < 300 and isinstance(status, dict):
+            entry = status.get(sid)
+            state = str((entry or {}).get("type") or "") if isinstance(entry, dict) else ""
+        if state in ("busy", "retry"):
+            busy_seen, idle_streak = True, 0
+            continue
+        idle_streak += 1
+        if busy_seen or idle_streak >= 3:  # finished (or finished before we first looked)
+            break
+    else:
+        opencode_proxy.call("POST", f"/session/{sid}/abort", {}, query=query)
+        raise RuntimeError(f"OpenCode did not finish in {CLI_TIMEOUT_S // 60} minutes (session {sid}, stopped)")
+    st4, msgs = opencode_proxy.call("GET", f"/session/{sid}/message", query=query)
+    text = ""
+    if st4 < 300 and isinstance(msgs, list):
+        for m in reversed(msgs):
+            if isinstance(m, dict) and (m.get("info") or {}).get("role") == "assistant":
+                err = (m.get("info") or {}).get("error")
+                parts = [p.get("text", "") for p in (m.get("parts") or []) if isinstance(p, dict) and p.get("type") == "text"]
+                text = "\n".join(t for t in parts if t).strip()
+                if not text and err:
+                    raise RuntimeError(f"OpenCode error: {str(err)[:300]}")
+                break
     return {"text": text or "OpenCode finished the turn.", "via": "opencode", "session_id": sid, "model": ref or model}
 
 
@@ -390,7 +427,14 @@ def run_openmausbot(task: str, *, model: str = "", bot_name: str = "", note: Not
         else:
             instance, model_id = "openai-compat-assimilis", model
     note(f"{bot_name or 'MausBot'} is working in OpenMausBot…")
-    res = openmausbot_proxy.delegate_to_bot(task, bot_name=bot_name, instance_id=instance, model_id=model_id, wait_seconds=600.0)
+    try:
+        res = openmausbot_proxy.delegate_to_bot(task, bot_name=bot_name, instance_id=instance, model_id=model_id,
+                                                wait_seconds=CLI_TIMEOUT_S)
+    except RuntimeError as exc:
+        raise AgentUnavailable("openmausbot", str(exc)[:300], "build it (components/openmausbot/build.sh)") from exc
+    if res.get("pending"):
+        raise RuntimeError(f"{res.get('bot_name', 'MausBot')} did not finish in {CLI_TIMEOUT_S // 60} minutes; it may still be"
+                           f" working (thread {res.get('thread_id', '')}, open /mausbot/)")
     return {"text": res.get("text", ""), "via": "openmausbot", "bot_id": res.get("bot_id", ""),
             "bot_name": res.get("bot_name", "MausBot"), "thread_id": res.get("thread_id", ""), "pending": bool(res.get("pending"))}
 
@@ -438,7 +482,7 @@ def run(agent_id: str, task: str, *, model: str = "", run_id: str = "", depth: i
     if agent_id == "t3code":
         return run_t3code(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
     if agent_id == "opencode":
-        return run_opencode(prompt, model=model, title=task[:50], note=note)
+        return run_opencode(prompt, model=model, title=task[:50], workdir=workdir, note=note)
     if agent_id == "opendesign":
         return run_opendesign(prompt, run_id=run_id, note=note)
     if agent_id == "bothq":
