@@ -32,7 +32,7 @@
     'blender-mcp', 'book-to-skill'
   ]);
   const RETIRED_APPS = new Set(['quantgent', 'chappa', 'chappa-v2']);
-  const RETIRED_TYPES = new Set(['hq', 'setup', 'crew', 'people', 'website', 'engine']);
+  const RETIRED_TYPES = new Set(['hq', 'setup', 'crew', 'people', 'website', 'engine', 'output', 'holo_morph']);
   function isRetiredObject(obj) {
     if (!obj || typeof obj !== 'object') return false;
     if (RETIRED_TYPES.has(obj.type)) return true;
@@ -28699,8 +28699,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     document.querySelectorAll('.aw-obj-item').forEach((el) => {
       el.classList.toggle('selected', el.getAttribute('onclick')?.includes(objId));
     });
-    if (obj.type === 'holo_morph' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.inspectObject === 'function') {
-      window.AssimilisHoloStudio.inspectObject(objId, true);
+    if (obj.type === 'holo3d' && window.AssimilisHoloObjects && typeof window.AssimilisHoloObjects.inspectObject === 'function') {
+      window.AssimilisHoloObjects.inspectObject(objId, true);
     }
   }
 
@@ -28781,8 +28781,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         e.preventDefault();
         e.stopPropagation();
         focusObjectZ(objId);
-        if (obj.type === 'holo_morph' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.inspectObject === 'function') {
-          window.AssimilisHoloStudio.inspectObject(objId, true);
+        if (obj.type === 'holo3d' && window.AssimilisHoloObjects && typeof window.AssimilisHoloObjects.inspectObject === 'function') {
+          window.AssimilisHoloObjects.inspectObject(objId, true);
           return;
         }
         openCanvasObjectContextMenu(obj, e.clientX, e.clientY);
@@ -29973,8 +29973,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         renderSidebar();
         saveWorld();
       }
-      if (next === 'holo' && window.AssimilisHoloStudio && typeof window.AssimilisHoloStudio.renderLeftPanel === 'function') {
-        window.AssimilisHoloStudio.renderLeftPanel();
+      if (next === 'holo' && window.AssimilisHoloObjects && typeof window.AssimilisHoloObjects.renderLeftPanel === 'function') {
+        window.AssimilisHoloObjects.renderLeftPanel();
       }
     },
 
@@ -34285,9 +34285,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       if (maximizedObjId === objId) maximizedObjId = null;
       const el = document.getElementById('dom-' + objId);
       if (el) el.remove();
-      if (obj && obj.type === 'holo_morph' && window.AssimilisHoloStudio) {
-        if (typeof window.AssimilisHoloStudio.stopInstance === 'function') window.AssimilisHoloStudio.stopInstance(objId);
-        if (typeof window.AssimilisHoloStudio.renderLeftPanel === 'function') window.AssimilisHoloStudio.renderLeftPanel();
+      if (obj && obj.type === 'holo3d' && window.AssimilisHoloObjects && typeof window.AssimilisHoloObjects.renderLeftPanel === 'function') {
+        window.AssimilisHoloObjects.renderLeftPanel();
       }
       renderWires();
       renderSidebar();

@@ -232,12 +232,7 @@ def test_core_and_canvas_static_wiring():
     assert "holo_morph:  { type: 'holo_morph' }" not in notes_js
     assert "holo3d:      { type: 'holo3d' }" in notes_js
     assert "'hermes-ui':" in notes_js
-    assert "AssimilisHoloOutput.buildBodyHtml(obj)" in notes_js
-    assert "AssimilisHoloOutput.mount(obj)" in notes_js
-
-    ho_js = (SERVER_DIR / "static" / "assimilis-holo-output.js").read_text(encoding="utf-8")
-    assert 'sandbox="allow-scripts"' in ho_js
-    assert "allow-same-origin" not in ho_js  # strict sandbox isolation for arbitrary AI code
-    assert "buildCarAssemblies" in ho_js
-    assert "prefers-reduced-motion" in ho_js
-    assert "document.hidden" in ho_js
+    assert not (SERVER_DIR / "static" / "assimilis-holo-output.js").exists()
+    assert not (SERVER_DIR / "static" / "assimilis-holo-studio.js").exists()
+    assert (SERVER_DIR / "static" / "assimilis-holo-objects.js").is_file()
+    assert (SERVER_DIR / "static" / "assimilis-holo-models.js").is_file()

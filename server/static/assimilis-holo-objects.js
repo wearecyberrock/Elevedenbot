@@ -662,28 +662,41 @@
 
   reg('holo3d', {
     menu: { label: 'Holo 3D Viewer', sub: 'Realistic holograms: a human body, armour, a bat signal, a sports car, anything an agent describes, or your .glb / .gltf / .stl / .obj' },
-    defaults: () => ({ title: 'Holo 3D', model: 'human', spec: null, color: 'auto', spin: true, labels: true, trueColor: false, explode: 0, modelName: '', modelUrl: '' }),
+    defaults: (x) => Object.assign({ title: 'Holo 3D', model: 'human', spec: null, color: 'auto', spin: true, labels: true, trueColor: false, explode: 0, openAir: true, modelName: '', modelUrl: '' }, x || {}),
     body: (obj) => {
       const key = obj.modelName ? '__model' : modelKey(obj);
+      const idJs = js(obj.id);
+      const openAir = obj.openAir !== false;
+      const pill = `
+      <div class="h3-float-grip" data-drag="${esc(obj.id)}" title="Drag to move · Inspect in Left Holo Panel">
+        <span class="h3-fg-dot"></span>
+        <span class="h3-fg-name">${esc((obj.title || MODELS[key] || 'HOLO 3D').slice(0, 26))}</span>
+        <button type="button" class="h3-fg-btn" onclick="event.stopPropagation();AssimilisHoloObjects.inspectObject('${idJs}',true)">Inspect</button>
+        <button type="button" class="h3-fg-btn" title="Toggle toolbar &amp; card frame" onclick="event.stopPropagation();AssimilisHoloObjects.act('${idJs}','openAir',${openAir ? 'false' : 'true'})">${openAir ? 'Frame' : 'Open-Air'}</button>
+        <button type="button" class="h3-fg-btn h3-fg-del" title="Remove hologram from canvas" aria-label="Remove hologram" onclick="event.stopPropagation();AssimilisWorld.deleteObject('${idJs}')">×</button>
+      </div>`;
       return `
+      ${pill}
       <div class="h3-bar">
-        <select class="h3-model" title="Hologram" onchange="AssimilisHoloObjects.act('${js(obj.id)}','model',this.value)">
+        <select class="h3-model" title="Hologram" onchange="AssimilisHoloObjects.act('${idJs}','model',this.value)">
           ${Object.entries(MODELS).map(([k, l]) => `<option value="${k}" ${key === k ? 'selected' : ''}>${l}</option>`).join('')}
           ${obj.spec ? `<option value="spec" selected>${esc((obj.spec && obj.spec.title) || 'Agent hologram')}</option>` : ''}
           ${obj.modelName ? `<option value="__model" selected>${esc(obj.modelName)}</option>` : ''}
         </select>
-        <select title="Colour" onchange="AssimilisHoloObjects.act('${js(obj.id)}','color',this.value)"><option value="auto">auto colour</option>${Object.keys(HOLO_COLORS).map((c) => `<option ${obj.color === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
-        <label class="h3-chk"><input type="checkbox" ${obj.spin ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','spin',this.checked)">spin</label>
-        <label class="h3-chk"><input type="checkbox" ${obj.labels !== false ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','labels',this.checked)">labels</label>
-        <label class="h3-chk"><input type="checkbox" ${obj.trueColor ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','trueColor',this.checked)">true colours</label>
-        <label class="h3-file">Load model<input type="file" accept=".glb,.gltf,.stl,.obj" hidden onchange="AssimilisHoloObjects.act('${js(obj.id)}','file',this.files[0])"></label>
+        <select title="Colour" onchange="AssimilisHoloObjects.act('${idJs}','color',this.value)"><option value="auto">auto colour</option>${Object.keys(HOLO_COLORS).map((c) => `<option ${obj.color === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <label class="h3-chk"><input type="checkbox" ${obj.spin ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${idJs}','spin',this.checked)">spin</label>
+        <label class="h3-chk"><input type="checkbox" ${obj.labels !== false ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${idJs}','labels',this.checked)">labels</label>
+        <label class="h3-chk"><input type="checkbox" ${obj.trueColor ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${idJs}','trueColor',this.checked)">true colours</label>
+        <label class="h3-file">Load model<input type="file" accept=".glb,.gltf,.stl,.obj" hidden onchange="AssimilisHoloObjects.act('${idJs}','file',this.files[0])"></label>
       </div>
       <div class="h3-stage"><svg class="h3-labels"></svg><div class="h3-hud"><span class="h3-title"></span><span class="h3-ref"></span><span class="h3-read"></span></div><div class="h3-msg">Building hologram…</div></div>
-      <div class="h3-bar"><input class="h3-url" placeholder="…or a model URL (.glb .gltf .stl .obj)" value="${esc(obj.modelUrl)}" onkeydown="if(event.key==='Enter')AssimilisHoloObjects.act('${js(obj.id)}','url',this.value)">
-        <span class="h3-views">${['front', 'side', 'rear', 'top', '3/4'].map((v) => `<button onclick="AssimilisHoloObjects.act('${js(obj.id)}','view','${v}')">${v}</button>`).join('')}</span>
-        <label class="h3-rng">explode <input type="range" min="0" max="1" step="0.02" value="${Number(obj.explode) || 0}" oninput="AssimilisHoloObjects.act('${js(obj.id)}','explode',this.value)"></label></div>`;
+      <div class="h3-bar"><input class="h3-url" placeholder="…or a model URL (.glb .gltf .stl .obj)" value="${esc(obj.modelUrl)}" onkeydown="if(event.key==='Enter')AssimilisHoloObjects.act('${idJs}','url',this.value)">
+        <span class="h3-views">${['front', 'side', 'rear', 'top', '3/4'].map((v) => `<button onclick="AssimilisHoloObjects.act('${idJs}','view','${v}')">${v}</button>`).join('')}</span>
+        <label class="h3-rng">explode <input type="range" min="0" max="1" step="0.02" value="${Number(obj.explode) || 0}" oninput="AssimilisHoloObjects.act('${idJs}','explode',this.value)"></label></div>`;
     },
     mount(obj, rt) {
+      const hostEl = objEl(obj.id);
+      if (hostEl) hostEl.classList.toggle('holo-open-air', obj.openAir !== false);
       const stage = q(obj.id, '.h3-stage'), msg = q(obj.id, '.h3-msg');
       if (!stage) return;
       Promise.all([loadThree(), loadModels()]).then(([T, M]) => {
@@ -778,17 +791,25 @@
         obj.spin = false; rt.root.rotation.y = 0; save();
         rt.camera.position.copy(c).add(new T.Vector3(...dir).normalize().multiplyScalar(r)); rt.controls.target.copy(c); rt.controls.update();
       },
-      spin: (obj, rt, v) => { obj.spin = !!v; save(); },
-      labels: (obj, rt, v) => { obj.labels = !!v; save(); },
-      trueColor: (obj, rt, v) => { obj.trueColor = !!v; save(); rt.rebuild && rt.rebuild(); },
+      spin: (obj, rt, v) => { obj.spin = !!v; save(); renderLeftPanel(); },
+      labels: (obj, rt, v) => { obj.labels = !!v; save(); renderLeftPanel(); },
+      trueColor: (obj, rt, v) => { obj.trueColor = !!v; save(); rt.rebuild && rt.rebuild(); renderLeftPanel(); },
       explode: (obj, rt, v) => { obj.explode = Number(v) || 0; applyExplode(obj, rt); },
-      url: async (obj, rt, v) => { obj.modelUrl = String(v || '').trim(); obj.modelName = obj.modelUrl.split('/').pop().split('?')[0]; obj.spec = null; save(); rt.rebuild && rt.rebuild(); },
+      openAir: (obj, rt, v) => {
+        obj.openAir = !!v;
+        const el = objEl(obj.id);
+        if (el) el.classList.toggle('holo-open-air', obj.openAir);
+        save();
+        renderLeftPanel();
+      },
+      url: async (obj, rt, v) => { obj.modelUrl = String(v || '').trim(); obj.modelName = obj.modelUrl.split('/').pop().split('?')[0]; obj.spec = null; save(); rt.rebuild && rt.rebuild(); renderLeftPanel(); },
       file: async (obj, rt, file) => {
         if (!file) return;
         if (file.size > 80 * 1024 * 1024) { toast('That model is over 80 MB.'); return; }
         await assetPut('model:' + obj.id, { name: file.name, buf: await file.arrayBuffer() });
         obj.modelName = file.name; obj.modelUrl = ''; obj.spec = null; save();
         W() && W().refreshObjectBody && W().refreshObjectBody(obj.id);
+        renderLeftPanel();
       },
     },
   });
@@ -919,6 +940,7 @@
     const title = q(obj.id, '.h3-title');
     if (title) title.textContent = ('HOLO · ' + ((s && s.title) || obj.modelName || 'model')).toUpperCase();
     if (msg) msg.hidden = true;
+    renderLeftPanel();
   }
   function addDepthPrepass(T, mesh) { // the surface hides what is behind it, so a hologram reads as one solid shape
     const pre = new T.Mesh(mesh.geometry, new T.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
@@ -1351,9 +1373,225 @@
     },
   });
 
+  // ═════════════════════════════════════════════════════════════════════════════
+  // Unified Left Sidebar Holo Panel (Inspector + Summon Gallery + Saved Creations)
+  // ═════════════════════════════════════════════════════════════════════════════
+  const CREATIONS_KEY = 'assimilis_holo3d_creations_v1';
+  let inspectedHoloId = null;
+
+  function loadCreations() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(CREATIONS_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) { return []; }
+  }
+  function saveCreations(arr) {
+    try { localStorage.setItem(CREATIONS_KEY, JSON.stringify(arr.slice(0, 60))); } catch (_) {}
+    renderLeftPanel();
+  }
+  function saveToLibrary(objId) {
+    const obj = getObj(objId || inspectedHoloId);
+    if (!obj || obj.type !== 'holo3d') return;
+    const list = loadCreations();
+    list.unshift({
+      id: 'h3cr_' + Date.now().toString(36),
+      title: obj.title || (obj.spec && obj.spec.title) || MODELS[modelKey(obj)] || 'Holo 3D',
+      model: obj.model || 'human',
+      spec: obj.spec || null,
+      color: obj.color || 'auto',
+      trueColor: !!obj.trueColor,
+      labels: obj.labels !== false,
+      spin: obj.spin !== false,
+      openAir: obj.openAir !== false,
+      modelUrl: obj.modelUrl || '',
+    });
+    saveCreations(list);
+    toast(`Saved "${list[0].title}" to Holo Creations`);
+  }
+  function spawnFromLibrary(crId) {
+    const rec = loadCreations().find((c) => c.id === crId);
+    if (!rec || !W() || typeof W().spawnObject !== 'function') return;
+    const made = W().spawnObject('holo3d', undefined, undefined, {
+      title: rec.title,
+      model: rec.model || 'human',
+      spec: rec.spec || null,
+      color: rec.color || 'auto',
+      trueColor: !!rec.trueColor,
+      labels: rec.labels !== false,
+      spin: rec.spin !== false,
+      openAir: rec.openAir !== false,
+      modelUrl: rec.modelUrl || '',
+    });
+    if (made) inspectObject(made.id, false);
+  }
+  function deleteFromLibrary(crId) {
+    saveCreations(loadCreations().filter((c) => c.id !== crId));
+  }
+  function spawnModel(modelId, title) {
+    if (!W() || typeof W().spawnObject !== 'function') return null;
+    const label = title || MODELS[modelId] || 'Holo 3D';
+    const made = W().spawnObject('holo3d', undefined, undefined, { title: label, model: modelId, spec: null, openAir: true });
+    if (made) inspectObject(made.id, false);
+    return made;
+  }
+  function exportPng(objId) {
+    const obj = getObj(objId || inspectedHoloId);
+    const rt = obj && RT.get(obj.id);
+    if (!rt || !rt.renderer) { toast('Open the 3D hologram first'); return; }
+    try {
+      if (rt.useBloom && rt.composer) rt.composer.render();
+      else rt.renderer.render(rt.scene, rt.camera);
+      const a = document.createElement('a');
+      a.href = rt.renderer.domElement.toDataURL('image/png');
+      a.download = String(obj.title || 'assimilis-holo').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Saved .PNG snapshot');
+    } catch (_) { toast('Could not capture WebGL snapshot'); }
+  }
+  function forgeFromPrompt() {
+    const inp = document.getElementById('hsLeftForgeInput');
+    const txt = inp ? inp.value.trim() : '';
+    if (!txt) return;
+    if (inp) inp.value = '';
+    const prompt = `Build a realistic 3D hologram of ${txt} using the holo_model tool with real-world reference dimensions.`;
+    if (W() && typeof W().submitCommand === 'function') {
+      W().submitCommand(prompt);
+      toast(`Forging realistic 3D hologram: "${txt}"`);
+    } else {
+      const cmd = document.getElementById('cmdInput');
+      if (cmd) { cmd.value = prompt; cmd.focus(); }
+      toast('Prompt loaded in command bar — press Enter');
+    }
+  }
+  function inspectObject(objId, openSidebar) {
+    const obj = getObj(objId);
+    if (!obj || obj.type !== 'holo3d') return;
+    inspectedHoloId = obj.id;
+    if (openSidebar && W() && typeof W().setSidebarTab === 'function') {
+      W().setSidebarTab('holo', true);
+    }
+    renderLeftPanel();
+  }
+  function renderLeftPanel() {
+    if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+    const host = document.getElementById('sidebarHoloPanel');
+    const badge = document.getElementById('sidebarHoloCount');
+    const list = loadCreations();
+    if (badge) {
+      badge.textContent = String(list.length);
+      badge.classList.toggle('has-items', list.length > 0);
+    }
+    if (!host) return;
+    let active = inspectedHoloId ? getObj(inspectedHoloId) : null;
+    if (!active || active.type !== 'holo3d') {
+      const st = W() && W().getState ? W().getState() : { objects: [] };
+      const all3d = (st.objects || []).filter((o) => o && o.type === 'holo3d');
+      active = all3d.length ? all3d[all3d.length - 1] : null;
+      inspectedHoloId = active ? active.id : null;
+    }
+
+    let inspectorHtml = '';
+    if (active) {
+      const idJs = js(active.id);
+      const rt = RT.get(active.id) || {};
+      const key = active.modelName ? '__model' : modelKey(active);
+      const openAir = active.openAir !== false;
+      const exPct = Math.round((Number(active.explode) || 0) * 100);
+      const refText = (q(active.id, '.h3-ref') || {}).textContent || '';
+      inspectorHtml = `
+        <div class="aw-holo-card">
+          <div class="aw-holo-title">${esc(active.title || MODELS[key] || 'Holo 3D')}</div>
+          <div class="aw-holo-sub">${esc(refText || (rt.polys ? `${rt.polys} POLYS · THREE.JS SDF` : 'THREE.JS · REALISTIC HOLOGRAM'))}</div>
+          <div class="aw-holo-row-btns">
+            <button type="button" class="aw-holo-chip${active.spin ? ' on' : ''}" onclick="AssimilisHoloObjects.act('${idJs}','spin',${!active.spin})">${active.spin ? '⏸ Spin' : '▶ Spin'}</button>
+            <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.toggleMaximize('${idJs}')">⛶ Full</button>
+            <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.saveToLibrary('${idJs}')">★ Save</button>
+            <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.act('${idJs}','openAir',${!openAir})">${openAir ? 'Frame' : 'Open-Air'}</button>
+            <button type="button" class="aw-holo-chip h3-fg-del" title="Remove from canvas" onclick="AssimilisWorld.deleteObject('${idJs}')">× Remove</button>
+          </div>
+          <div class="aw-holo-k">BUILT-IN HOLOGRAM</div>
+          <div class="aw-holo-grid">
+            ${Object.entries(MODELS).map(([k, l]) => `<button type="button" class="aw-holo-chip${key === k ? ' on' : ''}" onclick="AssimilisHoloObjects.act('${idJs}','model','${k}')">${esc(l)}</button>`).join('')}
+          </div>
+          <div class="aw-holo-k">VIEW ANGLE</div>
+          <div class="aw-holo-row-btns">
+            ${['3/4', 'front', 'side', 'rear', 'top'].map((v) => `<button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.act('${idJs}','view','${v}')">${v}</button>`).join('')}
+          </div>
+          <div class="aw-holo-k">FINISH &amp; CALLOUTS</div>
+          <div class="aw-holo-row-btns">
+            <button type="button" class="aw-holo-chip${!active.trueColor ? ' on' : ''}" onclick="AssimilisHoloObjects.act('${idJs}','trueColor',false)">Hologram</button>
+            <button type="button" class="aw-holo-chip${active.trueColor ? ' on' : ''}" onclick="AssimilisHoloObjects.act('${idJs}','trueColor',true)">True Colour</button>
+            <button type="button" class="aw-holo-chip${active.labels !== false ? ' on' : ''}" onclick="AssimilisHoloObjects.act('${idJs}','labels',${active.labels === false})">Labels</button>
+            <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.exportPng('${idJs}')">📸 .PNG</button>
+          </div>
+          <div class="aw-holo-k">COLOUR</div>
+          <div class="aw-holo-row-btns">
+            ${['auto', ...Object.keys(HOLO_COLORS)].map((c) => `<button type="button" class="aw-holo-chip${(active.color || 'auto') === c ? ' on' : ''}" onclick="AssimilisHoloObjects.act('${idJs}','color','${c}')">${c}</button>`).join('')}
+          </div>
+          <label class="aw-holo-slider"><span>Explode</span><input type="range" min="0" max="100" value="${exPct}" oninput="AssimilisHoloObjects.act('${idJs}','explode',this.value/100);this.nextElementSibling.textContent=this.value+'%'"><b>${exPct}%</b></label>
+          <label class="aw-holo-chip" style="cursor:pointer;text-align:center">Load .GLB / .GLTF / .STL / .OBJ<input type="file" accept=".glb,.gltf,.stl,.obj" hidden onchange="AssimilisHoloObjects.act('${idJs}','file',this.files[0])"></label>
+        </div>`;
+    } else {
+      inspectorHtml = `<div class="aw-holo-empty">Click any <b>Holo 3D</b> hologram on the canvas to inspect it here, or summon one below.</div>`;
+    }
+
+    const creationsHtml = list.length
+      ? `<div class="aw-holo-list">${list.map((c) => `
+          <div class="aw-holo-row" onclick="AssimilisHoloObjects.spawnFromLibrary('${js(c.id)}')">
+            <span class="aw-holo-dot"></span>
+            <span class="aw-holo-name">${esc(c.title)}</span>
+            <span class="aw-holo-tag">${esc(c.spec ? 'SPEC' : String(c.model || '3D').toUpperCase())}</span>
+            <button type="button" class="aw-holo-mini" onclick="event.stopPropagation();AssimilisHoloObjects.deleteFromLibrary('${js(c.id)}')">×</button>
+          </div>`).join('')}</div>`
+      : `<div class="aw-holo-empty">Click <b>★ Save</b> on any Holo 3D hologram to pin it here permanently.</div>`;
+
+    host.innerHTML = `
+      ${inspectorHtml}
+      <div class="aw-holo-sec">
+        <div class="aw-holo-k">FORGE FROM REAL REFERENCE (AI)</div>
+        <form class="aw-holo-remix" onsubmit="event.preventDefault();AssimilisHoloObjects.forgeFromPrompt()">
+          <input id="hsLeftForgeInput" class="aw-holo-input" placeholder="e.g. Porsche 911, Falcon 9, jet engine…">
+          <button type="submit" class="aw-holo-chip on" style="flex:0 0 auto">Forge</button>
+        </form>
+      </div>
+      <div class="aw-holo-sec">
+        <div class="aw-holo-k">SUMMON HOLO 3D</div>
+        <div class="aw-holo-grid">
+          <button type="button" class="aw-holo-chip on" onclick="AssimilisHoloObjects.spawnModel('human','Human Body')">Human Body</button>
+          <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.spawnModel('sportscar','BMW M4 Coupé')">BMW M4 Coupé</button>
+          <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.spawnModel('batsignal','Bat Signal')">Bat Signal</button>
+          <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.spawnModel('armor','Armour')">Armour</button>
+        </div>
+      </div>
+      <div class="aw-holo-sec">
+        <div class="aw-holo-k">HOLO CANVAS OBJECTS</div>
+        <div class="aw-holo-grid">
+          <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.spawnObject('browser')">Live Browser</button>
+          <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.spawnObject('datafeed')">Live Data Feed</button>
+          <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.spawnObject('soundlab')">Sound Lab</button>
+          <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.spawnObject('stream')">Live Stream</button>
+          <button type="button" class="aw-holo-chip" onclick="AssimilisWorld.spawnObject('mission')">Mission Control</button>
+        </div>
+      </div>
+      <div class="aw-holo-sec">
+        <div class="aw-holo-k">SAVED CREATIONS (${list.length})</div>
+        ${creationsHtml}
+      </div>`;
+  }
+
   // Agents and the command bar can arrange too.
   API.arrange = (cmd) => arrange(cmd, null);
   API.tile = () => tile(null);
+  API.inspectObject = inspectObject;
+  API.renderLeftPanel = renderLeftPanel;
+  API.spawnModel = spawnModel;
+  API.saveToLibrary = saveToLibrary;
+  API.spawnFromLibrary = spawnFromLibrary;
+  API.deleteFromLibrary = deleteFromLibrary;
+  API.exportPng = exportPng;
+  API.forgeFromPrompt = forgeFromPrompt;
   window.AssimilisHoloObjects = API;
   API._test = { detectWidget, getPath, SLOTS, wavBlob, rt: (id) => RT.get(id) };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', renderLeftPanel);
+  else renderLeftPanel();
 })();

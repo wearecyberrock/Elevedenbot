@@ -308,7 +308,10 @@ m4", and the hologram skill should work "from a real reference".
   It comes with `server/scripts/holo_preview.mjs`, which renders any spec from four views.
 - [ ] Rebuild the Iron-style armour from references, the same way as the coupé (deferred by owner, 2026-11-29).
 - [x] Retire the old Holo Output and Holo Forge objects from the Add menu, topbar quick-add, Core, `SOLO_SPECS`,
-      `assimilis-tools.json`, `agent_registry.py`, and AI prompts (2026-11-29; Holo 3D Viewer `holo3d` is the replacement).
+      `assimilis-tools.json`, `agent_registry.py`, and AI prompts, delete all duplicate legacy hologram files
+      (`assimilis-holo-studio.*`, `assimilis-holo-output.*`, `assimilis-cad.js`), and unify the Left Sidebar `Holo`
+      tab + smoked-glass open-air mode + Saved Creations vault directly onto the single `Holo 3D` (`holo3d`) engine
+      (2026-11-29).
 
 ## Agents that are real and hand work to each other (owner's order, 2026-11-29)
 
