@@ -148,6 +148,11 @@ def _speech_models() -> list[dict]:
 
 
 def build() -> dict:
+    try:  # a local Ollama that is running but not connected yet joins the list (checked every few minutes)
+        from api import ollama_local
+        ollama_local.ensure_connected()
+    except Exception:
+        pass
     sources: dict[str, dict] = {}
     by_key: dict[tuple, dict] = {}
     models: list[dict] = []

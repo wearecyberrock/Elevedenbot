@@ -331,6 +331,12 @@ one key vault; part 3: sharing models, memory and keys with the phone).
   - Live-tested against a stand-in Ollama server: its models are discovered, appear in the one list with a route for
     every agent, a real Hermes call answered from it, and a real hub job ran a Hermes agent on it.
   - T3 Code runs local models through Codex's local mode (Ollama 0.13.4 or newer).
+- [x] **Ollama set up for the owner:** the deploy runs `deploy/vps/setup-ollama.sh`.
+  - It installs or updates Ollama and keeps it private (127.0.0.1) and light: one model loaded, unloaded after 5 idle
+    minutes.
+  - It pulls models sized to the server's memory. Turn it off with `ASSIMILIS_OLLAMA=0`.
+  - Assimilis connects a running Ollama by itself (`server/api/ollama_local.py`) without changing the default chat
+    model.
 
 
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)

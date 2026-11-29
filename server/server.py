@@ -585,6 +585,13 @@ def main() -> None:
         print(f"[!!] WARNING: Could not raise file descriptor limit: {fd_limit.get('error')}", flush=True)
 
     fix_credential_permissions()
+    # A local Ollama (deploy/vps/setup-ollama.sh, or the owner's own) is connected by itself, in the background.
+    try:
+        from api import ollama_local
+        threading.Thread(target=ollama_local.ensure_connected, kwargs={"force": True}, daemon=True,
+                         name="ollama-connect").start()
+    except Exception:
+        pass
 
     try:
         from api.models import _active_state_db_path
