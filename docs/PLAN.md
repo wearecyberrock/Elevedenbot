@@ -385,6 +385,19 @@ one key vault; part 3: sharing models, memory and keys with the phone).
   facts + vault + canvas), `key_vault` auto-imported `/root/.hermes/.env` keys, live `agent_hub` delegation to
   OpenCode (`status: done`), OpenDesign socket activation (`HTTP 200`), and OpenMausBot built & ready; installed
   `@openai/codex` (`0.172.0`) alongside existing `claude` (`2.1.323`).
+- [x] **Finish-up pass (2026-11-29, branch `fix/finish-up`):**
+  - Ran the real app (`start.sh`, throwaway folders) and opened every page in Chromium: World, Core, Bot HQ, Bot Kit,
+    Devices, Share, Live map, Login, Hermes UI, Settings, Delegation, Add object, a hologram. No JavaScript errors.
+    Open Design, OpenCode and Higgsfield say "not running" when they are not installed (by design).
+  - Fixed: Hermes loaded a dependency tree built for another Python into the server (`/api/phone-link` answered 500);
+    leftover `/chappa` and `/api/assimilis/chappa/*` routes (503/500) removed; `state_sync` ported to Hermes's storage
+    interface (World chats' title, folder and usage reach `state.db` again, with no double counting).
+  - Desktop: the runtime build applies the agent's uv overrides (it failed on Pillow); packaging found `NOTICE.md`.
+    Built `Assimilis-linux-x86_64.AppImage` here; the desktop e2e passes 33/33, including the full bundled Assimilis
+    running on the computer with no server. Windows and Mac installers still need the CI (Waiting on Shakir).
+  - Tests: the suite runs serially only (its conftest shares one port and state folder, so `-n` workers collide).
+    What still fails on `main` is mostly upstream Hermes WebUI tests for the classic `index.html` page V2 replaced, and
+    tests for retired V1 plugins and business kits; none is a regression from this pass.
 
 ## Later (one at a time, each polished first)
 Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)
