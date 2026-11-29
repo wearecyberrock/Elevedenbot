@@ -571,7 +571,11 @@ def test_real_session_db_row_gets_workspace(tmp_path):
         assert db.get_session("missing") is None
 
         db.create_session(session_id="cli-row", source="cli", model="m", cwd="/projects/cli")
-        db.update_session_cwd("cli-row", "/projects/cli", git_branch="main", git_repo_root="/projects/cli")
+        seed = state_sync.StateStore.open(tmp_path)   # the facade has no cwd verb any more
+        try:
+            seed.update_session_cwd("cli-row", "/projects/cli", git_branch="main", git_repo_root="/projects/cli")
+        finally:
+            seed.close()
         assert state_sync.sync_session_cwd("cli-row", "/projects/webui", db=db) is False
         cli = db.get_session("cli-row")
         assert (cli["cwd"], cli["git_repo_root"]) == ("/projects/cli", "/projects/cli")

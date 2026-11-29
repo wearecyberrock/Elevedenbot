@@ -162,7 +162,7 @@ def test_audit_reports_runtime_state_and_provider_imports():
     provider_anchors = _anchors(classes["runtime_gateway_provider"])
 
     assert ("api/streaming.py", "hermes_state") in state_anchors
-    assert ("api/state_sync.py", "hermes_state") in state_anchors
+    assert ("api/state_sync.py", "persistence_assembly") in state_anchors
     assert ("api/streaming.py", "hermes_cli.runtime_provider") in provider_anchors
     assert ("api/routes.py", "hermes_cli.runtime_provider") in provider_anchors
 

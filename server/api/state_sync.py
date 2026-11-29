@@ -26,6 +26,105 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 
+class StateStore:
+    """The WebUI's handle on one profile's Hermes store (``persistence_assembly``).
+
+    Hermes replaced ``hermes_state.SessionDB``'s methods with repositories on a ``Persistence`` handle; the old
+    ``ensure_session`` / ``update_token_counts`` / ``update_session_cwd`` / ``set_auto_title`` / ``_execute_write``
+    calls raised ``AttributeError`` and every sync here failed silently. This keeps the WebUI's few verbs, each mapped
+    onto the repository that owns it.
+    """
+
+    TITLE_SOURCE_LLM = "llm"
+    TITLE_SOURCE_USER = "user"
+
+    def __init__(self, persistence) -> None:
+        self._p = persistence
+
+    @classmethod
+    def open(cls, hermes_home) -> "StateStore":
+        from persistence_assembly import open_persistence, profile_scope
+        return cls(open_persistence(profile_scope(home=Path(hermes_home)), eager=True))
+
+    def ensure_session(self, session_id: str, source: str = "webui", model=None) -> None:
+        """Upsert the row: an existing row keeps its source, model and every other column already set."""
+        from persistence.conversation.sessions import NewSession
+        self._p.sessions.create(NewSession(session_id=session_id, source=source, model=model))
+
+    def get_session(self, session_id: str):
+        record = self._p.sessions.get(session_id)
+        return None if record is None else record.as_session_row()
+
+    def update_session_cwd(self, session_id: str, cwd: str, git_branch=None, git_repo_root=None):
+        """Set the cwd (a new cwd clears the stale git branch and repo root); None for a missing row."""
+        return self._p.sessions.update_cwd(session_id, cwd, git_branch, git_repo_root)
+
+    def set_session_title(self, session_id: str, title: str) -> bool:
+        return self._p.sessions.set_title(session_id, title)
+
+    def set_auto_title(self, session_id: str, title: str, *, source=TITLE_SOURCE_LLM) -> bool:
+        """Title an untitled row or one with a lower provenance; never a user rename. A held title raises
+        ``TitleConflict`` (a ``ValueError``)."""
+        from persistence.conversation.sessions import TitleSource
+        return self._p.sessions.set_auto_title(session_id, title, source=TitleSource(getattr(source, "value", source)))
+
+    def get_next_title_in_lineage(self, title: str) -> str:
+        return self._p.sessions.next_title_in_lineage(title)
+
+    def get_session_title(self, session_id: str):
+        return self._p.sessions.get_title(session_id)
+
+    def get_session_title_source(self, session_id: str):
+        source = self._p.sessions.get_title_source(session_id)
+        return None if source is None else source.value
+
+    def top_up_usage(self, session_id: str, *, source: str = "webui", model=None, input_tokens: int = 0,
+                     output_tokens: int = 0, cache_read_tokens: int = 0, cache_write_tokens: int = 0,
+                     api_call_count=None, estimated_cost=None) -> bool:
+        """Bring the row's totals up to the WebUI's absolute totals.
+
+        The store only adds per-call deltas, and the agent queues its own usage every call (agent/turn_usage.py).
+        So this adds only the part the store does not have yet: nothing when the agent already recorded it (no double
+        count), the missing remainder when it did not. Returns True when something was added.
+        """
+        from persistence.conversation.usage import BillingRoute, TokenCounts, UsageDelta
+        row = self.get_session(session_id) or {}
+
+        def gap(want, column):
+            try:
+                return max(0, int(want or 0) - int(row.get(column) or 0))
+            except (TypeError, ValueError):
+                return 0
+
+        tokens = TokenCounts(input_tokens=gap(input_tokens, "input_tokens"),
+                             output_tokens=gap(output_tokens, "output_tokens"),
+                             cache_read_tokens=gap(cache_read_tokens, "cache_read_tokens"),
+                             cache_write_tokens=gap(cache_write_tokens, "cache_write_tokens"))
+        calls = gap(api_call_count, "api_call_count") if api_call_count is not None else 0
+        cost = None
+        if estimated_cost is not None:
+            try:
+                extra = float(estimated_cost) - float(row.get("estimated_cost_usd") or 0.0)
+                cost = extra if extra > 0 else None
+            except (TypeError, ValueError):
+                cost = None
+        if not (any((tokens.input_tokens, tokens.output_tokens, tokens.cache_read_tokens, tokens.cache_write_tokens))
+                or calls or cost):
+            return False
+        self._p.usage.queue_usage(session_id, UsageDelta(
+            tokens=tokens, api_call_count=calls, estimated_cost_usd=cost, source=source,
+            route=BillingRoute(model=model) if model else None))
+        self._p.usage.flush_usage()
+        return True
+
+    def close(self) -> None:
+        try:
+            self._p.usage.flush_usage()
+        except Exception:
+            logger.debug("state_sync: could not flush queued usage", exc_info=True)
+        self._p.close()
+
+
 def _get_state_db(profile: Optional[str] = None):
     """Get a SessionDB instance for a profile's state.db.
 
@@ -45,12 +144,12 @@ def _get_state_db(profile: Optional[str] = None):
     ``sync_session_usage`` after a stream completes on a background
     thread) should pass it explicitly to avoid that race.
 
-    Returns None if hermes_state is not importable, the explicit
-    profile cannot be resolved, or the DB is unavailable. Each caller
-    is responsible for calling db.close() when done.
+    Returns a :class:`StateStore`, or None if Hermes's storage interface is
+    not importable, the explicit profile cannot be resolved, or the DB is
+    unavailable. Each caller is responsible for calling db.close() when done.
     """
     try:
-        from hermes_state import SessionDB
+        import persistence_assembly  # noqa: F401  (Hermes's storage interface)
     except ImportError:
         return None
 
@@ -104,9 +203,9 @@ def _get_state_db(profile: Optional[str] = None):
         return None
 
     try:
-        return SessionDB(db_path)
+        return StateStore.open(hermes_home)
     except Exception:
-        logger.debug("Failed to open state.db")
+        logger.debug("Failed to open state.db", exc_info=True)
         return None
 
 
@@ -184,7 +283,20 @@ def sync_session_cwd(session_id: str, workspace, profile: Optional[str] = None, 
     if not session_id or not cwd:
         return False
     owns_db = db is None
-    if owns_db:
+    if not owns_db and not hasattr(db, "update_session_cwd"):
+        # The agent's own hermes_state.SessionDB facade has no cwd verb any more: open this module's handle on the
+        # same profile's store (the same shared backend) for this write, and release it after.
+        scope = getattr(db, "_target", None)
+        profile_dir = getattr(scope, "profile_dir", None)
+        if profile_dir is None:
+            return False
+        try:
+            db = StateStore.open(profile_dir)
+        except Exception:
+            logger.debug("state_sync: could not open the store behind the given SessionDB", exc_info=True)
+            return False
+        owns_db = True
+    if db is None:
         # A legacy ``profile=None`` session lives in the root home. Without an
         # explicit name ``_get_state_db`` would fall back to the process-active
         # profile, which this background write must never read.
@@ -288,21 +400,21 @@ def sync_session_usage(session_id: str, input_tokens: int=0, output_tokens: int=
     try:
         # Ensure session exists first (idempotent)
         db.ensure_session(session_id=session_id, source='webui', model=model)
-        # Set absolute token counts. WebUI's sidecar already accumulates
-        # input/output/cache totals across turns, so mirror the same absolute
-        # values into state.db. Omitting cache counters makes insights/reporting
-        # show false 0% hit rates even when the live stream and sidecar saw warm
-        # prefix reads.
-        db.update_token_counts(
-            session_id=session_id,
+        # WebUI's sidecar accumulates absolute input/output/cache totals across
+        # turns; the store adds only per-call deltas and the agent already
+        # queues its own, so top the row up to the WebUI's totals (no double
+        # count). Cache counters matter: without them insights show false 0%
+        # hit rates.
+        db.top_up_usage(
+            session_id,
+            source='webui',
+            model=model,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             cache_read_tokens=cache_read_tokens,
             cache_write_tokens=cache_write_tokens,
             api_call_count=api_call_count,
-            estimated_cost_usd=estimated_cost,
-            model=model,
-            absolute=True,
+            estimated_cost=estimated_cost,
         )
         # Update title if we have one, using the public API
         if title:
@@ -310,17 +422,9 @@ def sync_session_usage(session_id: str, input_tokens: int=0, output_tokens: int=
                 db.set_session_title(session_id, title)
             except Exception:
                 logger.debug("Failed to sync session title to state.db")
-        # Update message count
-        if message_count is not None:
-            try:
-                def _set_msg_count(conn):
-                    conn.execute(
-                        "UPDATE sessions SET message_count = ? WHERE id = ?",
-                        (message_count, session_id),
-                    )
-                db._execute_write(_set_msg_count)
-            except Exception:
-                logger.debug("Failed to sync message count to state.db")
+        # ``message_count`` is kept by the store itself as the agent appends
+        # each message; the store has no verb to overwrite it, and the WebUI
+        # count (which includes local-only notices) must not replace it.
     except Exception:
         logger.debug("Failed to sync session usage to state.db")
     finally:
