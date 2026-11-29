@@ -3,52 +3,52 @@
 The World server imports Hermes in-process. When Hermes's committed environment was built with another Python (e.g.
 3.14 while the server runs 3.13), loading it broke compiled modules (cryptography's _cffi_backend): /api/phone-link
 answered 500. The interpreter now keeps its own packages in that case.
+
+Each check runs in its own Python process: activation rewrites sys.path, PYTHONPATH and PATH for the whole process.
 """
+import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "hermes-agent"))
+AGENT = Path(__file__).resolve().parents[2] / "hermes-agent"
 
-environments = pytest.importorskip("pm.environments")
-
-
-def _fake_tree(tmp_path: Path, version: tuple[int, int]) -> Path:
-    venv = tmp_path / "venv"
-    site = venv / f"lib/python{version[0]}.{version[1]}/site-packages"
-    site.mkdir(parents=True)
-    (venv / "pyvenv.cfg").write_text(f"home = /nowhere\nversion = {version[0]}.{version[1]}.0\n", encoding="utf-8")
-    return venv
-
-
-@pytest.mark.skipif(os.name == "nt", reason="POSIX venv layout")
-def test_a_tree_for_another_python_is_not_activated(tmp_path, monkeypatch):
-    other = (sys.version_info.major, sys.version_info.minor + 1)
-    venv = _fake_tree(tmp_path, other)
-    monkeypatch.setattr(environments, "install_state_dir", lambda root: tmp_path / "no-state")
-    monkeypatch.setattr(environments, "payload_venv", lambda root: venv)
-    before = list(sys.path)
-    before_pp = os.environ.get("PYTHONPATH")
-    environments.activate_dependencies(tmp_path)
-    assert sys.path == before
-    assert os.environ.get("PYTHONPATH") == before_pp
+PROBE = r"""
+import json, os, sys
+from pathlib import Path
+tmp, major, minor = Path(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+venv = tmp / "venv"
+site = venv / f"lib/python{major}.{minor}/site-packages"
+site.mkdir(parents=True)
+(venv / "pyvenv.cfg").write_text(f"home = /nowhere\nversion = {major}.{minor}.0\n", encoding="utf-8")
+from pm import environments
+environments.install_state_dir = lambda root: tmp / "no-state"
+environments.payload_venv = lambda root: venv
+before = list(sys.path)
+environments.activate_dependencies(tmp)
+print(json.dumps({"changed": sys.path != before, "site_on_path": str(site) in sys.path}))
+"""
 
 
-@pytest.mark.skipif(os.name == "nt", reason="POSIX venv layout")
-def test_a_tree_for_this_python_is_still_activated(tmp_path, monkeypatch):
-    venv = _fake_tree(tmp_path, (sys.version_info.major, sys.version_info.minor))
-    monkeypatch.setattr(environments, "install_state_dir", lambda root: tmp_path / "no-state")
-    monkeypatch.setattr(environments, "payload_venv", lambda root: venv)
-    saved_path, saved_pp = list(sys.path), os.environ.get("PYTHONPATH")
-    try:
-        environments.activate_dependencies(tmp_path)
-        assert str(environments.site_packages(venv)) in sys.path
-    finally:
-        sys.path[:] = saved_path
-        if saved_pp is None:
-            os.environ.pop("PYTHONPATH", None)
-        else:
-            os.environ["PYTHONPATH"] = saved_pp
+def _activate_with_tree_for(tmp_path: Path, major: int, minor: int) -> dict:
+    out = subprocess.run([sys.executable, "-c", PROBE, str(tmp_path), str(major), str(minor)], cwd=AGENT,
+                         capture_output=True, text=True, timeout=60, env={**os.environ, "PYTHONPATH": str(AGENT)})
+    assert out.returncode == 0, out.stderr[-2000:]
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+pytestmark = pytest.mark.skipif(os.name == "nt" or not (AGENT / "pm" / "environments.py").is_file(),
+                                reason="POSIX venv layout, needs hermes-agent/")
+
+
+def test_a_tree_for_another_python_is_not_activated(tmp_path):
+    result = _activate_with_tree_for(tmp_path, sys.version_info.major, sys.version_info.minor + 1)
+    assert result == {"changed": False, "site_on_path": False}
+
+
+def test_a_tree_for_this_python_is_still_activated(tmp_path):
+    result = _activate_with_tree_for(tmp_path, sys.version_info.major, sys.version_info.minor)
+    assert result["site_on_path"] is True
