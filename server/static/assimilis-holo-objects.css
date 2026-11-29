@@ -77,3 +77,23 @@ body.holo-lod-far .holo-obj .hb-screen, body.holo-lod-far .holo-obj canvas, body
 @media (prefers-reduced-motion: reduce) {
   .holo-obj button:hover { box-shadow: none; }
 }
+
+/* Holo 3D: HUD frame, callouts */
+.h3-stage .h3-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.h3-labels { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.h3-lead { fill: none; stroke: color-mix(in srgb, var(--ho-accent) 70%, white); stroke-width: 1; opacity: 0.85; }
+.h3-dot { fill: #fff; stroke: var(--ho-accent); stroke-width: 2; filter: drop-shadow(0 0 4px var(--ho-accent)); }
+.h3-dot.pk { fill: var(--ho-accent); }
+.h3-lbl { fill: #e8fdff; font: 600 10.5px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0.08em; paint-order: stroke; stroke: rgba(0, 8, 16, 0.85); stroke-width: 3px; }
+.h3-lbl.pk { fill: var(--ho-accent); }
+.h3-hud { position: absolute; inset: 0; pointer-events: none; font: 600 10px/1 "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0.14em; color: color-mix(in srgb, var(--ho-accent) 80%, white); }
+.h3-hud::before, .h3-hud::after { content: ""; position: absolute; width: 18px; height: 18px; border: 1.5px solid var(--ho-accent); opacity: 0.7; }
+.h3-hud::before { left: 6px; top: 6px; border-right: 0; border-bottom: 0; }
+.h3-hud::after { right: 6px; bottom: 6px; border-left: 0; border-top: 0; }
+.h3-title { position: absolute; left: 30px; top: 11px; }
+.h3-read { position: absolute; right: 30px; bottom: 11px; opacity: 0.7; }
+:root[data-core-theme="graphite"] .h3-dot { filter: none; }
+.h3-ref { position: absolute; left: 30px; bottom: 11px; opacity: 0.85; }
+.h3-ref.bad { color: #ff8a3d; }
+.h3-views { display: inline-flex; gap: 4px; }
+.h3-views button { padding: 2px 7px; font-size: 11px; }

@@ -2,7 +2,8 @@
    Assimilis Holo Objects — the canvas as a JARVIS hologram workspace
      browser   Live Browser: a real Chromium tab streamed in (server/api/holo_browser.py); click, type, scroll, read
      datafeed  Live Data Feed: any API or URL as gauges, sparklines, bars, tables, a 3D globe or a network graph
-     holo3d    Holo 3D Viewer: three.js with a hologram shader; load .glb/.gltf/.stl/.obj or built-in scenes
+     holo3d    Holo 3D Viewer: realistic holograms (assimilis-holo-models.js specs: human, armour, bat signal, car, or
+               anything an agent describes) with bloom, scan light and callouts; or load .glb/.gltf/.stl/.obj
      soundlab  Sound Lab: speech in any Assimilis voice, built-in effects, described effects (ElevenLabs), ambient music
      stream    Live Stream: screen share, camera, video URL or HLS (.m3u8), YouTube; picture-in-picture and recording
      mission   Mission Control: running jobs, every object, tile / cascade / overview, and "arrange" commands
@@ -190,6 +191,31 @@
     },
     outputText: (obj) => { try { return TYPES[obj.type].text ? TYPES[obj.type].text(obj, RT.get(obj.id)) : ''; } catch (_) { return ''; } },
     menu: () => Object.entries(TYPES).filter(([, t]) => t.menu).map(([type, t]) => ({ type, label: t.menu.label, sub: t.menu.sub })),
+    /**
+     * Open (or, with spec.replace, update) an agent's hologram as a Holo 3D object in the middle of the view.
+     * spec: { model?: built-in name, title, parts, labels, reference, ... } (assimilis-holo-models.js).
+     */
+    showHologram(spec, opts) {
+      const world = W();
+      if (!world || typeof world.spawnObject !== 'function' || !spec || typeof spec !== 'object') return null;
+      const s = Object.assign({}, spec), replace = !!s.replace;
+      delete s.replace;
+      const title = String((opts && opts.title) || s.title || s.model || 'Hologram').slice(0, 80);
+      const isBuiltin = s.model && !s.parts && !s.labels && Object.keys(s).every((k) => k === 'model' || k === 'title');
+      const fields = isBuiltin ? { model: s.model, spec: null } : { spec: s };
+      const st = world.getState ? world.getState() : { objects: [] };
+      const last = replace ? (st.objects || []).filter((o) => o.type === 'holo3d' && o.agentHolo).pop() : null;
+      if (last) {
+        Object.assign(last, fields, { title, modelName: '', modelUrl: '' });
+        save();
+        world.refreshObjectBody && world.refreshObjectBody(last.id);
+        return last;
+      }
+      const vr = viewRect(), w = Math.min(900, Math.max(480, vr.w * 0.6)), h = Math.min(640, Math.max(360, vr.h * 0.7));
+      const made = world.spawnObject('holo3d', vr.x + (vr.w - w) / 2, vr.y + (vr.h - h) / 2, Object.assign({ title, agentHolo: true }, fields));
+      if (made) { place(made, made.x, made.y, w, h); save(); }
+      return made;
+    },
     /** Inline-handler entry: AssimilisHoloObjects.act(id, 'type.action', value). */
     act(id, action, value) {
       const obj = getObj(id);
@@ -532,124 +558,236 @@
   }
   async function assetPut(key, val) { const db = await assetDb(); return new Promise((res, rej) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(val, key); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
   async function assetGet(key) { const db = await assetDb(); return new Promise((res, rej) => { const t = db.transaction('files'); const g = t.objectStore('files').get(key); g.onsuccess = () => res(g.result); g.onerror = () => rej(g.error); }); }
-  const PRESETS = { reactor: 'Arc reactor', globe: 'Holo globe', knot: 'Torus knot', helix: 'DNA helix', city: 'Data city' };
-  const HOLO_COLORS = { cyan: 0x00e5ff, violet: 0xc084fc, magenta: 0xe61478, amber: 0xffb300, emerald: 0x22c55e };
+  // Built-in holograms and the AI's own specs come from assimilis-holo-models.js (loaded on first use; the surface
+  // is meshed in a web worker so the canvas never freezes).
+  const MODELS = { human: 'Human body', armor: 'Iron-style armour', batsignal: 'Bat signal', sportscar: 'Sports coupé' };
+  const HOLO_COLORS = { cyan: 0x00e5ff, gold: 0xffc14d, amber: 0xffa31a, magenta: 0xff2d95, violet: 0xb388ff, emerald: 0x2ee59d, red: 0xff4040, ice: 0xbfefff };
+  let modelsPromise = null;
+  const loadModels = () => modelsPromise || (modelsPromise = window.AssimilisHoloModels ? Promise.resolve(window.AssimilisHoloModels)
+    : new Promise((res, rej) => { const s = document.createElement('script'); s.src = staticUrl('assimilis-holo-models.js'); s.onload = () => res(window.AssimilisHoloModels); s.onerror = () => rej(new Error('models did not load')); document.head.appendChild(s); }));
+  const MESH_CACHE = new Map();
+  let meshWorker = null, meshSeq = 0;
+  const meshWaiters = new Map();
+  function meshInWorker(M, s) {
+    const key = JSON.stringify([s.parts, s.detail]);
+    if (MESH_CACHE.has(key)) return MESH_CACHE.get(key);
+    const job = new Promise((res) => {
+      try {
+        if (!meshWorker) {
+          meshWorker = new Worker(staticUrl('assimilis-holo-models.js'));
+          meshWorker.onmessage = (e) => { const w = meshWaiters.get(e.data.id); if (w) { meshWaiters.delete(e.data.id); w(e.data.error ? M.meshOf(s) : e.data.mesh); } };
+        }
+        const id = ++meshSeq;
+        meshWaiters.set(id, res);
+        meshWorker.postMessage({ id, spec: { parts: s.parts, detail: s.detail } });
+      } catch (_) { res(M.meshOf(s)); }
+    });
+    MESH_CACHE.set(key, job);
+    if (MESH_CACHE.size > 12) MESH_CACHE.delete(MESH_CACHE.keys().next().value);
+    return job;
+  }
+  function modelKey(obj) { return obj.spec ? 'spec' : (MODELS[obj.model] ? obj.model : 'human'); }
+  function holoColor(obj, s) { return HOLO_COLORS[obj.color] || HOLO_COLORS[s && s.palette] || HOLO_COLORS.cyan; }
 
-  function holoMaterial(T, color, graphite) {
-    if (graphite) return new T.MeshStandardMaterial({ color: 0x9aa4b2, metalness: 0.3, roughness: 0.6 });
+  // Hologram surface: shaded light, fresnel rim, fine scan lines, a sweeping scan band and a faint flicker.
+  function holoSurfaceMaterial(T, color) {
     return new T.ShaderMaterial({
-      transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
-      uniforms: { uColor: { value: new T.Color(color) }, uTime: { value: 0 } },
-      vertexShader: `varying vec3 vN; varying vec3 vV; varying float vY;
-        void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); vY = (modelMatrix*vec4(position,1.0)).y; gl_Position = projectionMatrix*mv; }`,
-      fragmentShader: `uniform vec3 uColor; uniform float uTime; varying vec3 vN; varying vec3 vV; varying float vY;
-        void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.2);
-          float scan = 0.55 + 0.45*sin(vY*40.0 - uTime*3.0);
-          float a = clamp(0.08 + f*0.9, 0.0, 1.0) * (0.75 + 0.25*scan);
-          gl_FragColor = vec4(uColor*(0.6+f*1.4), a); }`,
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uColor: { value: new T.Color(color) }, uTime: { value: 0 }, uScan: { value: -9 }, uOpacity: { value: 1 } },
+      vertexShader: `attribute float aDim; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying vec3 vWN; varying float vShade;
+        void main(){ vShade = 1.0 - aDim; // aDim: 0 (or absent) = full, glass and trim set it higher
+          vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; vWN = normalize(mat3(modelMatrix)*normal); vec4 mv = viewMatrix*w; vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+      fragmentShader: `uniform vec3 uColor; uniform float uTime; uniform float uScan; uniform float uOpacity; varying vec3 vN; varying vec3 vV; varying vec3 vW; varying vec3 vWN; varying float vShade;
+        void main(){ vec3 N = normalize(vN); vec3 V = normalize(vV); if (dot(N,V) < 0.0) N = -N;
+          float ndv = clamp(dot(N,V),0.0,1.0); float rim = pow(1.0-ndv, 3.2);
+          float key = max(dot(N, normalize(vec3(0.45,0.75,0.55))),0.0); float fill = max(dot(N, normalize(vec3(-0.6,0.2,0.4))),0.0);
+          float lines = 0.62 + 0.38*smoothstep(0.0, 0.2, abs(fract(vW.y*110.0)-0.5));
+          float band = exp(-pow((vW.y-uScan)*18.0,2.0));
+          float flick = 0.96 + 0.04*sin(uTime*31.0 + vW.y*7.0);
+          vec3 c = (uColor*(0.025 + 0.2*key + 0.05*fill) + uColor*band*0.45)*vShade + (uColor*rim*0.7 + vec3(rim*rim*rim*0.22))*vShade*vShade;
+          float up = 0.15 + 0.85*smoothstep(-0.55, 0.3, normalize(vWN).y); // light from above: undersides stay dim
+          gl_FragColor = vec4(c*lines*flick*up*uOpacity, 1.0); }`,
     });
   }
-  function buildPreset(T, kind, mat, lineMat) {
-    const g = new T.Group();
-    const add = (geo) => { const m = new T.Mesh(geo, mat); g.add(m); if (lineMat) g.add(new T.LineSegments(new T.EdgesGeometry(geo, 25), lineMat)); return m; };
-    if (kind === 'globe') {
-      add(new T.SphereGeometry(1, 48, 32));
-      for (let i = 0; i < 3; i++) { const ring = add(new T.TorusGeometry(1.35 + i * 0.18, 0.008, 6, 120)); ring.rotation.x = Math.PI / 2 + i * 0.35; }
-    } else if (kind === 'knot') {
-      add(new T.TorusKnotGeometry(0.9, 0.28, 220, 24));
-    } else if (kind === 'helix') {
-      for (let i = 0; i < 40; i++) {
-        const y = -1.6 + i * 0.08, a = i * 0.45;
-        const s1 = add(new T.SphereGeometry(0.06, 10, 8)); s1.position.set(Math.cos(a) * 0.6, y, Math.sin(a) * 0.6);
-        const s2 = add(new T.SphereGeometry(0.06, 10, 8)); s2.position.set(-Math.cos(a) * 0.6, y, -Math.sin(a) * 0.6);
-        if (i % 2 === 0) { const bar = add(new T.CylinderGeometry(0.012, 0.012, 1.2, 6)); bar.position.set(0, y, 0); bar.rotation.z = Math.PI / 2; bar.rotation.y = -a; }
-      }
-    } else if (kind === 'city') {
-      for (let x = -4; x <= 4; x++) for (let z = -4; z <= 4; z++) {
-        const hgt = 0.2 + Math.abs(Math.sin(x * 1.7 + z * 0.9)) * 1.6;
-        const b = add(new T.BoxGeometry(0.28, hgt, 0.28)); b.position.set(x * 0.36, hgt / 2 - 1, z * 0.36);
-      }
-    } else {
-      add(new T.CylinderGeometry(0.42, 0.42, 0.18, 48));
-      for (let i = 0; i < 3; i++) add(new T.TorusGeometry(0.62 + i * 0.22, 0.04, 10, 96)).rotation.x = Math.PI / 2;
-      for (let i = 0; i < 10; i++) { const seg = add(new T.BoxGeometry(0.1, 0.12, 0.3)); const a = (i / 10) * Math.PI * 2; seg.position.set(Math.cos(a) * 0.98, 0, Math.sin(a) * 0.98); seg.rotation.y = -a; }
-    }
-    return g;
+  function beamMaterial(T, color) {
+    return new T.ShaderMaterial({
+      transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
+      uniforms: { uColor: { value: new T.Color(color) }, uTime: { value: 0 }, uLen: { value: 1 } },
+      vertexShader: `varying float vT; varying vec3 vN; varying vec3 vV; uniform float uLen;
+        void main(){ vT = position.y/uLen + 0.5; vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+      fragmentShader: `uniform vec3 uColor; uniform float uTime; varying float vT; varying vec3 vN; varying vec3 vV;
+        void main(){ float core = pow(abs(dot(normalize(vN), normalize(vV))), 1.6);
+          float dust = 0.85 + 0.15*sin(vT*60.0 - uTime*2.0)*sin(vT*23.0 + uTime*1.3);
+          float a = pow(1.0 - vT, 0.9)*0.075*core*dust + 0.012*(1.0-vT);
+          gl_FragColor = vec4(uColor*a*1.6, 1.0); }`,
+    });
   }
+  function floorMaterial(T, color) {
+    return new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uColor: { value: new T.Color(color) }, uTime: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: `uniform vec3 uColor; uniform float uTime; varying vec2 vUv;
+        float ring(float r, float at, float w){ return smoothstep(w, 0.0, abs(r-at)); }
+        void main(){ vec2 p = vUv*2.0-1.0; float r = length(p); if (r > 1.0) discard; float a = atan(p.y,p.x);
+          float g = ring(r,0.98,0.012) + ring(r,0.78,0.006)*0.7 + ring(r,0.5,0.005)*0.5 + ring(r,0.3,0.004)*0.4;
+          float ticks = step(0.9, r)*step(r,0.94)*step(0.9, fract((a+uTime*0.15)*48.0/6.2832))*0.5;
+          float arc = ring(r,0.88,0.01)*step(0.5, fract((a-uTime*0.3)/6.2832*3.0));
+          float grid = (smoothstep(0.03,0.0,abs(fract(p.x*8.0)-0.5)-0.47) + smoothstep(0.03,0.0,abs(fract(p.y*8.0)-0.5)-0.47))*0.12*(1.0-r);
+          float pool = exp(-r*r*7.0)*0.06;
+          gl_FragColor = vec4(uColor*(g + ticks + arc + grid + pool)*0.32, 1.0); }`,
+    });
+  }
+  function sparkleMaterial(T, color) {
+    return new T.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+      uniforms: { uColor: { value: new T.Color(color) }, uTime: { value: 0 }, uSize: { value: 1.6 } },
+      vertexShader: `attribute float aPhase; uniform float uTime; uniform float uSize; varying float vA;
+        void main(){ vA = 0.35 + 0.65*pow(0.5+0.5*sin(uTime*2.2 + aPhase*6.2832), 6.0); vec4 mv = modelViewMatrix*vec4(position,1.0); gl_PointSize = uSize*(1.0+vA*1.6); gl_Position = projectionMatrix*mv; }`,
+      fragmentShader: 'uniform vec3 uColor; varying float vA; void main(){ vec2 d = gl_PointCoord-0.5; float a = smoothstep(0.5,0.0,length(d)); gl_FragColor = vec4((uColor*0.7+vec3(0.3))*a*vA*0.55, 1.0); }',
+    });
+  }
+  function envMap(T, renderer) { // a soft studio for true-colour metal and paint
+    if (renderer.__holoEnv) return renderer.__holoEnv;
+    const env = new T.Scene();
+    env.add(new T.Mesh(new T.BoxGeometry(20, 20, 20), new T.MeshBasicMaterial({ color: 0x1a1f28, side: T.BackSide })));
+    [[0, 9, 0, 6, 0.2, 14, 1.6], [9, 2.5, 3, 0.2, 2.5, 9, 1.2], [-9, 3, -3, 0.2, 2, 10, 0.8], [0, 1, -9, 14, 1.5, 0.2, 0.5]].forEach(([x, y, z, sx, sy, sz, k]) => {
+      const m = new T.Mesh(new T.BoxGeometry(sx, sy, sz), new T.MeshBasicMaterial({ color: new T.Color(k, k, k) })); m.position.set(x, y, z); env.add(m);
+    });
+    const pm = new T.PMREMGenerator(renderer);
+    renderer.__holoEnv = pm.fromScene(env, 0.04).texture;
+    pm.dispose();
+    return renderer.__holoEnv;
+  }
+
   reg('holo3d', {
-    menu: { label: 'Holo 3D Viewer', sub: 'Real 3D with a hologram look: your .glb / .gltf / .stl / .obj models or built-in scenes' },
-    defaults: () => ({ title: 'Holo 3D', preset: 'reactor', color: 'cyan', spin: true, edges: true, trueColor: false, explode: 0, modelName: '', modelUrl: '' }),
-    body: (obj) => `
+    menu: { label: 'Holo 3D Viewer', sub: 'Realistic holograms: a human body, armour, a bat signal, a sports car, anything an agent describes, or your .glb / .gltf / .stl / .obj' },
+    defaults: () => ({ title: 'Holo 3D', model: 'human', spec: null, color: 'auto', spin: true, labels: true, trueColor: false, explode: 0, modelName: '', modelUrl: '' }),
+    body: (obj) => {
+      const key = obj.modelName ? '__model' : modelKey(obj);
+      return `
       <div class="h3-bar">
-        <select onchange="AssimilisHoloObjects.act('${js(obj.id)}','preset',this.value)">
-          ${Object.entries(PRESETS).map(([k, l]) => `<option value="${k}" ${obj.preset === k && !obj.modelName ? 'selected' : ''}>${l}</option>`).join('')}
+        <select class="h3-model" title="Hologram" onchange="AssimilisHoloObjects.act('${js(obj.id)}','model',this.value)">
+          ${Object.entries(MODELS).map(([k, l]) => `<option value="${k}" ${key === k ? 'selected' : ''}>${l}</option>`).join('')}
+          ${obj.spec ? `<option value="spec" selected>${esc((obj.spec && obj.spec.title) || 'Agent hologram')}</option>` : ''}
           ${obj.modelName ? `<option value="__model" selected>${esc(obj.modelName)}</option>` : ''}
         </select>
-        <select onchange="AssimilisHoloObjects.act('${js(obj.id)}','color',this.value)">${Object.keys(HOLO_COLORS).map((c) => `<option ${obj.color === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+        <select title="Colour" onchange="AssimilisHoloObjects.act('${js(obj.id)}','color',this.value)"><option value="auto">auto colour</option>${Object.keys(HOLO_COLORS).map((c) => `<option ${obj.color === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
         <label class="h3-chk"><input type="checkbox" ${obj.spin ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','spin',this.checked)">spin</label>
-        <label class="h3-chk"><input type="checkbox" ${obj.edges ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','edges',this.checked)">edges</label>
+        <label class="h3-chk"><input type="checkbox" ${obj.labels !== false ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','labels',this.checked)">labels</label>
         <label class="h3-chk"><input type="checkbox" ${obj.trueColor ? 'checked' : ''} onchange="AssimilisHoloObjects.act('${js(obj.id)}','trueColor',this.checked)">true colours</label>
         <label class="h3-file">Load model<input type="file" accept=".glb,.gltf,.stl,.obj" hidden onchange="AssimilisHoloObjects.act('${js(obj.id)}','file',this.files[0])"></label>
       </div>
+      <div class="h3-stage"><svg class="h3-labels"></svg><div class="h3-hud"><span class="h3-title"></span><span class="h3-ref"></span><span class="h3-read"></span></div><div class="h3-msg">Building hologram…</div></div>
       <div class="h3-bar"><input class="h3-url" placeholder="…or a model URL (.glb .gltf .stl .obj)" value="${esc(obj.modelUrl)}" onkeydown="if(event.key==='Enter')AssimilisHoloObjects.act('${js(obj.id)}','url',this.value)">
-        <label class="h3-rng">explode <input type="range" min="0" max="1" step="0.02" value="${Number(obj.explode) || 0}" oninput="AssimilisHoloObjects.act('${js(obj.id)}','explode',this.value)"></label></div>
-      <div class="h3-stage"><div class="h3-msg">Loading 3D…</div></div>`,
+        <span class="h3-views">${['front', 'side', 'rear', 'top', '3/4'].map((v) => `<button onclick="AssimilisHoloObjects.act('${js(obj.id)}','view','${v}')">${v}</button>`).join('')}</span>
+        <label class="h3-rng">explode <input type="range" min="0" max="1" step="0.02" value="${Number(obj.explode) || 0}" oninput="AssimilisHoloObjects.act('${js(obj.id)}','explode',this.value)"></label></div>`;
+    },
     mount(obj, rt) {
       const stage = q(obj.id, '.h3-stage'), msg = q(obj.id, '.h3-msg');
       if (!stage) return;
-      loadThree().then((T) => {
+      Promise.all([loadThree(), loadModels()]).then(([T, M]) => {
         if (!rt.alive) return;
-        rt.T = T;
-        const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+        rt.T = T; rt.M = M;
+        const renderer = new T.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        stage.appendChild(renderer.domElement);
+        renderer.toneMapping = T.ACESFilmicToneMapping;
+        renderer.domElement.classList.add('h3-gl');
+        stage.insertBefore(renderer.domElement, stage.firstChild);
         const scene = new T.Scene();
-        const camera = new T.PerspectiveCamera(45, 1, 0.01, 200);
-        camera.position.set(2.6, 1.6, 3.2);
+        scene.background = new T.Color(GRAPHITE() ? 0x16181d : 0x01050b);
+        const camera = new T.PerspectiveCamera(38, 1, 0.01, 200);
         const controls = new T.OrbitControls(camera, renderer.domElement);
-        controls.enableDamping = true;
+        controls.enableDamping = true; controls.minDistance = 0.4; controls.maxDistance = 30;
         renderer.domElement.addEventListener('pointerdown', (e) => e.stopPropagation());
         renderer.domElement.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
-        scene.add(new T.AmbientLight(0xffffff, 0.6));
-        const key = new T.DirectionalLight(0xffffff, 1.1); key.position.set(3, 5, 4); scene.add(key);
-        const grid = new T.PolarGridHelper(2.6, 16, 6, 64, 0x0b5f73, 0x08323d);
-        grid.position.y = -1.05; scene.add(grid);
-        Object.assign(rt, { renderer, scene, camera, controls, grid, root: null, parts: [] });
+        const composer = new T.EffectComposer(renderer);
+        composer.addPass(new T.RenderPass(scene, camera));
+        const bloom = new T.UnrealBloomPass(new T.Vector2(256, 256), 0.6, 0.45, 0.22);
+        composer.addPass(bloom);
+        composer.addPass(new T.OutputPass());
+        Object.assign(rt, { renderer, scene, camera, controls, composer, bloom, root: null, parts: [] });
         rt.rebuild = () => rebuild3d(obj, rt);
         rt.rebuild();
-        if (msg) msg.hidden = true;
-        const resize = () => { const w = stage.clientWidth || 300, h = stage.clientHeight || 200; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+        // Click a part to name it (the body is interactive, not a picture).
+        let down = null;
+        renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
+        renderer.domElement.addEventListener('pointerup', (e) => {
+          if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5 || !rt.surface) return;
+          const r = renderer.domElement.getBoundingClientRect();
+          const ray = new T.Raycaster();
+          ray.setFromCamera(new T.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+          const hit = ray.intersectObject(rt.surface, false)[0];
+          if (!hit || !hit.face) { rt.picked = null; return; }
+          const u = rt.surface.userData, part = u.solid ? u.solid[u.owner[hit.face.a]] : null;
+          rt.picked = { text: ((part && (part.label || part.group)) || 'surface').toUpperCase(), at: rt.surface.worldToLocal(hit.point.clone()).toArray() };
+        });
+        const resize = () => {
+          const w = stage.clientWidth || 300, h = stage.clientHeight || 200;
+          renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+        };
         resize();
         const ro = observeSize(obj.id, stage, resize);
-        let raf = 0;
+        let raf = 0, frames = 0, fpsT = performance.now(), fps = 60;
         const t0 = performance.now();
         const tick = (t) => {
           if (!rt.alive) return;
           raf = requestAnimationFrame(tick);
           if (idle(obj.id)) return;
-          if (rt.root && obj.spin && !REDUCED()) rt.root.rotation.y += 0.004;
-          rt.scene.traverse((m) => { if (m.material && m.material.uniforms && m.material.uniforms.uTime) m.material.uniforms.uTime.value = (t - t0) / 1000; });
+          const time = (t - t0) / 1000, still = REDUCED();
+          if (rt.root) {
+            if (obj.spin && !still) rt.root.rotation.y += 0.0035;
+            if (rt.sway && !still) rt.root.rotation.y = Math.sin(time * 0.35) * 0.35;
+          }
+          (rt.glow || []).forEach((g) => { if (g.userData.billboard) { g.quaternion.copy(camera.quaternion); if (g.parent) g.quaternion.premultiply(g.parent.getWorldQuaternion(new T.Quaternion()).invert()); } });
+          if (rt.u) {
+            const span = rt.u.maxY - rt.u.minY;
+            const scan = rt.spec && rt.spec.animate && rt.spec.animate.scan === false ? -99 : rt.u.minY - 0.1 + ((time * 0.22) % 1) * (span + 0.2);
+            rt.u.mats.forEach((m) => { if (m.uniforms) { if (m.uniforms.uTime) m.uniforms.uTime.value = time; if (m.uniforms.uScan) m.uniforms.uScan.value = still ? -99 : scan; } });
+            const beat = still ? 1 : 0.75 + 0.25 * Math.pow(Math.max(0, Math.sin(time * 7.5)), 8) + 0.15 * Math.sin(time * 2);
+            rt.glow.forEach((g) => { if (g.userData.pulse) g.scale.setScalar(beat); });
+          }
           controls.update();
-          renderer.render(scene, camera);
+          if (rt.useBloom) composer.render(); else renderer.render(scene, camera);
+          drawLabels(obj, rt, stage);
+          frames++;
+          if (t - fpsT > 1000) { fps = Math.round((frames * 1000) / (t - fpsT)); frames = 0; fpsT = t; const rd = q(obj.id, '.h3-read'); if (rd) rd.textContent = `${rt.polys || 0} POLYS · ${fps} FPS`; }
         };
         raf = requestAnimationFrame(tick);
-        rt.dispose = () => { cancelAnimationFrame(raf); ro && ro.disconnect(); controls.dispose(); renderer.dispose(); renderer.domElement.remove(); };
+        rt.dispose = () => { cancelAnimationFrame(raf); ro && ro.disconnect(); controls.dispose(); composer.dispose && composer.dispose(); renderer.dispose(); renderer.domElement.remove(); };
       }).catch((e) => { if (msg) msg.textContent = '3D could not start: ' + (e.message || e); });
     },
-    text: (obj) => `Holo 3D: ${obj.modelName || PRESETS[obj.preset] || obj.preset}${obj.explode ? `, exploded ${Math.round(obj.explode * 100)}%` : ''}`,
+    text: (obj) => `Holo 3D: ${obj.modelName || (obj.spec && obj.spec.title) || MODELS[modelKey(obj)]}${obj.explode ? `, exploded ${Math.round(obj.explode * 100)}%` : ''}`,
     actions: {
-      preset: (obj, rt, v) => { if (v === '__model') return; obj.preset = v; obj.modelName = ''; obj.modelUrl = ''; save(); rt.rebuild && rt.rebuild(); },
+      model: (obj, rt, v) => {
+        if (v === '__model' || v === 'spec') return;
+        obj.model = MODELS[v] ? v : 'human'; obj.spec = null; obj.modelName = ''; obj.modelUrl = ''; save();
+        W() && W().refreshObjectBody ? W().refreshObjectBody(obj.id) : rt.rebuild && rt.rebuild();
+      },
+      spec: (obj, rt, v) => { // an agent's hologram: { title, palette, model?, parts, labels, animate }
+        const s = typeof v === 'string' ? JSON.parse(v) : v;
+        if (!s || typeof s !== 'object') throw new Error('A hologram spec is an object');
+        obj.spec = s; obj.modelName = ''; obj.modelUrl = ''; if (s.title) obj.title = String(s.title).slice(0, 80); save();
+        W() && W().refreshObjectBody ? W().refreshObjectBody(obj.id) : rt.rebuild && rt.rebuild();
+      },
       color: (obj, rt, v) => { obj.color = v; save(); rt.rebuild && rt.rebuild(); },
+      view: (obj, rt, v) => { // line the model up with a reference photo
+        if (!rt.camera || !rt.root) return;
+        const T = rt.T, box = new T.Box3().setFromObject(rt.root), c = box.getCenter(new T.Vector3()), r = box.getSize(new T.Vector3()).length() * 0.5 / Math.tan((rt.camera.fov * Math.PI) / 360);
+        const dir = { front: [0, 0.05, 1], side: [1, 0.05, 0], rear: [0, 0.12, -1], top: [0.001, 1, 0.001], '3/4': [0.62, 0.25, 0.75] }[v] || [0.62, 0.25, 0.75];
+        obj.spin = false; rt.root.rotation.y = 0; save();
+        rt.camera.position.copy(c).add(new T.Vector3(...dir).normalize().multiplyScalar(r)); rt.controls.target.copy(c); rt.controls.update();
+      },
       spin: (obj, rt, v) => { obj.spin = !!v; save(); },
-      edges: (obj, rt, v) => { obj.edges = !!v; save(); rt.rebuild && rt.rebuild(); },
+      labels: (obj, rt, v) => { obj.labels = !!v; save(); },
       trueColor: (obj, rt, v) => { obj.trueColor = !!v; save(); rt.rebuild && rt.rebuild(); },
       explode: (obj, rt, v) => { obj.explode = Number(v) || 0; applyExplode(obj, rt); },
-      url: async (obj, rt, v) => { obj.modelUrl = String(v || '').trim(); obj.modelName = obj.modelUrl.split('/').pop().split('?')[0]; save(); rt.rebuild && rt.rebuild(); },
+      url: async (obj, rt, v) => { obj.modelUrl = String(v || '').trim(); obj.modelName = obj.modelUrl.split('/').pop().split('?')[0]; obj.spec = null; save(); rt.rebuild && rt.rebuild(); },
       file: async (obj, rt, file) => {
         if (!file) return;
         if (file.size > 80 * 1024 * 1024) { toast('That model is over 80 MB.'); return; }
         await assetPut('model:' + obj.id, { name: file.name, buf: await file.arrayBuffer() });
-        obj.modelName = file.name; obj.modelUrl = ''; save();
+        obj.modelName = file.name; obj.modelUrl = ''; obj.spec = null; save();
         W() && W().refreshObjectBody && W().refreshObjectBody(obj.id);
       },
     },
@@ -663,44 +801,167 @@
     if (obj.modelName) return assetGet('model:' + obj.id);
     return null;
   }
+  function holoMats(T, renderer, color, trueColor, graphite, finish) {
+    const glowColor = new T.Color(color).lerp(new T.Color(0xffffff), 0.35);
+    const glowMat = new T.MeshBasicMaterial({ color: glowColor.clone().multiplyScalar(1.6), toneMapped: false, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const glowHot = glowMat.clone(); glowHot.color = glowColor.clone().multiplyScalar(3);
+    let surface;
+    if (graphite) surface = new T.MeshStandardMaterial({ color: 0x9aa4b2, metalness: 0.3, roughness: 0.55, vertexColors: false });
+    else if (trueColor) {
+      surface = new T.MeshPhysicalMaterial({ vertexColors: true, metalness: finish === 'skin' ? 0 : 0.75, roughness: finish === 'skin' ? 0.55 : 0.28, clearcoat: finish === 'skin' ? 0 : 0.8, clearcoatRoughness: 0.15, envMap: envMap(T, renderer), envMapIntensity: 0.8 });
+    } else surface = holoSurfaceMaterial(T, color);
+    const line = new T.LineBasicMaterial({ color: graphite ? 0x4f8cff : glowColor, transparent: true, opacity: trueColor || graphite ? 0.22 : 0.38, blending: trueColor ? T.NormalBlending : T.AdditiveBlending, depthWrite: false });
+    const red = new T.MeshBasicMaterial({ color: new T.Color(0xff2a2a).multiplyScalar(2.2), toneMapped: false, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
+    const seam = new T.LineBasicMaterial({ color: graphite ? 0x4f8cff : (trueColor ? 0x111111 : glowColor.clone().multiplyScalar(1.3)), transparent: true, opacity: trueColor ? 0.7 : 0.85, blending: trueColor ? T.NormalBlending : T.AdditiveBlending, depthWrite: false, toneMapped: trueColor });
+    return { surface, line, seam, glow: glowMat, glowHot, red, beam: beamMaterial(T, glowColor) };
+  }
   async function rebuild3d(obj, rt) {
-    const T = rt.T;
+    const T = rt.T, M = rt.M;
     if (!T || !rt.scene) return;
-    if (rt.root) { rt.scene.remove(rt.root); rt.root.traverse((m) => { m.geometry && m.geometry.dispose(); }); }
+    const seq = (rt.buildSeq = (rt.buildSeq || 0) + 1);
+    const msg = q(obj.id, '.h3-msg');
+    if (msg) { msg.hidden = false; msg.textContent = 'Building hologram…'; }
     const graphite = GRAPHITE();
-    const color = HOLO_COLORS[obj.color] || HOLO_COLORS.cyan;
-    const mat = holoMaterial(T, color, graphite);
-    const lineMat = obj.edges ? new T.LineBasicMaterial({ color, transparent: true, opacity: graphite ? 0.5 : 0.85 }) : null;
-    let root;
+    let root = null, s = null, mesh;
     try {
       const src = await modelSource(obj);
       if (src && src.buf) {
         const name = String(src.name || '').toLowerCase();
-        if (name.endsWith('.stl')) root = new T.Mesh(new T.STLLoader().parse(src.buf), mat);
+        if (name.endsWith('.stl')) root = new T.Mesh(new T.STLLoader().parse(src.buf));
         else if (name.endsWith('.obj')) root = new T.OBJLoader().parse(new TextDecoder().decode(src.buf));
         else root = await new Promise((res, rej) => new T.GLTFLoader().parse(src.buf, '', (g) => res(g.scene), rej));
-        root.traverse((m) => {
-          if (!m.isMesh) return;
-          if (!obj.trueColor) m.material = mat;
-          if (lineMat && m.geometry) m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry, 30), lineMat));
-        });
       }
-    } catch (e) {
-      toast('Model: ' + (e.message || e));
+    } catch (e) { toast('Model: ' + (e.message || e)); }
+    if (!root) {
+      try { s = M.resolve(obj.spec || modelKey(obj)); } catch (e) { toast('Hologram spec: ' + (e.message || e)); s = M.resolve('human'); }
+      mesh = await meshInWorker(M, s);
     }
-    if (!root) root = buildPreset(T, obj.preset, mat, lineMat);
-    const box = new T.Box3().setFromObject(root);
-    const size = box.getSize(new T.Vector3()).length() || 1;
-    const center = box.getCenter(new T.Vector3());
+    if (seq !== rt.buildSeq || !rt.alive) return;
+    const color = holoColor(obj, s);
+    const mats = holoMats(T, rt.renderer, color, !!obj.trueColor, graphite, s && s.finish);
+    // tear down the old hologram
+    if (rt.root) { rt.scene.remove(rt.root); rt.root.traverse((m) => { m.geometry && m.geometry.dispose(); }); }
+    (rt.extras || []).forEach((m) => { rt.scene.remove(m); m.geometry && m.geometry.dispose(); });
+    rt.extras = [];
+    const holo = !obj.trueColor && !graphite;
+    let built = null;
     const wrapper = new T.Group();
-    root.position.sub(center);
-    wrapper.add(root);
-    wrapper.scale.setScalar(2.6 / size);
-    rt.root = wrapper;
-    rt.parts = [];
-    root.traverse((m) => { if (m.isMesh) rt.parts.push({ m, base: m.position.clone(), dir: m.getWorldPosition(new T.Vector3()).sub(new T.Vector3()).normalize() }); });
+    if (root) {
+      root.traverse((m) => { if (m.isMesh && (!obj.trueColor || !m.material)) m.material = mats.surface; });
+      const box = new T.Box3().setFromObject(root), size = box.getSize(new T.Vector3()).length() || 1;
+      root.position.sub(box.getCenter(new T.Vector3())); root.position.y += (box.max.y - box.min.y) / 2 * (2.2 / size);
+      wrapper.scale.setScalar(2.2 / size);
+      wrapper.add(root);
+      root.traverse((m) => { if (m.isMesh) { if (holo) addDepthPrepass(T, m); if (m.geometry) m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry, 30), mats.line)); } });
+    } else {
+      built = M.build(T, s, mats, mesh);
+      wrapper.add(built.group);
+      if (built.surface && holo) addDepthPrepass(T, built.surface);
+      built.group.traverse((m) => { if (m.isMesh && m !== built.surface && m.material === mats.surface && holo) addDepthPrepass(T, m); });
+      if (built.surface) {
+        built.surface.add(new T.LineSegments(new T.EdgesGeometry(built.surface.geometry, 42), mats.line));
+        if (holo) wrapper.add(sparkles(T, built.surface, color));
+      }
+    }
     rt.scene.add(wrapper);
+    rt.root = wrapper;
+    rt.spec = s;
+    rt.surface = built ? built.surface : null;
+    rt.glow = built ? built.glow : [];
+    rt.labelsList = built ? built.labels : [];
+    rt.picked = null;
+    rt.sway = !!(s && s.animate && s.animate.sway);
+    rt.useBloom = !graphite;
+    rt.bloom.strength = obj.trueColor ? 0.22 : 0.6;
+    rt.bloom.threshold = obj.trueColor ? 0.85 : 0.22;
+    // scene dressing: holo projector floor and lighting for true colour
+    const box = new T.Box3().setFromObject(wrapper), size = box.getSize(new T.Vector3()), center = box.getCenter(new T.Vector3());
+    const footR = Math.max(0.6, Math.hypot(size.x, size.z) * 0.55);
+    const floorC = new T.Color(color).lerp(new T.Color(0xffffff), 0.1);
+    const floor = new T.Mesh(new T.PlaneGeometry(footR * 2, footR * 2), graphite ? new T.MeshBasicMaterial({ color: 0x22262e }) : floorMaterial(T, floorC));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = box.min.y - 0.005;
+    if (!(s && s.floor === false)) { rt.scene.add(floor); rt.extras.push(floor); }
+    if (obj.trueColor || graphite) {
+      const hemi = new T.HemisphereLight(0xdfe8ff, 0x1a1410, 0.6), keyL = new T.DirectionalLight(0xffffff, 1.6), rimL = new T.DirectionalLight(new T.Color(color), 1.2);
+      keyL.position.set(3, 5, 4); rimL.position.set(-4, 2, -3);
+      [hemi, keyL, rimL].forEach((l) => { rt.scene.add(l); rt.extras.push(l); });
+    }
+    rt.u = { minY: box.min.y, maxY: box.max.y, mats: [mats.surface, ...(built ? built.beams.map((b) => b.material) : []), floor.material, ...wrapper.children.filter((c) => c.isPoints).map((c) => c.material)], glowMat: mats.glow, glowHot: mats.glowHot };
+    rt.polys = built && built.surface ? Math.round(built.surface.geometry.index.count / 3).toLocaleString() : '';
+    // Reference check: the built size against the reference dimensions the spec declares (the skill's step 5).
+    const refEl = q(obj.id, '.h3-ref'), dims = s && s.reference && s.reference.dimensions;
+    rt.measured = null;
+    if (built && built.surface) {
+      const bb = new T.Box3().setFromObject(built.surface), sz = bb.getSize(new T.Vector3());
+      rt.measured = { length: +sz.z.toFixed(3), width: +sz.x.toFixed(3), height: +Math.max(bb.max.y, sz.y).toFixed(3) };
+    }
+    if (refEl) {
+      if (dims && rt.measured) {
+        const rows = ['length', 'width', 'height'].filter((k) => Number(dims[k]) > 0).map((k) => {
+          const want = Number(dims[k]), got = rt.measured[k], ok = Math.abs(got - want) / want <= 0.03;
+          return { k, ok, text: `${k[0].toUpperCase()} ${got.toFixed(2)}${ok ? '' : ` ≠ ${want.toFixed(2)}`}` };
+        });
+        refEl.textContent = 'REF ' + (rows.every((r) => r.ok) ? '✓ ' : '✗ ') + rows.map((r) => r.text).join(' · ');
+        refEl.classList.toggle('bad', !rows.every((r) => r.ok));
+      } else refEl.textContent = '';
+    }
+    // camera framing
+    const target = s && s.target ? new T.Vector3(...s.target) : center;
+    const radius = Math.max(size.x, size.y, size.z) * 0.5 || 1;
+    const camPos = s && s.camera ? new T.Vector3(...s.camera) : target.clone().add(new T.Vector3(0.62, 0.22, 1).normalize().multiplyScalar(radius * 3.3));
+    if (!rt.framed || rt.framedFor !== JSON.stringify([obj.model, obj.modelName, s && s.title])) {
+      rt.camera.position.copy(camPos); rt.controls.target.copy(target); rt.controls.update();
+      rt.framed = true; rt.framedFor = JSON.stringify([obj.model, obj.modelName, s && s.title]);
+    }
+    rt.parts = [];
+    wrapper.traverse((m) => { if (m.isMesh && m !== rt.surface && m !== floor && !m.userData.prepass) rt.parts.push({ m, base: m.position.clone(), dir: m.position.clone().sub(center).setY(0).normalize() }); });
     applyExplode(obj, rt);
+    const title = q(obj.id, '.h3-title');
+    if (title) title.textContent = ('HOLO · ' + ((s && s.title) || obj.modelName || 'model')).toUpperCase();
+    if (msg) msg.hidden = true;
+  }
+  function addDepthPrepass(T, mesh) { // the surface hides what is behind it, so a hologram reads as one solid shape
+    const pre = new T.Mesh(mesh.geometry, new T.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    pre.renderOrder = -1; pre.userData.prepass = true;
+    mesh.add(pre);
+    mesh.renderOrder = 1;
+  }
+  function sparkles(T, surface, color) {
+    const sampler = new T.MeshSurfaceSampler(surface).build();
+    const n = 1500, pos = new Float32Array(n * 3), phase = new Float32Array(n), p = new T.Vector3();
+    for (let i = 0; i < n; i++) { sampler.sample(p); pos.set([p.x, p.y, p.z], i * 3); phase[i] = Math.random(); }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.BufferAttribute(pos, 3));
+    g.setAttribute('aPhase', new T.BufferAttribute(phase, 1));
+    const pts = new T.Points(g, sparkleMaterial(T, color));
+    pts.renderOrder = 2;
+    return pts;
+  }
+  // Callouts: a dot on the part, a leader line with an elbow, and the label in a column at the side.
+  function drawLabels(obj, rt, stage) {
+    const svg = stage.querySelector('.h3-labels');
+    if (!svg) return;
+    const list = obj.labels === false ? [] : (rt.labelsList || []).concat(rt.picked ? [rt.picked] : []);
+    if (!list.length || !rt.surface) { if (svg.childNodes.length) svg.innerHTML = ''; return; }
+    const T = rt.T, w = stage.clientWidth, h = stage.clientHeight, v = new T.Vector3();
+    const pts = list.map((l, i) => {
+      v.set(...l.at); rt.surface.parent.localToWorld(v); v.project(rt.camera);
+      return { i, text: String(l.text || '').slice(0, 40), x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h, ok: v.z < 1, picked: l === rt.picked };
+    }).filter((p) => p.ok);
+    const sides = { L: pts.filter((p) => p.x < w / 2).sort((a, b) => a.y - b.y), R: pts.filter((p) => p.x >= w / 2).sort((a, b) => a.y - b.y) };
+    let out = '';
+    for (const [side, arr] of Object.entries(sides)) {
+      let last = -99;
+      arr.forEach((p) => {
+        const ty = Math.max(p.y, last + 22, 16); last = ty;
+        const tx = side === 'L' ? 14 : w - 14, ex = side === 'L' ? Math.max(tx + 90, p.x - 40) : Math.min(tx - 90, p.x + 40);
+        out += `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="3" class="h3-dot${p.picked ? ' pk' : ''}"/>`
+          + `<polyline points="${p.x.toFixed(1)},${p.y.toFixed(1)} ${ex.toFixed(1)},${ty.toFixed(1)} ${(side === 'L' ? tx + 4 : tx - 4).toFixed(1)},${ty.toFixed(1)}" class="h3-lead"/>`
+          + `<text x="${tx}" y="${(ty - 5).toFixed(1)}" text-anchor="${side === 'L' ? 'start' : 'end'}" class="h3-lbl${p.picked ? ' pk' : ''}">${esc(p.text)}</text>`;
+      });
+    }
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.innerHTML = out;
   }
   function applyExplode(obj, rt) {
     if (!rt.parts) return;
@@ -1094,5 +1355,5 @@
   API.arrange = (cmd) => arrange(cmd, null);
   API.tile = () => tile(null);
   window.AssimilisHoloObjects = API;
-  API._test = { detectWidget, getPath, SLOTS, wavBlob };
+  API._test = { detectWidget, getPath, SLOTS, wavBlob, rt: (id) => RT.get(id) };
 })();

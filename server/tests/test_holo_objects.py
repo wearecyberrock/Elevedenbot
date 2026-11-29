@@ -146,5 +146,39 @@ console.log(JSON.stringify({
         self.assertEqual(out["path"], 7)
 
 
+class HoloModelsTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node is needed")
+    def test_builtins_mesh_and_the_coupe_keeps_real_dimensions(self):
+        script = r"""
+const M = require(process.argv[1]);
+const out = {};
+for (const k of ['human', 'armor', 'batsignal']) { const m = M.meshOf(M.resolve(k)); out[k] = m.positions.length / 3; }
+let lo = [9, 9, 9], hi = [-9, -9, -9];
+for (let i = 0; i <= 200; i++) for (const p of M.coupeSection(i / 200)) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], p[a]); hi[a] = Math.max(hi[a], p[a]); }
+out.car = { w: hi[0] * 2, h: hi[1], l: hi[2] - lo[2] };
+// a different vehicle comes from numbers alone (the skill's workflow): a 4.2 m hatch with its own wheelbase and roof
+const hatch = M.makeBody({ shape: 'body', length: 4.2, wheels: { at: [0.8, 3.45], radius: 0.31 }, profile: { top: [[0, 0.75], [0.3, 0.95], [0.45, 1.45], [0.85, 1.42], [1, 1.1]] } });
+let hl = [9, 9, 9], hh = [-9, -9, -9];
+for (let i = 0; i <= 200; i++) for (const p of M.bodySection(hatch, i / 200)) for (let a = 0; a < 3; a++) { hl[a] = Math.min(hl[a], p[a]); hh[a] = Math.max(hh[a], p[a]); }
+out.hatch = { l: hh[2] - hl[2], h: hh[1], wheels: hatch.wheels.map((u) => +(u * 4.2).toFixed(3)) };
+const s = M.resolve({ model: 'human', title: 'x', parts: [{ shape: 'sphere', at: [0, 2, 0], r: 0.1 }] });
+out.merged = s.parts.length > M.resolve('human').parts.length;
+console.log(JSON.stringify(out));
+"""
+        r = subprocess.run(["node", "-e", script, str(STATIC / "assimilis-holo-models.js")], capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout.strip().splitlines()[-1])
+        for k in ("human", "armor", "batsignal"):
+            self.assertGreater(out[k], 5000, k)
+        # BMW M4 (G82): 4.794 m long, 1.887 m wide, 1.393 m tall
+        self.assertAlmostEqual(out["car"]["h"], 1.393, delta=0.03)
+        self.assertAlmostEqual(out["car"]["w"], 1.887, delta=0.03)
+        self.assertAlmostEqual(out["car"]["l"], 4.794, delta=0.05)
+        self.assertTrue(out["merged"])
+        self.assertAlmostEqual(out["hatch"]["l"], 4.2, delta=0.05)
+        self.assertAlmostEqual(out["hatch"]["h"], 1.45, delta=0.03)
+        self.assertEqual(out["hatch"]["wheels"], [0.8, 3.45])
+
+
 if __name__ == "__main__":
     unittest.main()
