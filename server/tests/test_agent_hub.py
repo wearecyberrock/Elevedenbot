@@ -254,7 +254,7 @@ def test_mcp_server_speaks_mcp_and_hands_work_through_the_hub_door():
     out = [json.loads(line) for line in p.stdout.splitlines()]
     assert [o["id"] for o in out] == [1, 2, 3, 4]  # no answer to the notification
     assert out[0]["result"]["serverInfo"]["name"] == "assimilis-hub"
-    assert {t["name"] for t in out[1]["result"]["tools"]} == {"list_agents", "delegate", "check_run", "post_note", "read_notes", "recall", "remember"}
+    assert {t["name"] for t in out[1]["result"]["tools"]} == {"list_agents", "delegate", "check_run", "post_note", "read_notes", "recall", "remember", "list_keys", "get_key"}
     sub, auth, who = seen[0]
     assert sub["op"] == "submit" and sub["agent"] == "hermes" and sub["parent_run"] == "hub_0123456789ab"
     assert sub["from_agent"] == "opencode" and auth == "Bearer asim_test" and who == "opencode"
@@ -437,3 +437,23 @@ def test_openmausbot_waits_for_the_new_reply_not_an_old_one_and_gets_the_hub(tmp
     hub = json.loads((tmp_path / "config.json").read_text())["mcpServers"]["assimilis-hub"]
     assert hub["enabled"] is True and hub["args"][0].endswith("assimilis_hub_mcp.py")
     assert hub["env"]["ASSIMILIS_HUB_AGENT"] == "openmausbot"
+
+
+def test_t3code_runs_local_ollama_models_through_codex_local_mode(tmp_path, monkeypatch):
+    log = tmp_path / "codex.json"
+    codex = _fake_cli(tmp_path, "codex", f"""
+import json, os, sys
+json.dump({{"argv": sys.argv, "oss": os.environ.get("CODEX_OSS_BASE_URL")}}, open({str(log)!r}, "w"))
+open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w').write('local answer')
+""")
+    monkeypatch.setenv("ASSIMILIS_CODEX_BIN", codex)
+    monkeypatch.setenv("ASSIMILIS_CLAUDE_BIN", str(tmp_path / "missing-claude"))
+    monkeypatch.setattr(agent_runtimes, "_local_base_url", lambda p: "http://10.0.0.5:11434/v1")
+    res = agent_runtimes.run_t3code("fix it", run_id="hub_0123456789ab", workdir=str(tmp_path), model="@ollama:qwen2.5-coder:7b")
+    assert res["text"] == "local answer" and res["via"] == "codex" and res["local"] is True
+    seen = json.loads(log.read_text())
+    argv = seen["argv"]
+    assert argv[argv.index("--local-provider") + 1] == "ollama" and "--oss" in argv
+    assert argv[argv.index("-m") + 1] == "qwen2.5-coder:7b" and seen["oss"] == "http://10.0.0.5:11434/v1"
+    assert agent_runtimes.local_model("lmstudio:phi-4") == ("lmstudio", "phi-4")
+    assert agent_runtimes.local_model("@openrouter:x") == ("", "")

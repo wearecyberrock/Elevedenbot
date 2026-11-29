@@ -45,3 +45,15 @@ def register(ctx):
         schema=schemas.MEMORY_REMEMBER,
         handler=tools.memory_remember,
     )
+    ctx.register_tool(
+        name="vault_list_keys",
+        toolset="delegation",
+        schema=schemas.VAULT_LIST_KEYS,
+        handler=tools.vault_list_keys,
+    )
+    ctx.register_tool(
+        name="vault_get_key",
+        toolset="delegation",
+        schema=schemas.VAULT_GET_KEY,
+        handler=tools.vault_get_key,
+    )

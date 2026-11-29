@@ -306,7 +306,31 @@ one key vault; part 3: sharing models, memory and keys with the phone).
     submit once, so the old run-twice bug is gone.
   - Other agents use the `assimilis-hub` MCP server (`server/mcp/assimilis_hub_mcp.py`), which is wired into OpenCode's
     settings and into every Claude Code and Codex run.
-- [ ] OpenMausBot's own bots using the hub MCP (it has an MCP bridge; it needs wiring once it is built on the server).
+- [x] **OpenCode fixed:** delegated jobs run as the `assimilis-hub` agent.
+  - That agent may edit files and run commands in its job folder (nothing outside it), so it never stalls on an
+    "ask" nobody can answer. Your own OpenCode sessions stay ask-first.
+  - Turns are followed until OpenCode is idle, so there is no 120 s cut-off.
+- [x] **OpenMausBot fixed:**
+  - Its replies are role `bot`, so delegation never saw one before. It now waits for the bot's new reply, never an
+    older one.
+  - Every bot gets the hub MCP.
+- [x] **One memory (part 2, `server/api/memory_hub.py`):**
+  - Facts come from the accounts service on the VPS, or from this server where that service is not running. Notes
+    come from the vault. Canvas memory comes from the main store.
+  - All three are recalled into every agent's task, and what each agent did is recorded.
+  - Agents use `recall` / `remember`. Hermes's main-chat memory provider works without the VPS socket.
+- [x] **One encrypted key vault (part 2, `server/api/key_vault.py`):**
+  - Fernet-encrypted and kept in step with Hermes's `.env`; existing keys are imported.
+  - Every agent may read every key, and each read is logged. Only the owner changes keys.
+  - MCP servers are added once and reach Hermes, OpenCode, OpenMausBot, Claude Code and Codex.
+  - Managed in Settings → Key vault and MCP servers.
+- [x] **One model choice for every agent:** Settings → Models for every agent.
+  - It uses the one list (`/api/models/all`), grouped by type, with local models marked.
+  - What is saved is the model's universal id, which every runtime understands.
+- [x] **Ollama usable everywhere:**
+  - Live-tested against a stand-in Ollama server: its models are discovered, appear in the one list with a route for
+    every agent, a real Hermes call answered from it, and a real hub job ran a Hermes agent on it.
+  - T3 Code runs local models through Codex's local mode (Ollama 0.13.4 or newer).
 
 
 Chappa (God's Red Eye, Sekki, Malgent), Vigil AI SOC (`wearecyberrock/vigil`, full stack + dashboard plugin), Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent moved out as a separate external product in the Assimilis ecosystem, 2026-11-26.)

@@ -423,6 +423,9 @@ def handle(body: dict, *, caller: str = "") -> tuple[dict, int]:
             return {"ok": True, "run": retry(str(body.get("run_id") or ""))}, 200
         if op == "agents":
             return {"ok": True, "agents": agents()}, 200
+        if op in ("list_keys", "get_key", "list_mcp"):
+            from api import key_vault
+            return key_vault.handle(body, caller=caller or "agent", owner=False)
         if op in ("recall", "remember", "facts", "memory_status", "owner_memory"):
             from api import memory_hub
             return memory_hub.handle(dict(body, op="status" if op == "memory_status" else op), caller=caller)
@@ -431,4 +434,4 @@ def handle(body: dict, *, caller: str = "") -> tuple[dict, int]:
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc)[:200]}, 400
     return {"ok": False, "error": "op must be submit, get, wait, list, note, notes, cancel, retry, agents, recall,"
-                                  " remember or facts"}, 400
+                                  " remember, facts, list_keys, get_key or list_mcp"}, 400

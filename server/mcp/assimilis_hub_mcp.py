@@ -4,7 +4,8 @@
 Stdio MCP (JSON-RPC 2.0, one message per line), standard library only, so every MCP-capable agent can start it:
 OpenCode (its opencode.json), Claude Code (--mcp-config), Codex (mcp_servers), OpenMausBot, Hermes.
 
-Tools: list_agents, delegate, check_run, post_note, read_notes, recall, remember (one memory for every agent). They call the Assimilis server's loopback hub door
+Tools: list_agents, delegate, check_run, post_note, read_notes, recall, remember (one memory for every agent),
+list_keys, get_key (the key vault). They call the Assimilis server's loopback hub door
 (POST /api/public/agents/hub, api/agent_hub.py) with the server's own key.
 
 Environment:
@@ -92,6 +93,10 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "why": {"type": "string"},
                                                      "tags": {"type": "array", "items": {"type": "string"}}},
                      "required": ["text"]}},
+    {"name": "list_keys", "description": "List the keys in Assimilis's key vault (names and masked previews; every agent may use them).",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "get_key", "description": "Read one key from Assimilis's key vault by name (e.g. GITHUB_TOKEN) to use it for this job. Reads are logged.",
+     "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "read_notes", "description": "Read the job's shared board (what the other agents found and handed back).",
      "inputSchema": {"type": "object", "properties": {"run_id": {"type": "string"}}}},
 ]
@@ -123,6 +128,10 @@ def call_tool(name: str, args: dict) -> dict:
     if name == "remember":
         return hub({"op": "remember", "text": args.get("text") or "", "why": args.get("why") or "",
                     "tags": args.get("tags") if isinstance(args.get("tags"), list) else [], "source": AGENT})
+    if name == "list_keys":
+        return hub({"op": "list_keys"})
+    if name == "get_key":
+        return hub({"op": "get_key", "name": args.get("name") or ""})
     return {"ok": False, "error": f"unknown tool {name}"}
 
 

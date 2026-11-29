@@ -29592,6 +29592,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
+        <section id="set-agent-models"><h3>Models for every agent</h3>${agentModelsHtml(settingsAgentModels)}</section>
         <section><h3>Backup models</h3>${fallbackHtml(models)}</section>
         <section id="set-local"><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
@@ -29599,6 +29600,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         <section><h3>Devices (VPS, desktop, phone) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshDevices()" title="Refresh">${svgIcon('redo', 12)}</button></h3><div id="awDevices">${devicesHtml()}</div></section>
         <section id="set-phones"><h3>Phones <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshPhones()" title="Refresh" aria-label="Refresh phones">${svgIcon('redo', 12)}</button></h3><div id="awPhones">${phonesHtml()}</div></section>
         <section id="set-providers"><h3>Providers and keys</h3>${providersHtml(settingsProviders)}</section>
+        <section id="set-vault"><h3>Key vault and MCP servers</h3>${vaultHtml(settingsVault)}</section>
         <section><h3>Voice</h3>${voiceHtml(settingsPrefs)}</section>
         <section><h3>Notifications</h3>${notifyHtml(settingsPrefs)}</section>
         <section><h3>Password</h3>${passwordHtml(settingsPrefs)}</section>
@@ -29658,6 +29660,65 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           </form>` : ''}
         </div>`;
     }).join('')}</div>`;
+  }
+
+  // One model choice for every agent (owner, 2026-11-29): each agent picks from the one list (/api/models/all), grouped by
+  // type; local models (Ollama, LM Studio) are marked. What is saved is the model's universal id (runs.assimilis), which
+  // every agent's runtime understands (api/agent_runtimes.py). Empty = the Assimilis chat model.
+  function universalModelId(m) {
+    const r = (m && m.runs) || {};
+    return r.assimilis || r.hermes || r.studio || m.key || '';
+  }
+  function universalModelOptions(current, types) {
+    const data = sharedModels || { types: [], models: [] };
+    const wanted = new Set(types || ['text', 'code']);
+    const groups = (data.types || []).filter((t) => wanted.has(t.id)).map((t) => {
+      const opts = (data.models || []).filter((m) => m.type === t.id).map((m) => {
+        const id = universalModelId(m);
+        return `<option value="${escHtml(id)}" ${id === current ? 'selected' : ''}>${escHtml(m.provider + ' · ' + m.label + (m.local ? ' · local' : ''))}</option>`;
+      }).join('');
+      return opts ? `<optgroup label="${escHtml(t.label)}">${opts}</optgroup>` : '';
+    }).join('');
+    const known = (data.models || []).some((m) => universalModelId(m) === current);
+    return `<option value="" ${current ? '' : 'selected'}>Same as the Assimilis chat</option>`
+      + (current && !known ? `<option value="${escHtml(current)}" selected>${escHtml(current)} (not available now)</option>` : '') + groups;
+  }
+  function agentModelsHtml(v) {
+    if (!v) return '<p class="o-muted">Loading agents and models…</p>';
+    const local = ((sharedModels && sharedModels.models) || []).filter((m) => m.local).length;
+    const rows = (v.agents || []).map((a) => {
+      const cur = ((v.chosen || {})[a.id] || {}).model || '';
+      return `<div class="aw-set-row"><span>${escHtml(a.label)}<small class="o-muted"> ${escHtml(a.category_label || '')}</small></span>
+        <select class="aw-set-model" aria-label="Model for ${escHtml(a.label)}" onchange="AssimilisWorld.setAgentModel('${jsStr(a.id)}', this.value)">${universalModelOptions(cur, ['text', 'code'])}</select></div>`;
+    }).join('');
+    return `<p class="o-muted">One list for every agent, grouped by type. ${local ? local + ' local model' + (local === 1 ? '' : 's') + ' (Ollama, LM Studio) included.' : 'Add Ollama under Local models to use your own models.'}</p>${rows}`;
+  }
+
+  // Key vault (api/key_vault.py): every key and MCP server in one encrypted place; every agent may use them.
+  function vaultHtml(v) {
+    if (!v) return '<p class="o-muted">Loading the vault…</p>';
+    if (v.error) return `<p class="o-muted">${escHtml(v.error)}</p>`;
+    const keys = (v.keys || []).map((k) => `<div class="aw-set-provider on">
+        <div class="aw-set-provider-name"><strong>${escHtml(k.name)}</strong><span>${escHtml(k.preview)}${k.source === 'hermes-env' ? ' · from Providers' : ''}${k.note ? ' · ' + escHtml(k.note) : ''}</span></div>
+        <button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.vaultDeleteKey('${jsStr(k.name)}')">Remove</button></div>`).join('');
+    const servers = Object.entries(v.mcp || {}).map(([n, s]) => `<div class="aw-set-provider on">
+        <div class="aw-set-provider-name"><strong>${escHtml(n)}</strong><span>${escHtml(s.url || [s.command].concat(s.args || []).join(' '))}</span></div>
+        <button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.vaultRemoveMcp('${jsStr(n)}')">Remove</button></div>`).join('');
+    const reads = (v.audit || []).slice(0, 6).map((r) => `<li>${escHtml(r.who)} ${escHtml(r.action)} ${escHtml(r.name)} · ${escHtml(new Date(r.at * 1000).toLocaleString())}</li>`).join('');
+    return `<p class="o-muted">Encrypted on this server. Every agent can use these keys (each read is logged below), and every agent gets these MCP servers.</p>
+      <div class="aw-set-providers">${keys || '<p class="o-muted">No keys yet.</p>'}</div>
+      <form class="aw-set-key" onsubmit="event.preventDefault();AssimilisWorld.vaultSaveKey(this)">
+        <input name="name" placeholder="NAME_OF_KEY" spellcheck="false" aria-label="Key name" style="text-transform:uppercase">
+        <input name="value" type="password" autocomplete="new-password" spellcheck="false" placeholder="Value" aria-label="Key value">
+        <button type="submit" class="aw-btn">Save key</button></form>
+      <h4>MCP servers</h4>
+      <div class="aw-set-providers">${servers || '<p class="o-muted">None yet. The agent hub is always there.</p>'}</div>
+      <form class="aw-set-key" onsubmit="event.preventDefault();AssimilisWorld.vaultAddMcp(this)">
+        <input name="name" placeholder="name" spellcheck="false" aria-label="Server name">
+        <input name="target" placeholder="npx -y some-mcp-server   or   https://…/mcp" spellcheck="false" aria-label="Command or URL">
+        <input name="env" placeholder='env, e.g. {"TOKEN": "\${vault:MY_TOKEN}"}' spellcheck="false" aria-label="Environment or headers (JSON)">
+        <button type="submit" class="aw-btn">Add server</button></form>
+      ${reads ? `<h4>Recent key use</h4><ul class="o-muted aw-vault-audit">${reads}</ul>` : ''}`;
   }
 
   // Voice: replies read aloud in the World chat (browser speech), saved with the classic chat's settings.
@@ -29728,6 +29789,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
   let settingsModels = null;
   let settingsProviders = null;
+  let settingsVault = null;
+  let settingsAgentModels = null;
   let settingsPrefs = null;
   let settingsAccount = null;
   async function loadSettingsExtras(force) {
@@ -29737,6 +29800,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
     if (force || !settingsPrefs) {
       try { settingsPrefs = (await assimilisApi('/api/settings')) || {}; } catch (_) { settingsPrefs = {}; }
+    }
+    if (force || !settingsAgentModels) {
+      try {
+        const [reg, chosen] = await Promise.all([assimilisApi('/api/agents/registry', undefined, 'GET'), assimilisApi('/api/agents/models', undefined, 'GET'), loadSharedModels(force)]);
+        settingsAgentModels = { agents: ((reg && reg.agents) || []).filter((a) => a.delegatable), chosen: (chosen && chosen.agents) || {} };
+      } catch (_) { settingsAgentModels = { agents: [], chosen: {} }; }
+    }
+    if (force || !settingsVault) {
+      try {
+        const [k, m, a] = await Promise.all([assimilisApi('/api/vault', { op: 'list_keys' }), assimilisApi('/api/vault', { op: 'list_mcp' }),
+          assimilisApi('/api/vault', { op: 'audit', limit: 10 })]);
+        settingsVault = { keys: (k && k.keys) || [], mcp: (m && m.mcp_servers) || {}, audit: (a && a.audit) || [] };
+      } catch (e) { settingsVault = { error: 'The vault could not be opened: ' + (e.message || String(e)) }; }
     }
     await loadDevices();                                    // always fresh: a device may have linked since
     await loadPhones();                                     // and a phone may have paired
@@ -30307,6 +30383,56 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       } catch (e) {
         toast('Key not saved: ' + (e.message || String(e)));
       }
+    },
+
+    async setAgentModel(agent, model) {
+      const m = ((sharedModels && sharedModels.models) || []).find((x) => universalModelId(x) === model);
+      try {
+        const res = await assimilisApi('/api/agents/models', { agent, model, provider: m ? (m.provider_id || '') : '' });
+        if (res && res.ok === false) throw new Error(res.error || 'not saved');
+        settingsAgentModels = null; await loadSettingsExtras(true); renderSettings();
+        toast(model ? agent + ' now uses ' + (m ? m.label : model) : agent + ' now uses the Assimilis chat model');
+      } catch (e) { toast('Not saved: ' + (e.message || String(e))); }
+    },
+
+    async vaultSaveKey(form) {
+      const name = String(form.name.value || '').trim().toUpperCase(), value = String(form.value.value || '').trim();
+      if (!name || !value) { toast('Give the key a NAME and a value'); return; }
+      form.value.value = '';
+      try {
+        const res = await assimilisApi('/api/vault', { op: 'set_key', name, value });
+        if (res && res.ok === false) throw new Error(res.error || 'not saved');
+        settingsVault = null; settingsProviders = null; await loadSettingsExtras(true); renderSettings();
+        toast(name + ' saved in the vault');
+      } catch (e) { toast('Not saved: ' + (e.message || String(e))); }
+    },
+
+    async vaultDeleteKey(name) {
+      if (!window.confirm('Remove ' + name + ' from the vault? Agents and providers using it will stop working.')) return;
+      try { await assimilisApi('/api/vault', { op: 'delete_key', name }); settingsVault = null; await loadSettingsExtras(true); renderSettings(); toast(name + ' removed'); }
+      catch (e) { toast('Not removed: ' + (e.message || String(e))); }
+    },
+
+    async vaultAddMcp(form) {
+      const name = String(form.name.value || '').trim().toLowerCase(), target = String(form.target.value || '').trim();
+      let extra = {};
+      if (String(form.env.value || '').trim()) {
+        try { extra = JSON.parse(form.env.value); } catch (_) { toast('The env / headers box must be JSON, e.g. {"TOKEN": "${vault:MY_TOKEN}"}'); return; }
+      }
+      const server = /^https?:\/\//.test(target) ? { url: target, headers: extra }
+        : { command: target.split(/\s+/)[0], args: target.split(/\s+/).slice(1), env: extra };
+      try {
+        const res = await assimilisApi('/api/vault', { op: 'add_mcp', name, server });
+        if (res && res.ok === false) throw new Error(res.error || 'not added');
+        settingsVault = null; await loadSettingsExtras(true); renderSettings();
+        toast(name + ' added for every agent');
+      } catch (e) { toast('Not added: ' + (e.message || String(e))); }
+    },
+
+    async vaultRemoveMcp(name) {
+      if (!window.confirm('Remove the MCP server ' + name + ' from every agent?')) return;
+      try { await assimilisApi('/api/vault', { op: 'remove_mcp', name }); settingsVault = null; await loadSettingsExtras(true); renderSettings(); toast(name + ' removed'); }
+      catch (e) { toast('Not removed: ' + (e.message || String(e))); }
     },
 
     async removeProviderKey(provider) {

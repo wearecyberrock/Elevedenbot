@@ -19581,6 +19581,14 @@ def handle_post(handler, parsed) -> bool:
         )
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/vault":
+        # The key vault for the signed-in owner (api/key_vault.py): keys and MCP servers every agent gets.
+        from api import key_vault
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = key_vault.handle(b, caller="owner", owner=True)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/agents/hub":
         # The agent hub for the signed-in owner (Delegation object, Core): submit, check, board, cancel, retry.
         from api import agent_hub

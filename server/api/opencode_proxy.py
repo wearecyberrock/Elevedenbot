@@ -536,9 +536,21 @@ def write_runtime_opencode_config(providers: dict[str, dict] | None = None, defa
     chosen_default = _fallback_default_model(provs, default_model)
     if chosen_default:
         doc["model"] = chosen_default
+    mcp: dict[str, Any] = {}
+    try:  # the owner's MCP servers from the key vault, then the hub
+        from api import key_vault
+        for name, spec in key_vault.mcp_servers().items():
+            mcp[name] = ({"type": "remote", "url": spec["url"], "headers": spec.get("headers", {}), "enabled": True}
+                         if spec.get("url") else
+                         {"type": "local", "command": [spec["command"], *spec.get("args", [])],
+                          "environment": spec.get("env", {}), "enabled": True})
+    except Exception as exc:
+        logger.debug("vault MCP servers for OpenCode: %s", exc)
     hub = hub_mcp_entry()
     if hub:
-        doc["mcp"] = {"assimilis-hub": hub}
+        mcp["assimilis-hub"] = hub
+    if mcp:
+        doc["mcp"] = mcp
     # Delegated jobs run as the "assimilis-hub" agent: nobody is there to answer "ask", so it may edit files and run
     # commands inside its job folder without stopping (owner, 2026-11-29). The owner's own sessions stay ask-first.
     doc["agent"] = {HUB_AGENT: {

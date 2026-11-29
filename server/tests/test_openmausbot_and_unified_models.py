@@ -256,7 +256,8 @@ def test_hermes_agent_delegation_plugin_registers_tools():
 
         plug.register(FakeCtx())
         assert set(registered.keys()) == {"list_assimilis_agents", "delegate_to_agent", "check_agent_run",
-                                          "post_run_note", "read_run_notes", "memory_recall", "memory_remember"}
+                                          "post_run_note", "read_run_notes", "memory_recall", "memory_remember",
+                                          "vault_list_keys", "vault_get_key"}
         out = json.loads(registered["list_assimilis_agents"][2]({"category": "personal"}))
         assert out["ok"] is True
         assert any(a["id"] == "openmausbot" for a in out["agents"])

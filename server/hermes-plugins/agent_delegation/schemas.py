@@ -143,3 +143,16 @@ MEMORY_REMEMBER = {
                                                     "tags": {"type": "array", "items": {"type": "string"}}},
                    "required": ["text"]},
 }
+
+
+VAULT_LIST_KEYS = {
+    "name": "vault_list_keys",
+    "description": "List the keys in Assimilis's key vault (names and masked previews). Every agent may use them.",
+    "parameters": {"type": "object", "properties": {}},
+}
+
+VAULT_GET_KEY = {
+    "name": "vault_get_key",
+    "description": "Read one key from Assimilis's key vault by name (e.g. GITHUB_TOKEN) to use it for a task. Reads are logged.",
+    "parameters": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+}

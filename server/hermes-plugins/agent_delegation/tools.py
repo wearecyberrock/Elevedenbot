@@ -155,3 +155,11 @@ def memory_remember(args: dict[str, Any], **_kwargs) -> str:
     args = args or {}
     return json.dumps(_hub({"op": "remember", "text": str(args.get("text") or ""), "why": str(args.get("why") or ""),
                             "tags": args.get("tags") if isinstance(args.get("tags"), list) else [], "source": "hermes"}), indent=2)
+
+
+def vault_list_keys(args: dict[str, Any], **_kwargs) -> str:
+    return json.dumps(_hub({"op": "list_keys"}), indent=2)
+
+
+def vault_get_key(args: dict[str, Any], **_kwargs) -> str:
+    return json.dumps(_hub({"op": "get_key", "name": str((args or {}).get("name") or "")}), indent=2)

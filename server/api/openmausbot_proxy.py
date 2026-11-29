@@ -255,6 +255,16 @@ def _seed_config_before_boot(default_model: str = "") -> dict[str, Any]:
         servers = cfg.get("mcpServers") if isinstance(cfg.get("mcpServers"), dict) else {}
         servers["assimilis-hub"] = {"command": hub["command"], "args": hub["args"], "enabled": True,
                                     "env": {k: v for k, v in hub["env"].items() if v}}
+        from api import key_vault
+        owned = set(cfg.get("assimilisVaultMcp") or [])
+        vault_servers = key_vault.mcp_servers()
+        for name in owned - set(vault_servers):
+            servers.pop(name, None)
+        for name, spec in vault_servers.items():
+            servers[name] = ({"type": "http", "url": spec["url"], "headers": spec.get("headers", {}), "enabled": True}
+                             if spec.get("url") else
+                             {"command": spec["command"], "args": spec.get("args", []), "env": spec.get("env", {}), "enabled": True})
+        cfg["assimilisVaultMcp"] = sorted(vault_servers)
         cfg["mcpServers"] = servers
     except Exception as exc:
         logger.debug("OpenMausBot hub MCP: %s", exc)

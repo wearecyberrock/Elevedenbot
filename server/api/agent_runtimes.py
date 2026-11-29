@@ -76,7 +76,8 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
         f" run {run_id}, and read the run's board with read_notes. Do not hand the whole job back to the agent that"
         " gave it to you.\n"
         "Assimilis has one memory for every agent: search it with recall, and save lasting facts (about the owner,"
-        " their work, decisions) with remember. Never put keys or passwords in memory.\n\n"
+        " their work, decisions) with remember. Never put keys or passwords in memory.\n"
+        "Keys (API keys, tokens) are in the Assimilis key vault: list_keys, then get_key when this job needs one.\n\n"
     )
 
 
@@ -171,6 +172,16 @@ def hub_mcp_command(agent_id: str, run_id: str) -> dict:
     return {"command": shutil.which("python3") or "python3", "args": [str(script)], "env": env}
 
 
+def _vault_mcp() -> dict:
+    """The owner's MCP servers from the key vault (api/key_vault.py), for CLI agents' per-run config."""
+    try:
+        from api import key_vault
+        return key_vault.mcp_servers()
+    except Exception as exc:
+        logger.debug("vault MCP servers: %s", exc)
+        return {}
+
+
 def _run_cli(cmd: list[str], *, cwd: str, env: dict, timeout: int) -> tuple[int, str, str]:
     proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
     return proc.returncode, proc.stdout or "", proc.stderr or ""
@@ -183,8 +194,13 @@ def run_claude_code(task: str, *, run_id: str, workdir: str, model: str = "", no
         raise AgentUnavailable("claude-code", "Claude Code is not installed on this server",
                                "install it (npm i -g @anthropic-ai/claude-code) and run `claude` once to sign in")
     mcp = hub_mcp_command("t3code", run_id)
+    servers = {}
+    for name, spec in _vault_mcp().items():
+        servers[name] = ({"type": "http", "url": spec["url"], "headers": spec.get("headers", {})} if spec.get("url")
+                         else {"command": spec["command"], "args": spec.get("args", []), "env": spec.get("env", {})})
+    servers["assimilis-hub"] = mcp
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
-        json.dump({"mcpServers": {"assimilis-hub": mcp}}, fh)
+        json.dump({"mcpServers": servers}, fh)
         mcp_file = fh.name
     try:
         cmd = [exe, "-p", task, "--output-format", "json", "--mcp-config", mcp_file,
@@ -216,8 +232,28 @@ def run_claude_code(task: str, *, run_id: str, workdir: str, model: str = "", no
     return {"text": text, "via": "claude-code", "model": model or "claude (your plan)"}
 
 
+def _local_base_url(provider: str) -> str:
+    """The Ollama / LM Studio address Assimilis uses (Settings → Local models), for Codex's local mode."""
+    try:
+        from api.config import get_config
+        cfg = get_config() or {}
+        url = str(((cfg.get("providers") or {}).get(provider) or {}).get("base_url") or "")
+        if url:
+            return url.rstrip("/") if url.rstrip("/").endswith("/v1") else url.rstrip("/") + "/v1"
+    except Exception:
+        pass
+    return "http://127.0.0.1:11434/v1" if provider == "ollama" else "http://127.0.0.1:1234/v1"
+
+
+def local_model(model: str) -> tuple[str, str]:
+    """('ollama' | 'lmstudio', model name) for a local model id (@ollama:llama3.2, ollama:qwen2.5-coder), else ('', '')."""
+    m = re.match(r"^@?(ollama|lmstudio|lm-studio):(.+)$", str(model or "").strip(), re.I)
+    return ((m.group(1).lower().replace("lm-studio", "lmstudio"), m.group(2)) if m else ("", ""))
+
+
 def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
-    """Codex, headless (``codex exec``), signed in with the owner's ChatGPT plan. Writes stay in workdir."""
+    """Codex, headless (``codex exec``), signed in with the owner's ChatGPT plan, or on a local model (Ollama / LM
+    Studio, Codex's --oss mode, no plan needed). Writes stay in workdir."""
     exe = _cli("codex")
     if not exe:
         raise AgentUnavailable("codex", "Codex is not installed on this server",
@@ -230,13 +266,28 @@ def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: No
     ]
     for k, v in mcp["env"].items():
         cfg += ["-c", f"mcp_servers.assimilis-hub.env.{k}={json.dumps(v)}"]
+    for name, spec in _vault_mcp().items():
+        if spec.get("url"):
+            cfg += ["-c", f"mcp_servers.{name}.url={json.dumps(spec['url'])}"]
+        else:
+            cfg += ["-c", f"mcp_servers.{name}.command={json.dumps(spec['command'])}",
+                    "-c", f"mcp_servers.{name}.args={json.dumps(spec.get('args', []))}"]
+            for k, v in (spec.get("env") or {}).items():
+                cfg += ["-c", f"mcp_servers.{name}.env.{k}={json.dumps(v)}"]
     cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-C", workdir,
            "--output-last-message", str(out_file), *cfg]
-    if model:
-        cmd += ["-m", model]
+    env = dict(os.environ)
+    provider, local = local_model(model)
+    if provider:
+        cmd += ["--oss", "--local-provider", provider, "-m", local]
+        env["CODEX_OSS_BASE_URL"] = _local_base_url(provider)
+        note(f"Codex is working on your local model ({provider}: {local})…")
+    else:
+        if model:
+            cmd += ["-m", model]
+        note("Codex is working (your ChatGPT plan)…")
     cmd.append(task)
-    note("Codex is working (your ChatGPT plan)…")
-    code, out, err = _run_cli(cmd, cwd=workdir, env=dict(os.environ), timeout=CLI_TIMEOUT_S)
+    code, out, err = _run_cli(cmd, cwd=workdir, env=env, timeout=CLI_TIMEOUT_S)
     try:
         text = out_file.read_text(encoding="utf-8").strip()
     except OSError:
@@ -249,12 +300,15 @@ def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: No
         if re.search(r"(log ?in|sign ?in|auth|credential)", msg, re.I):
             raise AgentUnavailable("codex", "not signed in", "run `codex login` on the server")
         raise RuntimeError(f"Codex failed: {msg}")
-    return {"text": text or out.strip()[-4000:], "via": "codex", "model": model or "codex (your plan)"}
+    return {"text": text or out.strip()[-4000:], "via": "codex", "model": model or "codex (your plan)",
+            **({"local": True} if provider else {})}
 
 
 def run_t3code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
     """T3 Code's engines: the one the model choice names first (claude / codex), then the other on a limit."""
     pick = (model or "").lower()
+    if local_model(model)[0]:  # a local model (Ollama / LM Studio): Codex runs it, no plan or key needed
+        return run_codex(task, run_id=run_id, workdir=workdir, model=model, note=note)
     order = ["codex", "claude"] if pick.startswith(("codex", "gpt", "openai")) else ["claude", "codex"]
     sub_model = model.split(":", 1)[1] if ":" in model else ""
     reasons = []

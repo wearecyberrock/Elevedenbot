@@ -11,3 +11,5 @@ provides_tools:
   - read_run_notes
   - memory_recall
   - memory_remember
+  - vault_list_keys
+  - vault_get_key
