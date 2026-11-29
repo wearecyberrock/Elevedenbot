@@ -1,6 +1,6 @@
 // End to end (needs a display; on Linux run it under xvfb-run): Assimilis Desktop against a stand-in Assimilis
 // server. Proves the quick box asks the World and gets the answer, voice goes through the World's transcriber,
-// the World window refuses other sites, and the character cycles tentacles > eye > tentacles.
+// the World window refuses other sites, and the character is the Core's particle orb (V2: no eye, no mascot).
 //   npm i --no-save electron@45.3.2 playwright && xvfb-run -a node test/electron.e2e.js
 const http = require('http');
 const fs = require('fs');
@@ -117,12 +117,12 @@ const WORLD = `<!doctype html><title>World</title><script>
       throw new Error('no window ' + name);
     };
     const buddy = await find('buddy.html');
-    await buddy.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'eye');
-    assert.strictEqual(await buddy.evaluate(() => document.querySelectorAll('img, canvas').length), 0);   // no mascot
-    assert.ok(await buddy.evaluate(() => document.querySelectorAll('#buddy svg rect').length > 10));   // the eye and its pixels
+    await buddy.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'particles');
+    assert.strictEqual(await buddy.evaluate(() => document.querySelectorAll('img').length), 0);   // no mascot
+    assert.strictEqual(await buddy.evaluate(() => document.querySelectorAll('#buddy canvas.as-particle-orb').length), 1);   // the Core's orb
     await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().includes('buddy.html')); w.webContents.send('buddy:style', 'pixel'); });
     await buddy.waitForFunction(() => window.__buddyLook() === 'pixel');
-    console.log('ok the character is the eye (no tentacles), with looks');
+    console.log('ok the character is the particle orb (no eye, no mascot), with looks');
 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length);
     await app.evaluate(({ ipcMain }) => ipcMain.emit('assimilis:quick', { senderFrame: { url: 'file:///x' } }, false));
@@ -491,7 +491,7 @@ const WORLD = `<!doctype html><title>World</title><script>
       throw new Error('no window ' + name);
     };
     const buddy2b = await find2b('buddy.html');
-    await buddy2b.waitForFunction(() => window.__buddyMode && window.__buddyMode() === 'eye');
+    await buddy2b.waitForFunction(() => window.__buddyMode && !!window.__buddyMode());
     await buddy2b.click('#buddy');
     const q2b = await find2b('quick.html');
     await q2b.waitForFunction(() => document.querySelectorAll('#answer .msg.user').length >= 2 && document.querySelectorAll('#answer .msg.assistant').length >= 2, null, { timeout: 8000 });
@@ -503,13 +503,20 @@ const WORLD = `<!doctype html><title>World</title><script>
   }
 
   // ---------- The full Assimilis on this computer (the bundled runtime; built by scripts/build-runtime.sh) ----------
-  if (process.env.ASSIMILIS_RUNTIME) {
+  if (process.env.ASSIMILIS_RUNTIME) {   // the runtime folder (scripts/build-runtime.sh), e.g. ASSIMILIS_RUNTIME=$PWD/runtime
     const profile3 = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-desktop-e2e-here-'));
     fs.writeFileSync(path.join(profile3, 'settings.json'), JSON.stringify({ welcomed: true, lastBriefing: '2000-1-1' }));
     const app3 = await electron.launch({ executablePath: require('electron'), args: [ROOT, '--no-sandbox', `--user-data-dir=${profile3}`], env: Object.assign({}, process.env, { NODE_OPTIONS: '' }) });
     try {
+      // First run on this computer: the owner sets the one Assimilis password (V2 accounts service).
+      let owner3 = null;
+      for (let i = 0; i < 120 && !owner3; i++) { owner3 = app3.windows().find((p) => p.url().includes('owner.html')); if (!owner3) await new Promise((r) => setTimeout(r, 250)); }
+      assert.ok(owner3, 'the first run asks for the owner password');
+      await owner3.fill('#pw', 'E2E-owner-password-1');
+      await owner3.fill('#pw2', 'E2E-owner-password-1');
+      await owner3.click('button[type=submit]');
       let world3 = null;
-      for (let i = 0; i < 240 && !world3; i++) { world3 = app3.windows().find((p) => /^http:\/\/127\.0\.0\.1:\d+\/$/.test(p.url())); if (!world3) await new Promise((r) => setTimeout(r, 500)); }
+      for (let i = 0; i < 240 && !world3; i++) { world3 = app3.windows().find((p) => /^http:\/\/127\.0\.0\.1:\d+\/(world\b.*)?$/.test(p.url())); if (!world3) await new Promise((r) => setTimeout(r, 500)); }
       assert.ok(world3, 'the World from this computer loaded');
       await world3.waitForFunction(() => window.AssimilisWorld && window.AssimilisWorld.usage, null, { timeout: 60000 });
       const u3 = await world3.evaluate(() => window.AssimilisWorld.usage());
