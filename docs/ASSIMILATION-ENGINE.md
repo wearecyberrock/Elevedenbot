@@ -30,9 +30,8 @@ decides.
 
 ## The scheduled jobs
 
-These are ordinary Hermes jobs. To see them, say "show my tasks" in the Core (the Scheduled Tasks panel); the owner
-can run, pause or delete them there. A deleted
-job is not added again.
+These are ordinary Hermes jobs. To see them, say "show my tasks" in the Core (the Scheduled Tasks panel). The owner
+can run, pause or delete them there; a deleted job is not added again.
 
 | Job | When (server time) |
 |---|---|
