@@ -12,6 +12,16 @@ retired: never build on it. Deploy only through git (`deploy/vps/deploy.sh` on t
 2. **Wha Gwan alerts reach the phone reliably**: WhatsApp first, with Gmail and Web Push as fallbacks.
 3. **No phantom XP** from imported money (Gmail or statements).
 
+## Update (later on 2026-11-30)
+
+- The repos are public now, so the mobile CI runs.
+- `Assimilis-mobile`: `chore/remove-hes` is merged to `main`. Every green `main` build publishes a release
+  `build-N` with `assimilis-mobile-N-arm64.apk`.
+- `hes-mobile`: ported to the real V2 routes, with releases the same way (`hes-mobile-N-arm64.apk`).
+- agentsar (`wearecyberrock/agentsar`): "Assimilis Mobile" and "HES Mobile" cards. Their passkey downloads take the
+  newest `*-arm64.apk` from each repo's releases.
+- **This PR still needs the owner to merge it**, then a `deploy/vps/deploy.sh` on the server.
+
 ## State at handoff
 
 | Repo / branch | State | Next step |
