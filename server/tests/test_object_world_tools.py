@@ -70,15 +70,12 @@ def test_only_pages_that_allow_framing_are_embedded():
 def test_four_moved_tools_work_natively_in_the_world():
     specs = block("const APP_SPECS = {", "\n  };")
     assert "?tool=" not in JS
-    for tool in ("carmic", "quantgent", "agent-reach", "opencode"):
+    for tool in ("carmic", "agent-reach", "opencode"):
         key = f"'{tool}':" if f"'{tool}':" in specs else f"{tool}:"
         line = specs[specs.index(key):]
         line = line[:line.index("}")]
         assert "native: true" in line, tool
     for marker in (
-        "function buildQuantgentHtml(obj)",
-        "/api/assimilis/quantgent/status",
-        "/api/assimilis/quantgent/control/",
         "function buildAgentReachHtml(obj)",
         "/api/assimilis/agent-reach/overview",
         "/api/assimilis/agent-reach/query",

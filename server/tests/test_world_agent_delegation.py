@@ -86,7 +86,7 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
 
     esc = _extract("escHtml")
     js_str = _extract("jsStr")
-    section = JS[JS.index("  const AAIO_PICKER_SHAPES = ["):JS.index("  // ---- Quantgent: Deriv trading desk")]
+    section = JS[JS.index("  const AAIO_PICKER_SHAPES = ["):JS.index("  // ---- Agent Reach: 14-platform")]
     app_report = _extract("appReport")
     out = _node(f"""
     global.window = {{ AllAgentsInOne: require({json.dumps(str(AAIO_JS))}) }};
