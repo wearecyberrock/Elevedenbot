@@ -16,6 +16,15 @@ class RecordingHub:
  def messages(self,actor,account_id=None):self.record('messages',actor,account_id);return []
  def enqueue(self,actor,data):self.record('enqueue',actor,data);return {'status':'queued_local'}
 
+class LinkedHub(RecordingHub):
+ def accounts(self,actor):
+  self.record('accounts',actor)
+  return [{'id':'qr-1','label':'My phone','channel':'whatsapp','connection_mode':'qr'},
+          {'id':'cloud-1','label':'Shop','channel':'whatsapp','connection_mode':'cloud'}]
+ def link_status(self,actor,account_id):
+  self.record('link_status',actor,account_id)
+  return {'account_id':account_id,'enabled':True,'state':'connected','number':'+18765550100'}
+
 class WahGwanApiTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'));self.store=Store(self.tmp.name,'SHAKIRCREATOR')
@@ -56,5 +65,18 @@ class WahGwanApiTests(unittest.TestCase):
   self.assertEqual(self.call('GET','/v1/wahgwan/messages',token=self.token,query='tenant_id=foreign')[0],400)
   self.assertEqual(self.call('POST','/v1/wahgwan/send',{},token=self.token)[0],404)
   self.assertEqual(self.call('GET','/v1/wahgwan/credentials',token=self.token)[0],404)
+
+ def test_alert_health_is_scoped_and_status_keeps_its_contract(self):
+  self.hub=LinkedHub();self.app=Application(self.store,origin='https://fixture.invalid',hub=self.hub)
+  self.assertEqual(self.call('GET','/v1/wahgwan/alert-health')[0],401)
+  self.assertEqual(self.call('GET','/v1/wahgwan/status',token=self.token)[1]['status']['transports_active'],0)
+  code,data=self.call('GET','/v1/wahgwan/alert-health',token=self.token)
+  self.assertEqual(code,200)
+  health=data['status']
+  self.assertEqual([l['account_id'] for l in health['lines']],['qr-1'])
+  self.assertTrue(health['whatsapp_online']);self.assertFalse(health['fallback_active'])
+  self.assertEqual((health['web_push_devices'],health['gmail_ok']),(0,False))
+  self.assertTrue(all(c[1]['id']==self.user['id'] for c in self.hub.calls if c[0] in ('accounts','link_status')))
+  self.assertEqual(self.call('GET','/v1/wahgwan/alert-health',token=self.token,query='all=1')[0],400)
 
 if __name__=='__main__':unittest.main()

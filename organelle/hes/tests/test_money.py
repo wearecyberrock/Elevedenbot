@@ -195,6 +195,22 @@ class LedgerTest(StoreCase):
         a = next(m for g in groups.values() if isinstance(g, list) for m in g if m.get('key') == 'materials.wealth')
         self.assertEqual(a['progress'], 2)
 
+    def test_imported_income_shows_on_wealth_but_earns_no_xp(self):
+        self.store.command(A, 'hes budget food 15000')
+        self.store.apply_ops(A, [dict(op='money', direction='in', amount=60000, merchant='Employer', via='gmail',
+                                      ref='pay-1', confidence=0.99)], 'agent')
+        with self.store._tx() as db:
+            uid = A['id']
+            subj = self.store._subject(db, uid)
+            m = dict(key='materials.wealth')
+            shown = self.store._money_progress(db, uid, subj, m, self.clock())
+            mine = self.store._money_progress(db, uid, subj, dict(key='materials.wealth'), self.clock(), person_only=True)
+        self.assertEqual((shown, mine), (2, 1))
+        self.log('got paid 60000')
+        with self.store._tx() as db:
+            mine = self.store._money_progress(db, uid, subj, dict(key='materials.wealth'), self.clock(), person_only=True)
+        self.assertEqual(mine, 2)
+
     def test_budget_ping_once_a_month(self):
         self.store.command(A, 'hes budget food 2000')
         self.log('spent 1800 on lunch')
