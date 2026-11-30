@@ -1,0 +1,8 @@
+name: assimilis_evolution
+version: 1.0.0
+description: The Assimilation Engine - assimilate repos, packages, apps and websites; keep a journal of corrections, bugs, lessons and research; write the weekly evolution report; carry the owner's corrections into every new chat
+provides_tools:
+  - assimilate
+  - evolution_log
+  - evolution_recent
+  - evolution_report

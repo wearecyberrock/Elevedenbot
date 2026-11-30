@@ -1,0 +1,2 @@
+{ "name": "assimilis-engine", "private": true, "type": "module", "description": "One front door for assimilation: repos, packages, apps and websites through the digestion pipeline.",
+  "scripts": { "test": "node --test test/*.test.mjs" }, "license": "MIT" }
