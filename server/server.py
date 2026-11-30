@@ -693,6 +693,15 @@ def main() -> None:
     except Exception as e:
         print(f'[!!] WARNING: Plugin loading failed: {e}', flush=True)
 
+    try:  # Assimilation Engine: Hermes's scheduler + curator, the evolution jobs, REA (api/assimilation_engine.py)
+        from api.assimilation_engine import start as _start_assimilation
+        _ae = _start_assimilation()
+        print(f"[ok] Assimilation engine: scheduler {'on' if _ae.get('cron') else 'off'}"
+              f"{', added jobs: ' + ', '.join(_ae['jobs']) if _ae.get('jobs') else ''}"
+              f"{', REA registered' if _ae.get('rea') else ''}", flush=True)
+    except Exception as e:
+        print(f'[!!] WARNING: Assimilation engine failed to start: {e}', flush=True)
+
     _abort_if_already_serving(HOST, PORT)
     httpd = QuietHTTPServer((HOST, PORT), Handler)
     from api.gateway_chat import resume_gateway_runs_after_restart; resume_gateway_runs_after_restart()  # bound, not yet serving

@@ -35,6 +35,9 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 | Carmic: engine side (long export, clips) | `webui/api/world_carmic_export.py`, `world_clips.py`, `world_clips_worker.py` → `server/api/` (their routes were already in `server/api/routes.py`). V2 change: `world_clips.py` also finds the caption font in the editor's source, for a machine that has not built the editor yet | copied |
 | Carmic: engine tests | `webui/tests/test_carmic_limits.py`, `test_world_carmic_export.py`, `test_world_clips.py` → `server/tests/` (unchanged). `test_assimilis_carmic.cjs` and `test_world_carmic_lease.py` came with stage 1; the first is rewritten for V2 (it read a server-only file) | copied |
 | Carmic: the screen (Editor and Clips tabs, the editor lease, clips to Vault and canvas) | already in `webui/static/assimilis-notes.js` → `server/static/assimilis-notes.js` (came with the canvas in stage 1; the Carmic lines are V1's) | copied |
+| Assimilation engine (owner's order, 2026-11-30) | `components/assimilis-engine/` (`engine.mjs`, `lib/digest.mjs`, `lib/sitecopy.mjs`, tests, fixtures, `README.md`, `PLAN.md`) → `components/assimilis-engine/`. V2 changes: evidence goes to `$ASSIMILIS_HOME/assimilation/` instead of the repo, binaries go to the REA MCP, `--json` output. Its V1 `skill/assimilation-plus` is replaced by the Hermes skill `assimilation-engine` | copied |
+| Engine licence and scan checks | `ElevEden Platform/anansi/lib/license.mjs`, `scan.mjs` (unchanged) and the licence policy from `util.mjs` → `components/assimilis-engine/lib/` | copied |
+| REA skill (MIT, morluto/rea) | `rea/.agents/skills/reverse-engineer-anything/` (`SKILL.md`, `references/`) and `rea/LICENSE` → `hermes-agent/skills/software-development/reverse-engineer-anything/`. V2 change: short description and credits in the frontmatter (Hermes's skill rules). REA itself is not copied: Hermes runs `npx -y rea-agents@7.0.0 mcp` | copied |
 
 ## From other repos
 

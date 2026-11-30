@@ -399,6 +399,24 @@ one key vault; part 3: sharing models, memory and keys with the phone).
     What still fails on `main` is mostly upstream Hermes WebUI tests for the classic `index.html` page V2 replaced, and
     tests for retired V1 plugins and business kits; none is a regression from this pass.
 
+## The Assimilation Engine (owner's order, 2026-11-30)
+
+The engine assimilates anything, researches AI weekly, and learns from corrections. See
+`docs/ASSIMILATION-ENGINE.md`.
+
+- [x] V1's engine brought over (`components/assimilis-engine/`). Its evidence now goes to the data folder, and
+      binaries go to REA.
+- [x] Agent tools: `assimilate`, `evolution_log`, `evolution_recent`, `evolution_report`. The owner's standing
+      corrections start every new chat (plugin `assimilis_evolution`).
+- [x] Skills: `assimilation-engine`, `assimilis-evolution`, and REA's `reverse-engineer-anything` (MIT).
+- [x] Bug: no Hermes cron job or curator ever ran in V2, because no gateway was started. The server now runs
+      Hermes's ticker and curator.
+- [x] The evolution jobs: a daily research scan, a nightly corrections review and a weekly report in Notes
+      (`Assimilation/Weekly/`).
+- [x] REA registered as an MCP server in Hermes (`npx -y rea-agents@7.0.0 mcp`).
+- [ ] First real weekly report reviewed by the owner (after the deploy).
+- [ ] A Weekly tab in Notes or the Core that shows the latest report (small UI slice).
+
 ## Later (one at a time, each polished first)
 Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)
 
