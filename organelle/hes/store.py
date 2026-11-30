@@ -2175,9 +2175,14 @@ class HesStore:
         if person_only and m['key'] == 'no-spend':
             return 0
         if m['key'] == 'materials.wealth':
-            # The Wealth assessment measures the ledger itself (30 days of data), so imports count as proof.
+            # Progress shows full ledger (including imports), but person_only gates XP/AP behind
+            # user confirmation so passive Gmail/statement imports never award phantom XP.
             _, budgets = self._money_conf(subj)
-            m['steps'] = MO.wealth_steps(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)), budgets, tz)
+            rows = self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',))
+            m['steps'] = MO.wealth_steps(rows, budgets, tz)
+            if person_only:
+                confirmed_rows = [e for e in rows if e.get('source') not in engine.PASSIVE_SOURCES]
+                return sum(1 for x in MO.wealth_steps(confirmed_rows, budgets, tz) if x['done'])
             return sum(1 for x in m['steps'] if x['done'])
         lo, hi = m['window']
         rows = self._money_rows(db, uid, lo, hi, ('applied',))

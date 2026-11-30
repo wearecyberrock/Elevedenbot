@@ -310,6 +310,47 @@ class Application:
                 return 405,{'error':'method_not_allowed'}
             from engine import adapters
             return 200,{'channels':adapters.channels()}
+        if resource=='status':
+            # Wha Gwan health: WhatsApp line(s) online/offline, Gmail, Web Push.
+            if env.get('QUERY_STRING'):
+                raise ValueError('Status query fields prohibited')
+            if method!='GET':
+                return 405,{'error':'method_not_allowed'}
+            lines = hub.linked_accounts()
+            creator_scope = hub._scope({'id': self.store.creator_id}) if self.link else None
+            wa_lines = []
+            for a in lines:
+                number = a.get('phone_number') or a.get('number') or ''
+                wa_lines.append({
+                    'account_id': a.get('id') or a.get('account_id'),
+                    'number': number,
+                    'online': bool(a.get('online') or a.get('connected')),
+                    'label': a.get('label') or a.get('name') or number,
+                })
+            whatsapp_online = any(l['online'] for l in wa_lines)
+            # Push: check if at least one Web Push subscription exists for the creator.
+            hes_link = getattr(self.link, 'hes', None) if self.link else None
+            push_subs = hes_link.push_subscriptions(self.store.creator_id) if hes_link and hasattr(hes_link, 'push_subscriptions') else []
+            # Gmail bridge: check if the creator has Google OAuth or AgentMail configured.
+            creator_env = self.store.tool_env(self.store.creator_id) if hasattr(self.store, 'tool_env') else {}
+            gmail_ok = bool(
+                (creator_env.get('AGENTMAIL_API_KEY') and creator_env.get('AGENTMAIL_INBOX_ID'))
+                or (creator_env.get('GOOGLE_BRIDGE_URL') and creator_env.get('GOOGLE_BRIDGE_TOKEN'))
+            )
+            return 200, {
+                'status': {
+                    'whatsapp_online': whatsapp_online,
+                    'lines': wa_lines,
+                    'web_push_devices': len(push_subs),
+                    'gmail_ok': gmail_ok,
+                    'fallback_active': not whatsapp_online,
+                    'note': (
+                        'WhatsApp online — alerts reach your phone directly.'
+                        if whatsapp_online else
+                        'WhatsApp offline — alerts are falling back to Gmail. Scan the QR on the Wha Gwan page to reconnect.'
+                    ),
+                }
+            }
         if resource=='system':
             # Platform totals only; the hub checks developer/admin clearance itself.
             if env.get('QUERY_STRING'):
