@@ -22,6 +22,9 @@ from .schema import (CapacityError, ConflictError, MAX_ACTIVE, MAX_AGENT_MODULES
 from .sensors import ai_dependency, sleep as sleep_sensor, social, timetable, vocabulary, writing
 from .sensors.wa_activity import BUCKET, bucket, is_agent_text
 
+# Money entries the person made themselves (typed, told the agent, a receipt photo); imports are not proof.
+PERSON_MONEY_SOURCES = ('manual', 'agent', 'photo')
+
 log = logging.getLogger('hes')
 MONTH = re.compile(r'^\d{4}-(0[1-9]|1[0-2])$')
 MONEY_DATE = re.compile(r'^(?:(\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?|(\d{1,2}:\d{2}))$')
@@ -2175,14 +2178,19 @@ class HesStore:
         if person_only and m['key'] == 'no-spend':
             return 0
         if m['key'] == 'materials.wealth':
-            # The Wealth assessment measures the ledger itself (30 days of data), so imports count as proof.
+            # Progress shows the full ledger (imports included), but XP/AP (person_only) counts only entries
+            # the person made, so Gmail/statement imports never award phantom XP.
             _, budgets = self._money_conf(subj)
-            m['steps'] = MO.wealth_steps(self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',)), budgets, tz)
+            rows = self._money_rows(db, uid, now - 30 * DAY, now + 1, ('applied',))
+            m['steps'] = MO.wealth_steps(rows, budgets, tz)
+            if person_only:
+                rows = [e for e in rows if e.get('source') in PERSON_MONEY_SOURCES]
+                return sum(1 for x in MO.wealth_steps(rows, budgets, tz) if x['done'])
             return sum(1 for x in m['steps'] if x['done'])
         lo, hi = m['window']
         rows = self._money_rows(db, uid, lo, hi, ('applied',))
         if person_only:
-            rows = [e for e in rows if e.get('source') in ('manual', 'agent', 'photo')]
+            rows = [e for e in rows if e.get('source') in PERSON_MONEY_SOURCES]
         days = {local(e['at'], tz).date() for e in rows}
         if m['key'] == 'money-days':
             return len(days)

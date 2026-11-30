@@ -1526,13 +1526,24 @@ class LinkService:
                 log.warning('HES popup channel failed; other channels continue')
         if channel == 'all' and line and chosen['whatsapp']:
             marked = text if text.startswith(HES_MARK) else HES_MARK + text
-            try:
-                dest_number = '+18763293677' if (user_id == self.store.creator_id and line[1].endswith('8090451')) else line[1]
-                state = self.hub.engine_context(line[0], 'wa:' + dest_number)
-                result = self.send_text({'id': user_id}, state, 'wa:' + dest_number, dest_number, None, marked)
-                sent += int(bool((result or {}).get('ok')))
-            except Exception:
-                log.warning('HES WhatsApp channel failed; other channels continue')
+            dest_number = '+18763293677' if (user_id == self.store.creator_id and line[1].endswith('8090451')) else line[1]
+            wa_ok = False
+            last_err = None
+            for attempt in range(2):
+                try:
+                    state = self.hub.engine_context(line[0], 'wa:' + dest_number)
+                    result = self.send_text({'id': user_id}, state, 'wa:' + dest_number, dest_number, None, marked)
+                    if (result or {}).get('ok'):
+                        wa_ok = True
+                        break
+                except Exception as exc:
+                    last_err = exc
+                if attempt == 0:
+                    time.sleep(0.5)
+            if wa_ok:
+                sent += 1
+            else:
+                log.warning('HES WhatsApp channel failed after retry (%s); other channels continue', last_err)
         if channel == 'all' and chosen['email'] and self.hes_email(user_id, notice):
             sent += 1
         if channel == 'email' and chosen['email'] and self.hes_escalate_email(user_id, notice, time.time() if now is None else now):

@@ -60,6 +60,32 @@ class ChannelTests(unittest.TestCase):
                                              line=(self.account['id'], '+18765550100')), 2)
         self.assertEqual((len(pushes), len(mails)), (1, 1))
 
+    def test_whatsapp_is_retried_once_before_falling_back(self):
+        self.link()
+        pushes, mails = self.collect()
+        tries = []
+        def flaky(*args, **kwargs):
+            tries.append(1)
+            if len(tries) == 1:
+                raise RuntimeError('fixture transient failure')
+            return dict(ok=True)
+        self.service.send_text = flaky
+        with patch('wahgwan_link.time.sleep'):
+            self.assertEqual(self.service.notify(self.owner_user['id'], {'text': 'Check in'},
+                                                 line=(self.account['id'], '+18765550100')), 3)
+        self.assertEqual(len(tries), 2)
+
+    def test_whatsapp_setup_failure_still_lets_email_run(self):
+        self.link()
+        _, mails = self.collect()
+        def broken(*args):
+            raise RuntimeError('fixture engine context failure')
+        self.service.hub.engine_context = broken
+        with patch('wahgwan_link.time.sleep'):
+            self.assertEqual(self.service.notify(self.owner_user['id'], {'text': 'Check in'},
+                                                 line=(self.account['id'], '+18765550100')), 2)
+        self.assertEqual(len(mails), 1)
+
     def test_one_broken_channel_does_not_block_the_others(self):
         self.link()
         _, mails = self.collect()

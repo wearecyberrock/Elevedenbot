@@ -501,6 +501,29 @@ class Application:
                 return 405,{'error':'method_not_allowed'}
             from engine import adapters
             return 200,{'channels':adapters.channels()}
+        if resource=='alert-health':
+            # Wha Gwan health for the asking person only: their WhatsApp line(s), Gmail and Web Push.
+            if env.get('QUERY_STRING'):
+                raise ValueError('Alert health query fields prohibited')
+            if method!='GET':
+                return 405,{'error':'method_not_allowed'}
+            lines=[]
+            for a in hub.accounts(actor):
+                if a.get('channel')!='whatsapp' or a.get('connection_mode')!='qr' or not a.get('id'):
+                    continue
+                link=hub.link_status(actor,a['id'])
+                lines.append({'account_id':a['id'],'label':a.get('label') or '','number':link['number'] or '',
+                              'state':link['state'],'online':link['state']=='connected'})
+            whatsapp_online=any(l['online'] for l in lines)
+            hes_store=getattr(self.link,'hes',None) if self.link else None
+            push_devices=len(hes_store.push_subscriptions(actor['id'])) if hes_store is not None else 0
+            saved={k['name'] for k in self.store.tool_keys(actor)}  # names only; no secret is decrypted
+            gmail_ok={'AGENTMAIL_API_KEY','AGENTMAIL_INBOX_ID'}<=saved or {'GOOGLE_BRIDGE_URL','GOOGLE_BRIDGE_TOKEN'}<=saved
+            note=('WhatsApp online: alerts reach your phone directly.' if whatsapp_online else
+                  'WhatsApp offline: alerts fall back to Gmail. Scan the QR on the Wha Gwan page to reconnect.'
+                  if gmail_ok else 'WhatsApp offline and no Gmail fallback set up: alerts only reach Web Push devices.')
+            return 200,{'status':{'whatsapp_online':whatsapp_online,'lines':lines,'web_push_devices':push_devices,
+                                  'gmail_ok':gmail_ok,'fallback_active':not whatsapp_online,'note':note}}
         if resource=='system':
             # Platform totals only; the hub checks developer/admin clearance itself.
             if env.get('QUERY_STRING'):
