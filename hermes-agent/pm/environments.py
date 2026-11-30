@@ -501,6 +501,12 @@ def activate_dependencies(project_root: Path) -> None:
             return  # External/Nix interpreter owns its original sys.path.
     if not selected.is_dir():
         raise RuntimeError(f"dependency environment has no site-packages: {selected}")
+    # Assimilis: a process that imports Hermes in-process (the World server) can run another Python than the one the
+    # tree was built for. Its compiled modules (cryptography's _cffi_backend, pydantic-core...) cannot load there, so
+    # that interpreter keeps its own packages. The CLI relaunches onto the tree's own Python first (prepare_launch).
+    built_for = venv_python_version(environment) if os.name != "nt" else None
+    if built_for and tuple(built_for) != tuple(sys.version_info[:2]):
+        return
     import site
 
     sys.path[:] = [entry for entry in sys.path

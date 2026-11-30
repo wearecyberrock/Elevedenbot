@@ -10,9 +10,12 @@ import pytest
 
 
 def _make_db(tmp_path):
+    """A real Hermes store in tmp_path, through the WebUI's own handle (api.state_sync.StateStore)."""
     hermes_state = pytest.importorskip("hermes_state")
-    SessionDB = hermes_state.SessionDB
-    return SessionDB(db_path=tmp_path / "state.db")
+    from api.state_sync import StateStore
+    if not (tmp_path / "state.db").exists():
+        hermes_state.SessionDB(db_path=tmp_path / "state.db").close()   # Hermes creates the store
+    return StateStore.open(tmp_path)
 
 
 @pytest.mark.requires_agent_modules
@@ -86,10 +89,6 @@ def test_sync_session_title_preserves_existing_source_on_ensure(tmp_path, monkey
 
         # INSERT OR IGNORE semantics: the original source is preserved, the title lands.
         assert db.get_session_title("sess-cli") == "Some Title"
-        with db._lock:
-            row = db._conn.execute(
-                "SELECT source FROM sessions WHERE id = ?", ("sess-cli",)
-            ).fetchone()
-        assert row["source"] == "cli"
+        assert db.get_session("sess-cli")["source"] == "cli"
     finally:
         db.close()

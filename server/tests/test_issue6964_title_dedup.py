@@ -13,9 +13,12 @@ import pytest
 
 
 def _make_db(tmp_path):
+    """A real Hermes store in tmp_path, through the WebUI's own handle (api.state_sync.StateStore)."""
     hermes_state = pytest.importorskip("hermes_state")
-    SessionDB = hermes_state.SessionDB
-    return SessionDB(db_path=tmp_path / "state.db")
+    from api.state_sync import StateStore
+    if not (tmp_path / "state.db").exists():
+        hermes_state.SessionDB(db_path=tmp_path / "state.db").close()   # Hermes creates the store
+    return StateStore.open(tmp_path)
 
 
 @pytest.mark.requires_agent_modules

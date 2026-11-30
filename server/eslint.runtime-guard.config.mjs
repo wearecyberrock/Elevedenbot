@@ -20,8 +20,9 @@
 // (tests/test_static_js_runtime_lint.py runs this automatically when eslint is present.)
 
 export default [
-  // Bundled/minified third-party assets are ES modules and not ours to lint.
-  { ignores: ["**/vendor/**", "**/*.min.js"] },
+  // Bundled/minified third-party assets are ES modules and not ours to lint. static/carmic/ is the Carmic editor's
+  // Vite build output (gitignored; made by the desktop runtime build and deploy/vps/build-carmic.sh).
+  { ignores: ["**/vendor/**", "**/*.min.js", "carmic/**", "**/static/carmic/**"] },
   {
     files: ["**/*.js"],
     languageOptions: { ecmaVersion: "latest", sourceType: "script" },

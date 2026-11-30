@@ -78,7 +78,7 @@
     ],
     "extraResources": [
       {
-        "from": "../../NOTICE.md",
+        "from": "../NOTICE.md",
         "to": "NOTICE.md"
       },
       {
