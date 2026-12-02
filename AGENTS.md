@@ -50,8 +50,10 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
    the Antigravity model hookup. One model list, grouped by type, used by every model picker.
 7. **One memory.** Assimilis Memory (facts), the Obsidian vault, Graphify and Supermemory are one system. It lives in
    Assimilis's own data folder on whatever machine it runs on (never a server-only path).
-8. **Same code everywhere.** No desktop-only or VPS-only forks of a feature. Differences (voice engine, GPU or not,
-   models) are settings, not code paths.
+8. **Same code everywhere — 100% local-first (no VPS required).** Everything must work locally on the owner's machine
+   with or without a VPS (including all agents, memory, HES, PC/phone telemetry over LAN/Tailscale, live popups, and
+   auto-evolution). No desktop-only or VPS-only forks of a feature. Differences (voice engine, GPU or not, models,
+   optional VPS address) are settings, not code paths.
 9. **Never commit secrets.** Keys go in the local `.env` / settings, never in git.
 10. **Deploy through git only.** Never SSH, SCP or tar to the server. On the server, updates go through
     `deploy/vps/deploy.sh` (after the one-time `deploy/vps/switch-to-v2.sh`).

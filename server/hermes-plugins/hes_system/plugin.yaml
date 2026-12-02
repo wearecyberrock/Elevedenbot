@@ -1,0 +1,14 @@
+name: hes_system
+version: 2.0.0
+description: Human Efficiency System (HES V2) - read phone+PC telemetry, living journal, Self-Mirror insights, dynamically assign real-life classes, auto-evolve Hermes skills/trackers/calendar around user habits (e.g., gym), manage reflex rules, and push live-coded System popups to phone and desktop.
+provides_tools:
+  - hes_read_telemetry
+  - hes_read_journal
+  - hes_write_journal
+  - hes_get_mirror
+  - hes_set_class
+  - hes_manage_rules
+  - hes_create_quest_or_trial
+  - hes_evolve_domain
+  - hes_log_domain_record
+  - hes_push_popup

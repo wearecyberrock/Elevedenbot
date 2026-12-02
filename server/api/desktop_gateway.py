@@ -23,7 +23,7 @@ from urllib.parse import urlparse
 DEPLOY = Path(__file__).resolve().parents[1] / "deployment"
 ACCOUNTS_URL = os.environ.get("ASSIMILIS_ACCOUNTS_URL", "http://127.0.0.1:8793")
 API_PREFIX = "/assimilis-api/"
-MAX_BODY = 65536
+MAX_BODY = 524288
 
 # Same addresses as the VPS nginx site (deployment/assimilis-nginx-site.conf).
 PAGES = {
@@ -109,7 +109,8 @@ def forward(handler, method: str, path_and_query: str) -> bool:
         return True
     body = handler.rfile.read(n) if n > 0 else None
     headers = {"Host": handler.headers.get("Host", "127.0.0.1"), "X-Real-IP": handler.client_address[0]}
-    for name in ("Content-Type", "Cookie", "Origin", "Referer", "Accept", "User-Agent", "X-Requested-With"):
+    for name in ("Content-Type", "Cookie", "Origin", "Referer", "Accept", "User-Agent", "X-Requested-With",
+                 "Authorization", "X-HES-Device", "X-HES-Signature"):
         if handler.headers.get(name):
             headers[name] = handler.headers[name]
     try:

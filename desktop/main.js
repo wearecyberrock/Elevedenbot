@@ -24,6 +24,7 @@ const brainLib = require('./lib/brain');
 const toolsLib = require('./lib/tools');
 const usageLib = require('./lib/usage');
 const localServer = require('./lib/localserver');
+const hesSensor = require('./lib/hes_sensor');
 const duck = require('./lib/duck');
 // Mute other sound while Assimilis listens (optional); unmute only what we muted.
 let weMuted = false;
@@ -244,7 +245,7 @@ async function startHere() {
     }
     prepareHermes(dir, dataDir);
     hereProc = spawn(localServer.pythonPath(dir, process.platform), ['server.py'], {
-      cwd: path.join(dir, 'server'), env: localServer.serverEnv(process.env, dir, dataDir, herePort, process.platform, ohfPort, accountsPort, app.getVersion(), process.execPath),
+      cwd: path.join(dir, 'server'), env: localServer.serverEnv(process.env, dir, dataDir, herePort, process.platform, ohfPort, accountsPort, app.getVersion(), process.execPath, !!settings.hesLanAccess),
       stdio: ['ignore', log, log], windowsHide: true
     });
     if (ohfPort) {   // its real screen, on this computer: this app's own Node runs its server (no Node install needed)
@@ -299,7 +300,7 @@ function prepareHermes(dir, dataDir) {
     }
   } catch (_) {}
   run(['-c', 'from tools.skills_sync import sync_skills; sync_skills(quiet=True)']);
-  for (const plug of ['hud_display', 'assimilis_canvas', 'assimilis_evolution', 'agent_delegation', 'texting-style', 'email-drafts', 'remote-cua', 'slack-check', 'slack-connect']) {
+  for (const plug of ['hud_display', 'assimilis_canvas', 'assimilis_evolution', 'hes_system', 'agent_delegation', 'texting-style', 'email-drafts', 'remote-cua', 'slack-check', 'slack-connect']) {
     run(['-m', 'hermes_cli.main', 'plugins', 'enable', plug]);
   }
 }
@@ -2227,7 +2228,14 @@ function settingsView() {
   return {
     origin: settings.origin, size: settings.size, follow: settings.follow, shortcuts: core.effectiveShortcuts(settings), defaults: core.SHORTCUTS,
     brain: brainIsHere() ? 'here' : brainIsLocal() ? 'local' : 'server', hereAvailable: hereAvailable(), hereState, local: localCfg(), providers: brainLib.PROVIDERS,
-    keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken }, keysSaved: keysEncrypted(), fishVoice: settings.fishVoice || '',
+    keysSet: { main: !!k.main, openai: !!k.openai, elevenlabs: !!k.elevenlabs, fish: !!k.fish, deviceToken: !!k.deviceToken, hesDeviceToken: !!k.hesDeviceToken, hesHmacSecret: !!k.hesHmacSecret },
+    keysSaved: keysEncrypted(), fishVoice: settings.fishVoice || '',
+    hes: {
+      localUrl: hereOrigin || (herePort ? 'http://127.0.0.1:' + herePort : ''),
+      lanUrls: settings.hesLanAccess && herePort ? hesSensor.localLanUrls(herePort) : [],
+      lanAccess: !!settings.hesLanAccess,
+      sensorEnabled: settings.hesSensorEnabled !== false
+    },
     fullAuto: fullAuto(), handsMode: settings.handsMode, allowExplicit: settings.allowExplicit !== false, speakAll: !!settings.speakAll, visualPanels: settings.visualPanels !== false,
     talkHold: settings.talkHold !== false, talkChord: settings.talkChord || 'rctrl', voiceTyping: !!settings.voiceTyping,
     talkChords: Object.entries(CHORDS).map(([id, c]) => ({ id, label: c.label })),
@@ -2235,7 +2243,147 @@ function settingsView() {
     wakeWord: !!settings.wakeWord, voicePersona: settings.voicePersona, personas: brainLib.PERSONAS
   };
 }
+// ---- HES V2 Desktop PC Sensor & Local Live-Coded System Popup Overlay (100% local-first, zero VPS required) ----
+let hesSensorTimer = null, hesPopupTimer = null, hesPopupWin = null, hesRulesCache = [], hesBatch = [], hesLastTriggerAt = {}, hesShownPopups = new Set();
+function hesBaseOrigin() { return hereOrigin || core.normaliseOrigin(settings.origin) || ''; }
+async function hesFetchJson(subPath, method, body) {
+  const base = hesBaseOrigin();
+  const tok = keys().hesDeviceToken;
+  if (!base || !tok) return null;
+  const url = hesSensor.hesApiUrl(base, subPath);
+  const opts = { method: method || 'GET', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' } };
+  if (body !== undefined) opts.body = JSON.stringify(body);
+  const r = await net.fetch(url, opts);
+  if (!r.ok) return null;
+  try { return await r.json(); } catch (_) { return null; }
+}
+function showHesPopupWindow(popup) {
+  if (!popup || !popup.html) return false;
+  const secret = keys().hesHmacSecret;
+  if (popup.hmac_sig && secret && !hesSensor.verifyPopupSignature(popup, secret)) {
+    logAction({ hesPopupRejected: 'invalid_hmac', id: popup.id });
+    return false;
+  }
+  if (hesPopupWin && !hesPopupWin.isDestroyed()) { try { hesPopupWin.close(); } catch (_) {} }
+  const area = screen.getPrimaryDisplay().workArea;
+  hesPopupWin = new BrowserWindow({
+    width: Math.min(540, area.width - 40), height: Math.min(520, area.height - 40),
+    x: Math.round(area.x + (area.width - Math.min(540, area.width - 40)) / 2),
+    y: Math.round(area.y + (area.height - Math.min(520, area.height - 40)) / 2),
+    frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: false,
+    title: popup.title || 'HES System Intervention',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+  hesPopupWin.setAlwaysOnTop(true, 'screen-saver');
+  const htmlWithBridge = String(popup.html).replace('</body>', `<script>
+    window.HES = {
+      sendAction: function(action, payload) {
+        try { window.location.hash = 'hes-action:' + encodeURIComponent(JSON.stringify({action: action, payload: payload || {}})); } catch (_) {}
+      },
+      dismiss: function() { window.HES.sendAction('dismiss', {}); }
+    };
+  </script></body>`);
+  hesPopupWin.webContents.on('did-navigate-in-page', (_ev, navUrl) => {
+    const idx = navUrl.indexOf('#hes-action:');
+    if (idx < 0) return;
+    try {
+      const msg = JSON.parse(decodeURIComponent(navUrl.slice(idx + 12)));
+      if (popup.id && !String(popup.id).startsWith('local-test-')) {
+        hesFetchJson('popups/' + encodeURIComponent(popup.id) + '/action', 'POST', { action: msg.action || 'dismiss', payload: msg.payload || {} }).catch(() => {});
+      }
+      if (hesPopupWin && !hesPopupWin.isDestroyed()) hesPopupWin.close();
+    } catch (_) {}
+  });
+  hesPopupWin.on('closed', () => { hesPopupWin = null; });
+  hesPopupWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(htmlWithBridge));
+  return true;
+}
+function stopHesSensorLoop() {
+  if (hesSensorTimer) { clearInterval(hesSensorTimer); hesSensorTimer = null; }
+  if (hesPopupTimer) { clearInterval(hesPopupTimer); hesPopupTimer = null; }
+}
+function startHesSensorLoop() {
+  stopHesSensorLoop();
+  if (settings.hesSensorEnabled === false) return;
+  hesSensorTimer = setInterval(async () => {
+    if (quitting || settings.hesSensorEnabled === false) return;
+    const sample = await hesSensor.pollActiveWindow(process.platform);
+    if (!sample || hesSensor.isSensitiveWindow(sample)) return;
+    hesBatch.push({ kind: 'window_focus', app: sample.app, title: sample.title, domain: sample.domain, minutes: 0.25, at: Date.now() / 1000 });
+    const hit = hesSensor.matchRules(sample, hesRulesCache, new Date());
+    if (hit) {
+      const now = Date.now();
+      const cool = (Number(hit.rule.cooldown_sec) || 300) * 1000;
+      if (now - (hesLastTriggerAt[hit.rule.id] || 0) >= cool) {
+        hesLastTriggerAt[hit.rule.id] = now;
+        const trig = await hesFetchJson('trigger', 'POST', { rule_id: hit.rule.id, matched: hit.matched, app: sample.app, domain: sample.domain, platform: 'desktop' });
+        if (trig && trig.popup) showHesPopupWindow(trig.popup);
+      }
+    }
+    if (hesBatch.length >= 12) {
+      const send = hesBatch.splice(0, hesBatch.length);
+      hesFetchJson('telemetry', 'POST', { platform: 'desktop', items: send }).catch(() => {});
+    }
+  }, 15000);
+  hesPopupTimer = setInterval(async () => {
+    if (quitting || settings.hesSensorEnabled === false || !keys().hesDeviceToken) return;
+    const rulesRes = await hesFetchJson('rules', 'GET');
+    if (rulesRes && Array.isArray(rulesRes.rules)) hesRulesCache = rulesRes.rules;
+    const popRes = await hesFetchJson('popups?status=pending', 'GET');
+    if (popRes && Array.isArray(popRes.popups)) {
+      for (const p of popRes.popups) {
+        if (!p || !p.id || hesShownPopups.has(p.id)) continue;
+        if (p.target_platform && p.target_platform !== 'all' && p.target_platform !== 'desktop') continue;
+        hesShownPopups.add(p.id);
+        showHesPopupWindow(p);
+        break;
+      }
+    }
+  }, 20000);
+}
 ipcMain.handle('assimilis:settings', (e) => fromLocal(e) ? settingsView() : null);
+ipcMain.handle('assimilis:save-hes', async (e, v) => {
+  if (!fromLocal(e) || !v || typeof v !== 'object') return null;
+  const lanChanged = typeof v.lanAccess === 'boolean' && v.lanAccess !== !!settings.hesLanAccess;
+  if (typeof v.lanAccess === 'boolean') settings.hesLanAccess = v.lanAccess;
+  if (typeof v.sensorEnabled === 'boolean') settings.hesSensorEnabled = v.sensorEnabled;
+  save();
+  const k = Object.assign({}, keys());
+  if (typeof v.hesDeviceToken === 'string' && v.hesDeviceToken.trim()) k.hesDeviceToken = v.hesDeviceToken.trim();
+  if (typeof v.hesHmacSecret === 'string' && v.hesHmacSecret.trim()) k.hesHmacSecret = v.hesHmacSecret.trim();
+  saveKeys(k);
+  if (settings.hesSensorEnabled !== false) startHesSensorLoop(); else stopHesSensorLoop();
+  let restarted = false;
+  if (lanChanged && brainIsHere()) {
+    stopHere();
+    await startHere();
+    restarted = true;
+  }
+  return { ok: true, restarted, settings: settingsView() };
+});
+ipcMain.on('assimilis:open-hes', (e, tab) => {
+  if (!fromLocal(e)) return;
+  const base = hesBaseOrigin();
+  if (!base) return;
+  const hash = tab && tab !== 'status' ? ('#' + String(tab).replace(/[^a-z0-9_-]/gi, '')) : '';
+  const url = base + '/hes' + hash;
+  if (worldWin && !worldWin.isDestroyed()) { worldWin.show(); worldWin.focus(); worldWin.loadURL(url); }
+  else shell.openExternal(url);
+});
+ipcMain.handle('assimilis:test-hes-popup', (e, mode) => {
+  if (!fromLocal(e)) return null;
+  const isHard = mode === 'hard';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>
+    *{box-sizing:border-box;margin:0;padding:0}body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,6,13,.88);font-family:system-ui,sans-serif;color:#eaf6ff}
+    .p{width:100%;border-radius:16px;padding:22px;background:linear-gradient(180deg,rgba(13,25,48,.96),rgba(5,10,22,.98));border:1px solid #38d6ff;box-shadow:0 0 32px rgba(56,214,255,.3)}
+    .b{font-size:11px;letter-spacing:.18em;color:#38d6ff;font-weight:700;margin-bottom:8px}h1{font-size:21px;margin-bottom:8px}p{font-size:14px;color:#cfe2f5;line-height:1.5;margin-bottom:16px}
+    button{width:100%;padding:11px;border-radius:10px;border:0;background:#38d6ff;color:#03060d;font-weight:700;font-size:14px;cursor:pointer}
+  </style></head><body><div class="p"><div class="b">HES // LOCAL DESKTOP SYSTEM POPUP</div><h1>Local-First System Ready</h1>
+  <p>This live-coded HES overlay is running directly on your PC with zero VPS required. Assimilis can render custom HTML/CSS/JS screens here and on HES Mobile.</p>
+  <button onclick="window.HES && window.HES.dismiss()">Acknowledge &amp; Close</button></div></body></html>`;
+  const ok = showHesPopupWindow({ id: 'local-test-' + Date.now(), title: 'HES Local Popup Test', mode: isHard ? 'hard' : 'soft', html });
+  return { ok };
+});
 ipcMain.handle('assimilis:save-brain', (e, v) => {
   if (!fromLocal(e) || !v || typeof v !== 'object') return null;
   if (v.clearKeys) { saveKeys({ deviceToken: keys().deviceToken }); return { ok: true, settings: settingsView() }; }
@@ -2464,6 +2612,7 @@ app.whenReady().then(() => {
     return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/gzip', 'access-control-allow-origin': '*' } });
   });
   startWake();
+  if (!SMOKE) startHesSensorLoop();
   if (brainIsHere()) startHere().then(() => { if (hereOrigin) createWorld(); });
   if (!settings.origin && !localUsable() && !brainIsHere()) showSetup();
   else { if (!brainIsLocal()) createWorld(); if (!settings.welcomed && !SMOKE) showWelcome(); }
@@ -2479,6 +2628,6 @@ app.whenReady().then(() => {
   }
 });
 
-app.on('will-quit', () => { stopHere(); if (weMuted) muteForListening(false); globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); stopWake(); if (linkTimer) clearInterval(linkTimer); });
+app.on('will-quit', () => { stopHesSensorLoop(); stopHere(); if (weMuted) muteForListening(false); globalShortcut.unregisterAll(); stopFollow(); stopTalkHook(); stopWake(); if (linkTimer) clearInterval(linkTimer); });
 app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', (e) => { if (!quitting) e.preventDefault(); });

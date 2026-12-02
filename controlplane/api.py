@@ -53,10 +53,41 @@ class Application:
     def __call__(self, env, start_response):
         headers = [('Content-Type','application/json'),('Cache-Control','no-store'),('X-Content-Type-Options','nosniff')]
         try:
-            if env.get('HTTP_HOST') != self.host:
-                return self.reply(start_response,403,{'error':'forbidden'},headers)
             method = env.get('REQUEST_METHOD','')
             path = env.get('PATH_INFO','')
+            # HES V2 paired devices (Android phone + Desktop PC sensor) authenticate via Bearer `hes_<token>`
+            # so they work identically on local Desktop Assimilis (zero VPS) and VPS without browser Origin cookies.
+            auth_hdr = env.get('HTTP_AUTHORIZATION', '')
+            if self.hes is not None and path.startswith('/v1/hes/') and auth_hdr.startswith('Bearer hes_'):
+                if method not in ('GET','POST','DELETE'):
+                    return self.reply(start_response,405,{'error':'method_not_allowed'},headers)
+                actor, device = self.hes.authenticate_device(auth_hdr[7:].strip())
+                if not actor or not device:
+                    return self.reply(start_response,401,{'error':'authentication_required'},headers)
+                body = {}
+                if method != 'GET':
+                    if env.get('CONTENT_TYPE','').split(';')[0] != 'application/json':
+                        return self.reply(start_response,415,{'error':'json_required'},headers)
+                    try:
+                        length = int(env.get('CONTENT_LENGTH','0'))
+                        if not 0 <= length <= 524288:
+                            return self.reply(start_response,413,{'error':'body_too_large'},headers)
+                        body = json.loads(env['wsgi.input'].read(length) or b'{}')
+                        if not isinstance(body,dict): raise ValueError()
+                    except (ValueError, UnicodeError):
+                        return self.reply(start_response,400,{'error':'invalid_json'},headers)
+                if method == 'POST' and path == '/v1/hes/devices/session':
+                    token = self.store.session(actor['id'])
+                    creator = self.creator_cookie_name is not None and actor['id'] == self.store.creator_id
+                    cookie_n = self.creator_cookie_name if creator else self.cookie_name
+                    secure_flag = '; Secure' if self.origin.startswith('https://') else ''
+                    headers.append(('Set-Cookie',f'{cookie_n}={token}; Path=/; HttpOnly{secure_flag}; SameSite=Lax; Max-Age=28800'))
+                    return self.reply(start_response,200,{'authenticated':True,'device':device['id'],'dashboard':'/hes'},headers)
+                query = parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=6)
+                status,payload = self.hes.response(actor,method,path[len('/v1/hes/'):],query,body,device=device)
+                return self.reply(start_response,status,payload,headers)
+            if env.get('HTTP_HOST') != self.host:
+                return self.reply(start_response,403,{'error':'forbidden'},headers)
             # Web chat: public, for visitors on a business's own website (no account, no cookie).
             if self.hub is not None and path.startswith('/v1/wahgwan/webchat/'):
                 return self.webchat_response(env, start_response, method, path[len('/v1/wahgwan/webchat/'):])
@@ -76,7 +107,8 @@ class Application:
                     return self.reply(start_response,415,{'error':'json_required'},headers)
                 try:
                     length = int(env.get('CONTENT_LENGTH','0'))
-                    if not 0 <= length <= 65536:
+                    max_len = 524288 if path.startswith('/v1/hes/') else 65536
+                    if not 0 <= length <= max_len:
                         return self.reply(start_response,413,{'error':'body_too_large'},headers)
                     body = json.loads(env['wsgi.input'].read(length) or b'{}')
                     if not isinstance(body,dict): raise ValueError()

@@ -148,6 +148,41 @@
     });
   }
   $('m-clear').addEventListener('click', async () => { if (desk) await desk.memory({ clear: true }); fillMemory(); });
+  function fillHes(s) {
+    if (!$('hesForm')) return;
+    const h = (s && s.hes) || {};
+    $('hesLocalUrl').value = h.localUrl ? (h.localUrl + '/hes') : 'Local server starting…';
+    $('hesLanUrl').value = (h.lanUrls && h.lanUrls.length) ? h.lanUrls.join(', ') : (h.lanAccess ? 'No LAN IP detected' : 'Enable Wi-Fi / LAN access below');
+    $('hesSensorEnabled').checked = h.sensorEnabled !== false;
+    $('hesLanAccess').checked = !!h.lanAccess;
+    const set = (s && s.keysSet) || {};
+    $('hesDeviceToken').placeholder = set.hesDeviceToken ? 'saved (paste to replace)' : 'optional — paste token from HES > Connect';
+    $('hesHmacSecret').placeholder = set.hesHmacSecret ? 'saved (paste to replace)' : 'optional — verifies live-coded popups';
+  }
+  if ($('hesForm')) {
+    $('hesForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        sensorEnabled: $('hesSensorEnabled').checked,
+        lanAccess: $('hesLanAccess').checked,
+        hesDeviceToken: $('hesDeviceToken').value.trim(),
+        hesHmacSecret: $('hesHmacSecret').value.trim()
+      };
+      const r = desk && desk.saveHes ? await desk.saveHes(payload) : { ok: false, error: 'Run this inside Assimilis Desktop.' };
+      $('hesDeviceToken').value = '';
+      $('hesHmacSecret').value = '';
+      if (r && r.settings) fillHes(r.settings);
+      $('hesMsg').textContent = r && r.ok ? (r.restarted ? 'Saved. Local server restarted for LAN/Wi-Fi HES access.' : 'Saved HES connection settings.') : ((r && r.error) || 'Could not save HES settings.');
+    });
+    $('hes-open').addEventListener('click', () => { if (desk && desk.openHes) desk.openHes('status'); });
+    $('hes-pair-open').addEventListener('click', () => { if (desk && desk.openHes) desk.openHes('connect'); });
+    $('hes-test-popup').addEventListener('click', async () => {
+      if (!desk || !desk.testHesPopup) return;
+      $('hesMsg').textContent = 'Launching local HES System popup…';
+      const r = await desk.testHesPopup('soft');
+      $('hesMsg').textContent = r && r.ok ? 'Local HES System popup displayed.' : ((r && r.error) || 'Could not open popup.');
+    });
+  }
   fillMemory();
-  if (desk) desk.settings().then((s) => { if (s) { fillBrain(s); fillJarvis(s); } });
+  if (desk) desk.settings().then((s) => { if (s) { fillBrain(s); fillJarvis(s); fillHes(s); } });
 })();

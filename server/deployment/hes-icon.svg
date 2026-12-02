@@ -1,16 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="HES">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="45%" r="70%"><stop offset="0" stop-color="#0d2a5a"/><stop offset="1" stop-color="#03060d"/></radialGradient>
-    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f7cff"/><stop offset="1" stop-color="#38d6ff"/></linearGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <radialGradient id="bg" cx="50%" cy="42%" r="72%">
+      <stop offset="0" stop-color="#102956"/>
+      <stop offset="0.65" stop-color="#071124"/>
+      <stop offset="1" stop-color="#03060d"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38d6ff"/>
+      <stop offset="0.55" stop-color="#4f7cff"/>
+      <stop offset="1" stop-color="#9d6bff"/>
+    </linearGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
-  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="104" fill="url(#bg)"/>
   <g fill="none" stroke="url(#edge)" stroke-linejoin="round" filter="url(#glow)">
-    <polygon points="256,62 424,159 424,353 256,450 88,353 88,159" stroke-width="18"/>
-    <polygon points="256,104 388,180 388,332 256,408 124,332 124,180" stroke-width="4" stroke-opacity=".5"/>
-    <path d="M150 228 Q256 140 362 228 Q256 316 150 228 Z" stroke-width="12"/>
+    <polygon points="256,48 438,153 438,359 256,464 74,359 74,153" stroke-width="16"/>
+    <polygon points="256,82 408,170 408,342 256,430 104,342 104,170" stroke-width="4" stroke-opacity=".55"/>
+    <line x1="156" y1="184" x2="356" y2="184" stroke-width="4" stroke-opacity=".6"/>
+    <line x1="156" y1="330" x2="356" y2="330" stroke-width="4" stroke-opacity=".6"/>
   </g>
-  <circle cx="256" cy="228" r="34" fill="#38d6ff" filter="url(#glow)"/>
-  <circle cx="256" cy="228" r="13" fill="#03060d"/>
-  <text x="256" y="372" text-anchor="middle" font-family="Consolas,Menlo,monospace" font-weight="700" font-size="76" letter-spacing="14" fill="#dff6ff" filter="url(#glow)">HES</text>
+  <text x="256" y="294" text-anchor="middle" font-family="'Segoe UI',system-ui,-apple-system,Roboto,sans-serif" font-weight="800" font-size="136" letter-spacing="10" fill="#eef9ff" filter="url(#glow)">HES</text>
+  <text x="256" y="366" text-anchor="middle" font-family="ui-monospace,Consolas,Menlo,monospace" font-weight="600" font-size="24" letter-spacing="8" fill="#63d8ff">SYSTEM</text>
 </svg>

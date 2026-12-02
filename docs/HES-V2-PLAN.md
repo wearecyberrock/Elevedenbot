@@ -7,76 +7,53 @@
 
 ## Core Design Principles
 
-1. **Real-life self-maxing, zero RPG fluff.** No pretend monster raids or fake item shops. Every quest, trial, stat, and insight ties directly to real-world transformation: **Looks & Body**, **Personality & Social**, **Mind & Focus**, and **Wealth & Life Automation**.
-2. **Real data in, real insight out.** Stop relying on manual self-reporting. The Android app continuously mines real behavioral telemetry (screen time, websites/URLs visited, unlocks/bedtime, notifications/bank alerts, steps/sleep/workouts, places/geofences) so Assimilis sees reality and adapts automatically.
-3. **Living Journal + Self-Mirror.** Any conversation with Assimilis about personal events, moods, social situations, wins, or slips is captured into a structured HES Journal. Assimilis cross-references journal + phone telemetry + money + sleep to tell you brutal, actionable truths about your own patterns and auto-adjust your quests and routines.
-4. **Unignorable, non-hardcoded System Popups.** Alerts run across **all channels** — **Native Android over-app popup (primary)** + **WhatsApp** + **Gmail** (fixed & maintained as reliable fallbacks). The Android overlay is a transparent WebView with a native JS bridge so Assimilis can dynamically generate and render *any* HTML/CSS/JS popup screen on the fly (both **soft confront** and **hard force-exit/lockout** modes).
-5. **Works with BOTH VPS and Desktop Assimilis.** `hes-mobile` pairs with any Assimilis V2/V3 instance (VPS `elevedenbot.tech`, Desktop Assimilis over LAN/Tailscale/relay, or switching between them) using an authenticated device token.
-6. **Strict personal privacy & safety guardrails.**
+1. **Real-life self-maxing, zero RPG fluff.** No pretend monster raids or fake item shops. Every quest, trial, stat, and insight ties directly to real-world transformation: **Looks & Body**, **Personality & Social**, **Mind & Focus**, and **Wealth & Life Automation**. Branding uses a clean bold **`HES`** monogram icon (no eye, no mascot).
+2. **Real data in, real insight out (4 data sources).** Stop relying on manual self-reporting. Assimilis collects real behavioral data from **(a) HES Mobile** (Android app: screen time, websites/URLs, unlocks/bedtime, bank transaction notifications, Health Connect steps/sleep/workouts, GPS places), **(b) Assimilis Desktop PC sensor** (active window/browser tabs, idle/focus, late-night PC use), **(c) Gmail**, and **(d) WhatsApp**.
+3. **Living Journal + Self-Mirror.** Any conversation with Assimilis about personal events, moods, social situations, wins, or slips is captured into a structured HES Journal (plus a full journal editor inside the `/hes` dashboard). Assimilis cross-references journal + phone/PC telemetry + money + sleep to surface brutal, actionable truths and auto-adjust your routines.
+4. **Auto-Evolution & Self-Structuring Engine.** HES builds and rearranges itself around your evolving life. When Assimilis discovers a recurring real-life domain or habit (e.g., going to the gym, studying a course, skincare, social practice), it autonomously creates/updates a dedicated **Hermes skill** (`$HERMES_HOME/skills/hes-auto/<domain>/SKILL.md`), creates structured **HES trackers & domain data tables** (e.g., gym sets/reps/weights/PRs), schedules **calendar blocks & progressive recommendations** (e.g., next workout split), and **rearranges HES dashboard priorities & layout** to maximize your efficiency.
+5. **Unignorable, live-coded System Popups (Phone + PC).** Alerts run across **all channels** — **Native Android over-app popup** + **Desktop PC Electron overlay** + **WhatsApp** + **Gmail** fallbacks. Overlays host a transparent WebView with a native JS bridge (`window.HES`) so Assimilis can dynamically generate and render *any* HTML/CSS/JS popup screen on the fly (both **soft confront** and **hard force-exit/lockout** modes), plus `<1s` offline reflex templates.
+6. **100% Local-First — works with OR without a VPS.** Everything in Assimilis and HES runs locally on Desktop (`127.0.0.1` + optional LAN/Tailscale listener for `hes-mobile`) with zero VPS dependency, AND runs identically on a VPS when configured. Dedicated **HES Connection** sections in both Assimilis Desktop Settings and `/hes` make pairing phones/PCs a one-click flow.
+7. **Strict personal privacy & safety guardrails.**
    - All data stays 100% on the owner's own Assimilis instance (never third-party analytics).
-   - Password managers and banking login/PIN screens are excluded on-device from raw Accessibility capture (while bank *transaction notifications* still feed automatic spending tracking).
-   - Raw granular phone telemetry auto-prunes after **60 days**; daily summaries, pattern insights, and journal entries are kept forever.
-   - Dynamic overlay HTML/JS is only accepted when authenticated/signed by the user's paired Assimilis instance.
+   - Password managers and banking login/PIN screens are excluded on-device and server-side from raw Accessibility/window capture (while bank *transaction notifications* still feed automatic spending tracking).
+   - Raw granular phone/PC telemetry auto-prunes after **60 days**; daily summaries, pattern insights, evolved skills, and journal entries are kept forever.
+   - Dynamic overlay HTML/JS is only accepted when authenticated/signed via paired device HMAC-SHA256.
 
 ---
 
-## Phase 1 — HES Backend Upgrades (`Elevedenbot`)
+## Phase 1 — HES Backend, Auto-Evolution, Unified Dashboard & Desktop Sensor (`Elevedenbot`) — DONE
 
-### 1A. Living Journal & Auto-Adaptation (`organelle/hes/journal.py`, `store.py`, `agent.py`)
-- [ ] Add SQLite table `hes_journal` (`id, user_id, at, source, raw_text, summary, mood, energy, tags_json, triggers_json, people_json, lessons_json, adapted_ops_json`).
-- [ ] Add `{"op": "journal", ...}` to [organelle/hes/agent.py](../organelle/hes/agent.py) so talking to Assimilis naturally (in HES or regular Assimilis chat, voice or text) automatically logs personal events and adapts active tracks/habits/quests without manual form entry.
-- [ ] Add authenticated API routes in [controlplane/hes_api.py](../controlplane/hes_api.py):
-  - `GET /v1/hes/journal` (list/search/filter entries)
-  - `POST /v1/hes/journal` (log text/voice entry + optional auto-extract)
-  - `GET /v1/hes/mirror` (Self-Mirror analytics, correlations, blindspots, weekly Intel Report)
+### 1A. Dynamic Agent-Owned Class System (`organelle/hes/classes.json`, `engine.py`, `store.py`, `schema.py`, `agent.py`)
+- [x] Retire hardcoded fantasy RPG classes (`Battle Mage`, `Paladin`, `Spellblade`, etc.); Day 1 starts plain (`Unproven`).
+- [x] Add `{"op": "set_class", "name": "...", "reason": "..."}` op + class history so Assimilis dynamically assigns, promotes, or demotes real-life classes (`Trash`, `Bum`, `Beta`, `Poor Man`, `Grinder`, `Righteous Man`, `Alpha`, `Rich Man`, `Apex Man`, etc.) with transparent reasons.
 
-### 1B. Self-Mirror & Pattern Correlation Engine (`organelle/hes/mirror.py`)
-- [ ] Build deterministic + AI-assisted correlation analyzer across **Journal + Phone Telemetry + Sleep + Spending + Training**:
-  - Trigger chains (e.g., late-night scrolling → short sleep → skipped training / higher food spending).
-  - Real time-use breakdown (productive vs distraction hours, worst distraction windows, top time-sink apps/domains).
-  - Social/mood correlations (what days/habits correlate with highest confidence, composure, and output).
-- [ ] Automated **2-minute Nightly Debrief** prompt and **Weekly Sunday Intel Report** with concrete 1–2 rule/quest adjustments for the coming week.
+### 1B. Living Journal & Self-Mirror (`organelle/hes/journal.py`, `mirror.py`, `store.py`, `controlplane/hes_api.py`)
+- [x] Add SQLite table `hes_journal` + `{"op": "journal", ...}` + `GET/POST /v1/hes/journal` with automatic structured extraction (mood, energy, tags, triggers, people, lessons, life domains).
+- [x] Build `organelle/hes/mirror.py` + `GET /v1/hes/mirror` cross-correlating Journal + Phone/PC Telemetry + Sleep + Spending + Training into trigger chains, time reality, blindspots, 2-minute Nightly Debrief, and Weekly Intel Report.
 
-### 1C. Real-Life Maxing Tracks & Trials (`organelle/hes/modules/`, `missions.py`)
-- [ ] Add modular, opt-in **Self-Maxing Tracks** (any area can be added/adapted dynamically by Assimilis):
-  - **Looksmaxing & Body:** sleep consistency, progressive training, hydration & protein, AM/PM skincare routine, grooming/haircut cycle reminders, posture/body-comp logs, optional private weekly progress check-in photos (stored locally on the user's Assimilis only).
-  - **Personality & Social Maxing:** daily social reps (initiate a conversation, eye contact, voice call > texting), writing & articulation clarity (existing `writing`/`vocabulary` sensors), emotional composure from journal logs, kept promises.
-  - **Mind & Focus Maxing:** verified deep-work blocks (phone locked/untouched or productive apps only), study/coding/reading hours, doomscroll caps, anti-AI-dependency (`teach_mode`).
-  - **Wealth & Life Automation:** auto-captured spending from **Android bank notifications** + Gmail + manual, budgets, class/appointment prep, daily briefing.
-- [ ] **Dynamic Agent-Owned Class / Archetype System (`organelle/hes/store.py`, `agent.py`, `classes.json`):**
-  - **No hardcoded fantasy RPG list** (`Battle Mage`, `Paladin`, `Spellblade`, etc. retired) — and no rigid hardcoded class table either.
-  - Day 1 starts plain (`Unproven`), and Assimilis gets a `{"op": "set_class", "name": "...", "reason": "..."}` op + Hermes tool so **Assimilis dynamically assigns, promotes, or demotes your real-life Class/Title** based on your actual behavior, values, discipline, faith/integrity, physique, social reps, and wealth (e.g., `Trash`, `Bum`, `Beta`, `Poor Man`, `Drifter` when slipping; `Grinder`, `Working Man`, `Righteous Man`, `Alpha`, `Rich Man`, `Scholar`, etc. when earned — with a clear explanation of *why* it changed).
-- [ ] Replace generic RPG flavor with **Real-Life Trials & Sudden Quests**:
-  - **Trials:** multi-day lock-in challenges (e.g., *7-Day Clean / Zero-Porn Lock-In*, *Exam Week Sprint*, *30-Day Skincare + Sleep Stack*, *Social Confidence 14-Day Streak*).
-  - **Sudden / Emergency Quests:** triggered in real time by phone reflexes (e.g., adult site opened, binge cap hit, missed bedtime) with live countdowns and real stat/streak consequences.
+### 1C. Auto-Evolution & Self-Structuring Engine (`organelle/hes/evolution.py`, `store.py`, `schema.py`, `controlplane/hes_api.py`)
+- [x] Add SQLite tables `hes_evolutions` & `hes_domain_records` + dynamic dashboard layout (`hes_layout`).
+- [x] Build `organelle/hes/evolution.py`: detects recurring real-life activities/domains (e.g., `gym`, `looksmaxing`, `study`, `social`, or any custom domain) from journal/chat/telemetry and autonomously:
+  1. Synthesizes/updates a real **Hermes skill** (`$HERMES_HOME/skills/hes-auto/<domain>/SKILL.md`).
+  2. Creates/links structured **HES trackers & domain data storage** (e.g., gym workouts, sets/reps/weights/PRs).
+  3. Generates **progressive recommendations & calendar workout/routine blocks**.
+  4. **Rearranges HES dashboard priorities & track layout** for efficiency.
+- [x] Expose `GET /v1/hes/evolution`, `POST /v1/hes/evolution/run`, `GET /v1/hes/evolution/<domain>`, `POST /v1/hes/evolution/<domain>/record`, `POST /v1/hes/layout`, plus `evolve_domain` & `domain_record` ops.
 
-### 1D. Phone Telemetry, Reflex Rules & Dynamic Popup Dispatch (`organelle/hes/telemetry.py`, `popups.py`, `controlplane/hes_api.py`)
-- [ ] **Telemetry ingestion (`POST /v1/hes/telemetry`):**
-  - Accepts batched 5–15 min summaries + event records: app usage minutes, visited browser domains/titles, screen unlock/lock & bedtime events, notification metadata & parsed bank transaction alerts, Health Connect steps/sleep/workouts, geofence place durations (Home, Gym, Campus, Work), battery/Wi-Fi context.
-  - Feeds existing HES modules automatically (sleep inference from real screen-off + Health Connect, workout/gym verification, automatic spending from bank notifications, focus/distraction scoring).
-  - Displayed directly inside the **one `/hes` dashboard** (on VPS, Desktop, and inside the Android app's live WebView tab — zero duplicated dashboard code).
-  - Scheduled pruner deletes raw granular telemetry rows older than **60 days** while preserving daily aggregates, stats, and journal forever.
-- [ ] **Synced Reflex Rules (`GET /v1/hes/rules`, `POST /v1/hes/rules`):**
-  - Rules synced down to the phone for **<1 second offline-capable triggers**: watched/blocked domains (e.g., adult sites), per-app daily/session limits (TikTok, IG, YouTube Shorts, X), bedtime lockouts, place triggers, severity (`soft` vs `hard`), cooldown, and fallback offline popup template.
-- [ ] **Real-Time Trigger & Live-Coded Popup Queue (`POST /v1/hes/trigger`, `GET /v1/hes/popups`, `WS /v1/hes/stream`, `POST /v1/hes/popups/<id>/action`):**
-  - When a phone reflex fires, the app flashes an immediate local System popup **and** hits `POST /v1/hes/trigger` so Assimilis can immediately live-code and push back a custom HTML/CSS/JS popup or emergency quest.
-  - Popup payload carries: `id`, `mode` (`"soft"` | `"hard"`), `force_exit_app` (bool), `lock_seconds` (int), `sound`, `vibrate`, `expires_at`, `html` (live-coded HTML/CSS/JS written by Assimilis or filled from reusable starter templates), `fallback_text`, and HMAC signature verified against the paired device secret.
-  - User actions inside the popup (`accept_quest`, `complete`, `log_event`, `journal`, `dismiss`, `snooze`) post back to `POST /v1/hes/popups/<id>/action` and update HES state immediately.
+### 1D. Phone + Desktop PC Telemetry, Device Pairing, Reflex Rules & Live-Coded Popups (`organelle/hes/telemetry.py`, `popups.py`, `controlplane/hes_api.py`, `controlplane/api.py`, `server/api/desktop_gateway.py`)
+- [x] Add device pairing (`hes_devices`, `GET /v1/hes/devices`, `POST /v1/hes/devices/pair`, `DELETE /v1/hes/devices/<id>`, `POST /v1/hes/devices/session`) with Bearer token auth & per-device HMAC-SHA256 popup signing — works identically on **local Desktop Assimilis (zero VPS)** and VPS.
+- [x] Add `POST/GET /v1/hes/telemetry` (Phone + PC batches, sensitive-app scrubbing, automatic bank transaction notification parser -> `money.py`, auto-evolution signals, 60-day raw telemetry pruner with forever daily rollups).
+- [x] Add synced reflex rules (`GET/POST /v1/hes/rules`, `DELETE /v1/hes/rules/<id>`) and real-time trigger + HMAC-signed live-coded popup queue (`POST /v1/hes/trigger`, `GET/POST /v1/hes/popups`, `POST /v1/hes/popups/<id>/action`).
+- [x] Add `GET /v1/hes/alert-health` covering Android App, Desktop Overlay, WhatsApp, and Gmail channels.
 
-### 1E. All Alert Channels Reliable (Android Primary + WhatsApp & Gmail Fallbacks)
-- [ ] **Primary:** Native Android app via persistent WebSocket + Foreground Service + Exact Alarms + Draw-Over-Apps popup.
-- [ ] **WhatsApp fallback:** Expose `GET /v1/wahgwan/alert-health` badge on `/wahgwan`, keep QR reconnect visibility clear, and retain retry logic.
-- [ ] **Gmail fallback:** Verify `ASSIMILIS_HES_ALERT_EMAIL` + Google Bridge health in `alert-health` and escalate unacknowledged critical alarms cleanly.
+### 1E. Hermes / Assimilis Agent Plugin (`server/hermes-plugins/hes_system/`)
+- [x] Add bundled `hes_system` Hermes plugin with tools: `hes_read_telemetry`, `hes_read_journal`, `hes_write_journal`, `hes_get_mirror`, `hes_set_class`, `hes_manage_rules`, `hes_create_quest_or_trial`, `hes_evolve_domain`, `hes_log_domain_record`, `hes_push_popup`.
+- [x] Enable `hes_system` everywhere (`desktop/main.js`, `start.sh`, `deploy/vps/deploy.sh`) and pass `ASSIMILIS_HES_DIR` in `desktop/lib/localserver.js`.
 
-### 1F. Hermes / Assimilis Agent Tools (`server/hermes-plugins/hes_system/`)
-- [ ] Add native Hermes plugin tools so Assimilis can inspect your life and drive the System directly:
-  - `hes_read_telemetry` (screen time, domains, sleep, steps, places, triggers)
-  - `hes_read_journal` & `hes_write_journal`
-  - `hes_get_mirror` (patterns, blindspots, weekly intel)
-  - `hes_set_class` (dynamically assign/promote/demote real-life class & reason)
-  - `hes_manage_rules` (add/edit/pause phone reflex rules and limits)
-  - `hes_create_quest_or_trial` (issue dailies, side quests, sudden quests, trials)
-  - `hes_push_popup` (live-code and push custom HTML/CSS/JS System popup screens to the phone in `soft` or `hard` mode)
+### 1F. Bold `HES` Icon, Unified `/hes` Dashboard & Desktop PC Sensor + HES Connection Settings
+- [x] Replace `hes-icon.svg` (and `hes-192.png` / `hes-512.png`) with clean bold **`HES`** monogram icon (zero eye).
+- [x] Upgrade `/hes` (`server/deployment/hes.html`, `hes.js`, `hes.css`) with dynamic class + reason, **Journal & Mirror**, **Telemetry & Reality**, **Auto-Evolution** (skills, gym/domain logger, recommendations, layout ordering), **Rules & Live Popups**, and **Connect HES** (1-click local LAN/Tailscale + VPS pairing, device management, alert-health).
+- [x] Add **Desktop PC Telemetry Sensor & Local Electron Popup Overlay** (`desktop/lib/hes_sensor.js`, `desktop/main.js`) + **HES Connection** section in Desktop Settings (`desktop/app/setup.html`, `setup.js`, `preload.js`) so everything works 100% locally with no VPS.
 
 ---
 

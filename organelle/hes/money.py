@@ -19,7 +19,7 @@ ALIASES = {'eating out': 'food', 'restaurant': 'food', 'lunch': 'food', 'dinner'
            'donation': 'giving', 'charity': 'giving', 'fee': 'fees', 'income': 'other_income', 'wage': 'salary',
            'wages': 'salary', 'pay': 'salary', 'gig': 'business', 'freelance': 'business', 'sales': 'business'}
 METHODS = ('card', 'cash', 'transfer', 'lynk', 'online', 'other')
-SOURCES = ('manual', 'agent', 'gmail', 'photo', 'statement')
+SOURCES = ('manual', 'agent', 'gmail', 'photo', 'statement', 'notification')
 # Words and Jamaican merchants that point to a category. Checked in order; first hit wins.
 KEYWORDS = (
     ('subscriptions', 'netflix|spotify|chatgpt|openai|claude|anthropic|icloud|youtube premium|subscription|disney|apple music|prime video'),
@@ -50,7 +50,7 @@ MERCHANT_WORDS = frozenset('kfc juici popeyes wendys burger king tastee island g
                            'texaco rubis fontana payless knutsford jutc'.split())
 NUM = r'(us\$|usd\s*|j\$|jmd\s*|\$)?\s*(\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?)\s*(k)?(?:\s*(usd|us dollars?|jmd|j\$|dollars?))?'
 WHEN = r'(?:\s+(today|yesterday|this morning|last night|tonight))?'
-MAX_AGE = dict(manual=60, agent=60, gmail=400, photo=400, statement=400)
+MAX_AGE = dict(manual=60, agent=60, gmail=400, photo=400, statement=400, notification=60)
 RATE = 157.0
 
 

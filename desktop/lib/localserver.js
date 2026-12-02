@@ -105,13 +105,15 @@ function t3codeAvailable(dir) { return fs.existsSync(t3codeEntry(dir)); }
 // The server's environment: only on this machine, its own home and state, the bundled agent, the World as home page.
 // ohfPort: where Open Higgsfield's own app listens on this computer, when the runtime carries it. The World's server
 // then serves it at /higgsfield (it sets the app's key and keeps it behind the World's own address).
-function serverEnv(base, dir, dataDir, port, platform, ohfPort, accountsPort, desktopVersion, nodeBin) {
+function serverEnv(base, dir, dataDir, port, platform, ohfPort, accountsPort, desktopVersion, nodeBin, hesLanAccess) {
   const env = Object.assign({}, base, {
     ASSIMILIS_GATEWAY: '1',
     ASSIMILIS_ACCOUNTS_URL: 'http://127.0.0.1:' + (accountsPort || 8793),
+    ASSIMILIS_ACCOUNTS_STATE: accountsState(dataDir),
+    ASSIMILIS_HES_DIR: path.join(accountsState(dataDir), 'hes'),
     ASSIMILIS_HUD_URL: 'http://127.0.0.1:' + port + '/api/public/hud/summon',
     ASSIMILIS_HUD_TOKEN_FILE: path.join(dataDir, 'home', 'webui', 'hud_token'),
-    HERMES_WEBUI_HOST: '127.0.0.1',
+    HERMES_WEBUI_HOST: hesLanAccess ? '0.0.0.0' : '127.0.0.1',
     HERMES_WEBUI_PORT: String(port),
     HERMES_HOME: path.join(dataDir, 'home'),
     HERMES_WEBUI_STATE_DIR: path.join(dataDir, 'home', 'webui'),

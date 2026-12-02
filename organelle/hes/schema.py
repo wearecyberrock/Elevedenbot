@@ -23,7 +23,8 @@ ID_RE = re.compile(r'^[a-z][a-z0-9_-]{1,39}$')
 DOMAIN_RE = re.compile(r'^[a-z][a-z0-9_.]{0,39}$')
 DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 OPS = ('log_event', 'define_tracker', 'propose_mission', 'plan', 'checkin', 'quiz_result', 'add_backlog',
-       'query_stats', 'ai.request', 'money', 'budget', 'query_money', 'money_goal')
+       'query_stats', 'ai.request', 'money', 'budget', 'query_money', 'money_goal',
+       'set_class', 'journal', 'evolve_domain', 'domain_record', 'push_popup', 'manage_rule')
 MONEY_FIELDS = ('direction', 'amount', 'currency', 'category', 'merchant', 'items', 'method', 'note', 'at', 'confidence')
 SYSTEM_OPS = ('adjust_target', 'set_flag', 'assess')
 FORBIDDEN = {'baseline', 'baselines', 'stats', 'stat_value', 'set_stat', 'xp', 'level', 'ap', 'coins', 'power', 'rank'}
@@ -366,6 +367,65 @@ def validate_op(op, source):
         if not isinstance(op.get('value'), bool):
             raise ValueError('Flag value must be a bool')
         o['value'] = op['value']
+    elif name == 'set_class':
+        o['name'] = text(op.get('name'), 40, 'class name')
+        o['reason'] = text(op.get('reason', ''), 240, 'class reason', empty=True)
+    elif name == 'journal':
+        o['text'] = text(op.get('text'), 8000, 'journal text')
+        if op.get('summary') is not None:
+            o['summary'] = text(op['summary'], 280, 'summary', empty=True)
+        for key in ('mood', 'energy'):
+            if op.get(key) is not None:
+                o[key] = int(number(op[key], 1, 5, key))
+        for key, lim, mlen in (('tags', 12, 32), ('domains', 8, 32), ('triggers', 10, 40), ('people', 10, 32), ('lessons', 6, 240)):
+            if op.get(key) is not None:
+                o[key] = strings(op[key], lim, mlen, key)
+    elif name == 'evolve_domain':
+        o['domain'] = slug(text(op.get('domain'), 40, 'domain'), '_')
+        if not o['domain']:
+            raise ValueError('Invalid domain')
+        for key, mlen in (('title', 60), ('goal', 240), ('category', 32), ('skill_instructions', 3000)):
+            if op.get(key) is not None:
+                o[key] = text(op[key], mlen, key, empty=True)
+        if op.get('schedule') is not None:
+            if not isinstance(op['schedule'], list) or len(op['schedule']) > 7:
+                raise ValueError('Invalid schedule')
+            o['schedule'] = op['schedule']
+        if op.get('recommendations') is not None:
+            o['recommendations'] = strings(op['recommendations'], 10, 200, 'recommendations')
+        if op.get('tracker') is not None:
+            if not isinstance(op['tracker'], dict):
+                raise ValueError('Invalid tracker')
+            o['tracker'] = op['tracker']
+    elif name == 'domain_record':
+        o['domain'] = slug(text(op.get('domain'), 40, 'domain'), '_')
+        if not o['domain']:
+            raise ValueError('Invalid domain')
+        o['kind'] = text(op.get('kind') or 'session', 32, 'record kind')
+        if not isinstance(op.get('data'), dict):
+            raise ValueError('domain_record requires a data object')
+        o['data'] = op['data']
+    elif name == 'push_popup':
+        o['title'] = text(op.get('title') or 'HES System Alert', 100, 'popup title')
+        o['mode'] = op.get('mode') or 'soft'
+        if o['mode'] not in ('soft', 'hard'):
+            raise ValueError('Popup mode must be soft or hard')
+        if op.get('message') is not None:
+            o['message'] = text(op['message'], 400, 'popup message', empty=True)
+        if op.get('html') is not None:
+            o['html'] = text(op['html'], 65536, 'popup html', empty=True)
+        if op.get('lock_seconds') is not None:
+            o['lock_seconds'] = int(number(op['lock_seconds'], 0, 300, 'lock_seconds'))
+        if op.get('force_exit_app') is not None:
+            o['force_exit_app'] = bool(op['force_exit_app'])
+        if op.get('quest_title') is not None:
+            o['quest_title'] = text(op['quest_title'], 120, 'quest_title', empty=True)
+        if op.get('target_platform') is not None:
+            o['target_platform'] = text(op['target_platform'], 24, 'target_platform')
+    elif name == 'manage_rule':
+        if not isinstance(op.get('rule'), dict):
+            raise ValueError('manage_rule requires a rule object')
+        o['rule'] = op['rule']
     elif name == 'assess':
         o['stat'] = op.get('stat')
         if o['stat'] not in stats_index():

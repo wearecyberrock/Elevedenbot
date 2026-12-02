@@ -6,7 +6,7 @@
  const base = '/assimilis-api/v1/';
  const SVGNS = 'http://www.w3.org/2000/svg';
  const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
- const VIEWS = ['calendar', 'status', 'quests', 'alerts', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
+ const VIEWS = ['calendar', 'status', 'journal', 'telemetry', 'rules', 'connect', 'quests', 'alerts', 'modules', 'abilities', 'log', 'sleep', 'money', 'evolution', 'settings'];
  const RANKS = ['E', 'D', 'C', 'B', 'A', 'S', 'SS', 'SSS', 'EX', 'National', 'Monarch'];
  const BRANCH_NAMES = {flesh: 'Flesh', mind: 'Mind / Soul', spirit: 'Spirit', skills: 'Skills', materials: 'Materials'};
  const WIDGET_BY_KIND = {count: 'bar', duration: 'bar', amount: 'bar', boolean: 'heatmap', abstain_streak: 'streak', score: 'gauge', ratio: 'split', quiz: 'quiz', checkin: 'checkin'};
@@ -108,7 +108,7 @@
  }
 
  // ---- navigation ----
- const loaders = {calendar: loadCalendar, status: loadStatus, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, alerts: loadAlerts, settings: loadSettings};
+ const loaders = {calendar: loadCalendar, status: loadStatus, journal: loadJournal, telemetry: loadTelemetry, rules: loadRules, connect: loadConnect, quests: loadQuests, modules: loadModules, abilities: loadAbilities, log: loadEvents, sleep: loadSleep, money: loadMoney, evolution: loadBacklog, alerts: loadAlerts, settings: loadSettings};
  function show(view, skipLoad) {
   if (!VIEWS.includes(view)) view = 'status';
   current = view; document.body.dataset.view = view;
@@ -416,7 +416,8 @@
   const fact = (k, v, cls) => {const dt = el('dt', k), dd = el('dd', v, cls); dl.append(dt, dd); return dd;};
   fact('Name', u.name || user?.username || 'Player', 'player-name').id = 'player-name';
   fact('Title', u.title ? '[' + u.title + ']' : '—', 'player-title');
-  fact('Class', u.class || 'Unclassed', 'player-class');
+  fact('Class', u.class || 'Unproven', 'player-class');
+  if (u.class_reason) fact('Why', u.class_reason, 'muted');
   who.append(dl);
   const level = el('div', undefined, 'level');
   level.append(el('span', 'LEVEL', 'level-label'), el('span', String(num(p.level, 1)), 'level-value'));
@@ -434,7 +435,30 @@
   const today = isObj(p.today) ? p.today : {done: 0, total: 0};
   const t = el('div', undefined, 'today'); t.append(el('span', "Today's quests " + fmt(today.done, 0) + ' / ' + fmt(today.total, 0)), bar(num(today.done), num(today.total), 'quest-bar', "Today's quests"));
   const go = button('Open quests', 'small'); go.addEventListener('click', () => show('quests')); t.append(go);
-  hero.append(t); slot.append(hero);
+  hero.append(t);
+  if (isObj(p.layout) && p.layout.focus_banner) {
+   const ban = el('p', p.layout.focus_banner, 'muted'); ban.style.marginTop = '10px'; hero.append(ban);
+  }
+  slot.append(hero);
+
+  const evolved = arr(p.evolved_domains).filter(isObj);
+  if (evolved.length) {
+   const evoSec = el('section', undefined, 'win pad');
+   const head = el('div', undefined, 'view-head');
+   head.append(el('h3', 'Active Auto-Evolved Systems'));
+   const openEvo = button('Manage Evolution', 'small'); openEvo.addEventListener('click', () => show('evolution')); head.append(openEvo);
+   evoSec.append(head);
+   const evoGrid = el('div', undefined, 'grid');
+   for (const d of evolved) {
+    const card = el('article', undefined, 'win pad');
+    card.append(el('h3', d.title || d.domain), el('p', d.headline || 'Ready for next session', 'muted'));
+    const meta = el('p', fmt(d.records_count, 0) + ' structured records' + (d.skill_path ? ' · Hermes skill active' : ''), 'muted');
+    card.append(meta);
+    evoGrid.append(card);
+   }
+   evoSec.append(evoGrid);
+   slot.append(evoSec);
+  }
 
   const branches = el('div', undefined, 'branches'); for (const b of arr(p.branches).filter(isObj)) branches.append(branchCard(b));
   if (!arr(p.branches).some(b => isObj(b) && b.id === 'materials')) branches.append(branchCard({id: 'materials', name: 'Materials', rank: 'E', stats: []}));
@@ -1043,12 +1067,411 @@
   catch (error) {report(error);} finally {b.disabled = false;}
  });
 
- // ---- evolution backlog ----
+ // ---- HES V2: Living Journal & Self-Mirror ----
+ async function loadJournal() {
+  const t = token('journal');
+  const [{entries}, {mirror}] = await Promise.all([api('hes/journal?days=30'), api('hes/mirror?days=14')]);
+  if (t !== tokens.journal) return;
+  const slot = $('journal-slot'); slot.replaceChildren();
+
+  const composer = el('form', undefined, 'win pad');
+  composer.append(el('h2', 'Living Journal'), el('p', 'Write honestly about your day, wins, slips, workouts, social moments or moods. HES extracts triggers, updates Self-Mirror, and auto-evolves new skills & trackers when habits emerge.', 'muted'));
+  const ta = document.createElement('textarea'); ta.rows = 3; ta.maxLength = 8000; ta.placeholder = 'Example: Hit the gym for Push day, incline bench 30kg x 10. Feeling sharp, slept 7.5h. Avoided doomscrolling.';
+  const controls = el('div', undefined, 'row');
+  const moodSel = document.createElement('select'); moodSel.style.maxWidth = '160px';
+  [['', 'Auto mood'], ['5', 'Mood 5 · Peak'], ['4', 'Mood 4 · Good'], ['3', 'Mood 3 · Neutral'], ['2', 'Mood 2 · Low'], ['1', 'Mood 1 · Rough']].forEach(([v, l]) => {const o = el('option', l); o.value = v; moodSel.append(o);});
+  const energySel = document.createElement('select'); energySel.style.maxWidth = '160px';
+  [['', 'Auto energy'], ['5', 'Energy 5 · High'], ['4', 'Energy 4 · Solid'], ['3', 'Energy 3 · Normal'], ['2', 'Energy 2 · Tired'], ['1', 'Energy 1 · Drained']].forEach(([v, l]) => {const o = el('option', l); o.value = v; energySel.append(o);});
+  const submit = button('Save Journal Entry', 'primary'); submit.type = 'submit';
+  controls.append(moodSel, energySel, submit);
+  composer.append(ta, controls);
+  composer.addEventListener('submit', async e => {
+   e.preventDefault();
+   const txt = ta.value.trim(); if (!txt) return;
+   submit.disabled = true;
+   try {
+    const body = {text: txt};
+    if (moodSel.value) body.mood = Number(moodSel.value);
+    if (energySel.value) body.energy = Number(energySel.value);
+    const res = await api('hes/journal', 'POST', body);
+    ta.value = '';
+    const evNames = arr(res.evolved).map(x => x.title || x.domain).join(', ');
+    toast(evNames ? ('Journal saved · HES auto-evolved: ' + evNames) : 'Journal saved.');
+    await refreshProfile().catch(() => {});
+    await loadJournal();
+   } catch (err) {report(err);} finally {submit.disabled = false;}
+  });
+  slot.append(composer);
+
+  if (isObj(mirror)) {
+   const mCard = el('section', undefined, 'win pad');
+   mCard.append(el('h2', 'Self-Mirror · Pattern Reality'));
+   const wi = isObj(mirror.weekly_intel) ? mirror.weekly_intel : {};
+   mCard.append(el('p', 'Class: ' + str(wi.class, 'Unproven') + ' · Focus ratio: ' + fmt(wi.focus_ratio_pct, 0) + '% · Avg mood: ' + fmt(wi.avg_mood, 1) + '/5 · Avg energy: ' + fmt(wi.avg_energy, 1) + '/5', 'muted'));
+   const chains = arr(mirror.trigger_chains);
+   if (chains.length) {
+    mCard.append(el('h3', 'Detected Trigger Chains'));
+    for (const ch of chains) {
+     const item = el('div', undefined, 'win pad');
+     item.append(el('h3', ch.title), el('p', ch.evidence, 'muted'), el('p', 'Countermeasure: ' + str(ch.countermeasure)));
+     mCard.append(item);
+    }
+   }
+   const blinds = arr(mirror.blindspots);
+   if (blinds.length) {
+    mCard.append(el('h3', 'Honest Blindspots'));
+    const ul = el('ul', undefined, 'feed');
+    for (const b of blinds) ul.append(el('li', b));
+    mCard.append(ul);
+   }
+   if (isObj(mirror.nightly_debrief)) {
+    mCard.append(el('h3', mirror.nightly_debrief.title || '2-Minute Nightly Debrief'));
+    const ul = el('ul', undefined, 'feed');
+    for (const pr of arr(mirror.nightly_debrief.prompts)) ul.append(el('li', pr));
+    mCard.append(ul);
+   }
+   slot.append(mCard);
+  }
+
+  const listCard = el('section', undefined, 'win pad');
+  listCard.append(el('h2', 'Recent Journal Entries'));
+  const list = arr(entries).filter(isObj);
+  if (!list.length) listCard.append(empty('No journal entries yet. Write your first entry above.'));
+  for (const en of list) {
+   const card = el('article', undefined, 'win pad');
+   card.append(el('h3', en.summary || 'Entry'), el('p', when(en.at) + ' · Mood ' + fmt(en.mood, 0) + '/5 · Energy ' + fmt(en.energy, 0) + '/5 · via ' + str(en.source, 'web'), 'muted'));
+   card.append(el('p', en.raw_text));
+   const chips = el('div', undefined, 'row');
+   for (const d of arr(en.domains)) chips.append(tag(d));
+   for (const tr of arr(en.triggers)) chips.append(tag('trigger:' + tr, 'danger'));
+   if (chips.children.length) card.append(chips);
+   listCard.append(card);
+  }
+  slot.append(listCard);
+ }
+
+ // ---- HES V2: Phone & Desktop PC Telemetry ----
+ async function loadTelemetry() {
+  const t = token('telemetry');
+  const {telemetry} = await api('hes/telemetry?days=7');
+  if (t !== tokens.telemetry) return;
+  const slot = $('telemetry-slot'); slot.replaceChildren();
+  const tel = isObj(telemetry) ? telemetry : {};
+  const tot = isObj(tel.totals) ? tel.totals : {};
+
+  const sum = el('section', undefined, 'win pad');
+  sum.append(el('h2', '7-Day Reality (Phone + Desktop PC)'));
+  sum.append(el('p', 'Raw granular telemetry auto-prunes after 60 days; daily aggregates & journal stay forever on your own Assimilis.', 'muted'));
+  const dl = el('dl', undefined, 'numbers inline');
+  const addNum = (k, v) => {dl.append(el('dt', k), el('dd', v));};
+  addNum('Focused', fmt(tot.productive_min, 0) + 'm');
+  addNum('Distracted', fmt(tot.distraction_min, 0) + 'm');
+  addNum('Focus Ratio', fmt(tot.focus_ratio_pct, 0) + '%');
+  addNum('Late Night', fmt(tot.late_night_min, 0) + 'm');
+  addNum('Avg Sleep', fmt(tot.avg_sleep_hours, 1) + 'h');
+  addNum('Workouts', fmt(tot.workout_minutes, 0) + 'm');
+  sum.append(dl);
+  slot.append(sum);
+
+  const grid = el('div', undefined, 'grid');
+  const appsCard = el('section', undefined, 'win pad');
+  appsCard.append(el('h3', 'Top Apps (Phone + PC)'));
+  const apps = arr(tel.top_apps);
+  if (!apps.length) appsCard.append(empty('No app usage mined yet. Connect HES Mobile or enable Desktop PC sensor.'));
+  else for (const a of apps) appsCard.append(el('p', str(a.name) + ' — ' + fmt(a.minutes, 0) + ' min'));
+
+  const domCard = el('section', undefined, 'win pad');
+  domCard.append(el('h3', 'Top Websites / Domains'));
+  const doms = arr(tel.top_domains);
+  if (!doms.length) domCard.append(empty('No browser domains recorded yet.'));
+  else for (const d of doms) domCard.append(el('p', str(d.domain) + ' — ' + fmt(d.minutes, 0) + ' min'));
+
+  const placeCard = el('section', undefined, 'win pad');
+  placeCard.append(el('h3', 'Places & Paired Sensors'));
+  for (const pl of arr(tel.places)) placeCard.append(el('p', str(pl.place) + ' — ' + fmt(pl.minutes, 0) + ' min'));
+  for (const dev of arr(tel.devices)) placeCard.append(el('p', dev.name + ' (' + dev.platform + ') · last seen ' + when(dev.last_seen), 'muted'));
+  if (!arr(tel.places).length && !arr(tel.devices).length) placeCard.append(empty('No paired sensors yet. Open Connect HES tab.'));
+
+  grid.append(appsCard, domCard, placeCard);
+  slot.append(grid);
+ }
+
+ // ---- HES V2: Reflex Rules & Live-Coded Popups ----
+ async function loadRules() {
+  const t = token('rules');
+  const [{rules}, {popups}] = await Promise.all([api('hes/rules'), api('hes/popups?status=all&limit=12')]);
+  if (t !== tokens.rules) return;
+  const slot = $('rules-slot'); slot.replaceChildren();
+
+  const popForm = el('form', undefined, 'win pad');
+  popForm.append(el('h2', 'Live-Coded System Popup Dispatcher'), el('p', 'Push an HMAC-signed interactive popup to your paired Android phone and/or Desktop PC in Soft or Hard mode.', 'muted'));
+  const pTitle = document.createElement('input'); pTitle.placeholder = 'Popup title (e.g., Lock In Now)'; pTitle.required = true;
+  const pMsg = document.createElement('textarea'); pMsg.rows = 2; pMsg.placeholder = 'Intervention message or custom instructions…';
+  const row1 = el('div', undefined, 'row');
+  const pMode = document.createElement('select'); pMode.style.maxWidth = '180px';
+  [['soft', 'Soft mode (confront)'], ['hard', 'Hard mode (force-exit + lock)']].forEach(([v, l]) => {const o = el('option', l); o.value = v; pMode.append(o);});
+  const pLock = document.createElement('input'); pLock.type = 'number'; pLock.min = '0'; pLock.max = '300'; pLock.value = '0'; pLock.style.maxWidth = '130px'; pLock.placeholder = 'Lock sec';
+  const pTarget = document.createElement('select'); pTarget.style.maxWidth = '160px';
+  [['all', 'Phone + Desktop'], ['android', 'Android Phone'], ['desktop', 'Desktop PC']].forEach(([v, l]) => {const o = el('option', l); o.value = v; pTarget.append(o);});
+  const pSend = button('Dispatch Live Popup', 'primary'); pSend.type = 'submit';
+  row1.append(pMode, pLock, pTarget, pSend);
+  popForm.append(pTitle, pMsg, row1);
+  popForm.addEventListener('submit', async e => {
+   e.preventDefault(); pSend.disabled = true;
+   try {
+    await api('hes/popups', 'POST', {title: pTitle.value.trim(), message: pMsg.value.trim() || pTitle.value.trim(), mode: pMode.value, lock_seconds: Number(pLock.value || 0), target_platform: pTarget.value});
+    pTitle.value = ''; pMsg.value = '';
+    toast('Live-coded HES popup signed and queued.');
+    await loadRules();
+   } catch (err) {report(err);} finally {pSend.disabled = false;}
+  });
+  slot.append(popForm);
+
+  const ruleForm = el('form', undefined, 'win pad');
+  ruleForm.append(el('h2', 'Add Reflex Rule'), el('p', 'Synced down to HES Mobile and Desktop PC for <1 second offline triggers.', 'muted'));
+  const rName = document.createElement('input'); rName.placeholder = 'Rule name (e.g., Block YouTube Shorts)'; rName.required = true;
+  const rPat = document.createElement('input'); rPat.placeholder = 'Comma-separated patterns (e.g., youtube.com/shorts, tiktok, instagram)';
+  const rRow = el('div', undefined, 'row');
+  const rKind = document.createElement('select'); rKind.style.maxWidth = '170px';
+  [['domain_watch', 'Domain / URL watch'], ['app_limit', 'App limit'], ['bedtime', 'Bedtime guard'], ['keyword_watch', 'Keyword watch']].forEach(([v, l]) => {const o = el('option', l); o.value = v; rKind.append(o);});
+  const rMode = document.createElement('select'); rMode.style.maxWidth = '150px';
+  [['soft', 'Soft mode'], ['hard', 'Hard mode']].forEach(([v, l]) => {const o = el('option', l); o.value = v; rMode.append(o);});
+  const rSave = button('Save Rule', 'primary'); rSave.type = 'submit';
+  rRow.append(rKind, rMode, rSave);
+  ruleForm.append(rName, rPat, rRow);
+  ruleForm.addEventListener('submit', async e => {
+   e.preventDefault(); rSave.disabled = true;
+   try {
+    const patterns = rPat.value.split(',').map(x => x.trim()).filter(Boolean);
+    await api('hes/rules', 'POST', {name: rName.value.trim(), kind: rKind.value, mode: rMode.value, patterns, enabled: true});
+    rName.value = ''; rPat.value = '';
+    toast('Reflex rule saved.');
+    await loadRules();
+   } catch (err) {report(err);} finally {rSave.disabled = false;}
+  });
+  slot.append(ruleForm);
+
+  const listCard = el('section', undefined, 'win pad');
+  listCard.append(el('h2', 'Synced Reflex Rules'));
+  for (const r of arr(rules).filter(isObj)) {
+   const row = el('article', undefined, 'win pad');
+   const head = el('div', undefined, 'module-head');
+   head.append(el('h3', r.name), tag(r.mode.toUpperCase() + (r.enabled ? '' : ' · PAUSED')));
+   row.append(head);
+   row.append(el('p', str(r.kind) + (arr(r.patterns).length ? ' · ' + arr(r.patterns).join(', ') : '') + (r.start_hhmm ? ' · ' + r.start_hhmm + '-' + r.end_hhmm : ''), 'muted'));
+   row.append(el('p', r.message));
+   const acts = el('div', undefined, 'row');
+   const tog = button(r.enabled ? 'Pause' : 'Enable', 'small');
+   tog.addEventListener('click', async () => {try {await api('hes/rules', 'POST', {...r, enabled: !r.enabled}); await loadRules();} catch (err) {report(err);}});
+   const del = button('Delete', 'small danger');
+   del.addEventListener('click', async () => {try {await api('hes/rules/' + id(r.id), 'DELETE'); await loadRules();} catch (err) {report(err);}});
+   acts.append(tog, del); row.append(acts);
+   listCard.append(row);
+  }
+  slot.append(listCard);
+
+  const popList = el('section', undefined, 'win pad');
+  popList.append(el('h2', 'Recent System Popups'));
+  const pops = arr(popups).filter(isObj);
+  if (!pops.length) popList.append(empty('No popups dispatched yet.'));
+  for (const p of pops) {
+   const row = el('article', undefined, 'win pad');
+   row.append(el('h3', p.title + ' [' + str(p.mode, 'soft').toUpperCase() + ' · ' + str(p.status, 'pending') + ']'), el('p', p.fallback_text, 'muted'));
+   if (p.status === 'pending') {
+    const ack = button('Mark Resolved', 'small');
+    ack.addEventListener('click', async () => {try {await api('hes/popups/' + id(p.id) + '/action', 'POST', {action: 'dismiss', payload: {}}); await loadRules();} catch (err) {report(err);}});
+    row.append(ack);
+   }
+   popList.append(row);
+  }
+  slot.append(popList);
+ }
+
+ // ---- HES V2: Easy HES Connection & Pairing Hub (100% Local-First or VPS) ----
+ async function loadConnect() {
+  const t = token('connect');
+  const [{devices, connection}, {health}] = await Promise.all([api('hes/devices'), api('hes/alert-health')]);
+  if (t !== tokens.connect) return;
+  const slot = $('connect-slot'); slot.replaceChildren();
+  const conn = isObj(connection) ? connection : {};
+
+  const info = el('section', undefined, 'win pad');
+  info.append(el('h2', 'Connect HES (Works 100% Locally — No VPS Required)'));
+  info.append(el('p', 'Pair your Android phone (HES Mobile) or Desktop PC directly to this Assimilis instance. Runs completely offline/LAN on your own computer, or over your optional VPS.', 'muted'));
+  const dl = el('dl', undefined, 'facts small');
+  dl.append(el('dt', 'Mode'), el('dd', conn.desktop_mode ? 'Local Desktop Assimilis (zero VPS needed)' : 'Remote Assimilis VPS'));
+  dl.append(el('dt', 'Primary URL'), el('dd', str(conn.origin, location.origin)));
+  if (arr(conn.lan_urls).length) dl.append(el('dt', 'Wi-Fi / LAN URLs'), el('dd', arr(conn.lan_urls).join(' · ')));
+  info.append(dl);
+  slot.append(info);
+
+  const pairForm = el('form', undefined, 'win pad');
+  pairForm.append(el('h2', 'Pair New Phone or PC'), el('p', 'Generates a scoped Bearer token + HMAC-SHA256 popup verification secret. Paste into HES Mobile (Tab 3: Sensors & Link) or Assimilis Desktop Settings > HES Connection.', 'muted'));
+  const row = el('div', undefined, 'row');
+  const dName = document.createElement('input'); dName.placeholder = 'Device name (e.g., Shakir Android Phone, Gaming PC)'; dName.required = true;
+  const dPlat = document.createElement('select'); dPlat.style.maxWidth = '180px';
+  [['android', 'Android (HES Mobile)'], ['desktop', 'Desktop PC Sensor'], ['windows', 'Windows PC'], ['macos', 'Mac'], ['linux', 'Linux']].forEach(([v, l]) => {const o = el('option', l); o.value = v; dPlat.append(o);});
+  const dBtn = button('Generate Pairing Bundle', 'primary'); dBtn.type = 'submit';
+  row.append(dName, dPlat, dBtn);
+  const outBox = el('div');
+  pairForm.append(row, outBox);
+  pairForm.addEventListener('submit', async e => {
+   e.preventDefault(); dBtn.disabled = true;
+   try {
+    const res = await api('hes/devices/pair', 'POST', {name: dName.value.trim(), platform: dPlat.value});
+    dName.value = '';
+    const bundle = {
+     server_url: (arr(res.connection?.lan_urls)[0] || res.connection?.origin || location.origin),
+     fallback_url: res.connection?.origin || location.origin,
+     device_id: res.device.id,
+     token: res.token,
+     hmac_secret: res.hmac_secret
+    };
+    outBox.replaceChildren();
+    const box = el('div', undefined, 'win pad');
+    box.style.marginTop = '12px';
+    box.append(el('h3', 'Copy Now — Shown Once'), el('p', 'Paste this pairing JSON into HES Mobile, or copy the Token & HMAC Secret into Desktop Settings > HES Connection.', 'muted'));
+    const pre = document.createElement('textarea'); pre.rows = 6; pre.readOnly = true; pre.value = JSON.stringify(bundle, null, 2);
+    const copyBtn = button('Copy Pairing JSON', 'primary small');
+    copyBtn.addEventListener('click', () => {navigator.clipboard?.writeText(pre.value).then(() => toast('Pairing bundle copied.')).catch(() => toast('Select and copy manually.'));});
+    box.append(pre, copyBtn);
+    outBox.append(box);
+    toast('Device paired successfully.');
+    await loadConnectDevices(devListSlot);
+   } catch (err) {report(err);} finally {dBtn.disabled = false;}
+  });
+  slot.append(pairForm);
+
+  const devListSlot = el('section', undefined, 'win pad');
+  async function loadConnectDevices(target) {
+   const fresh = await api('hes/devices');
+   target.replaceChildren(el('h2', 'Paired Devices'));
+   const list = arr(fresh.devices).filter(isObj);
+   if (!list.length) {target.append(empty('No devices paired yet. Generate a pairing bundle above.')); return;}
+   for (const d of list) {
+    const item = el('article', undefined, 'win pad');
+    const head = el('div', undefined, 'module-head');
+    head.append(el('h3', d.name), tag(str(d.platform).toUpperCase()));
+    item.append(head, el('p', 'ID: ' + d.id + ' · Last seen: ' + when(d.last_seen), 'muted'));
+    const rev = button('Revoke Device', 'small danger');
+    rev.addEventListener('click', async () => {try {await api('hes/devices/' + id(d.id), 'DELETE'); toast('Device revoked.'); await loadConnectDevices(target);} catch (err) {report(err);}});
+    item.append(rev);
+    target.append(item);
+   }
+  }
+  await loadConnectDevices(devListSlot);
+  slot.append(devListSlot);
+
+  if (isObj(health) && isObj(health.channels)) {
+   const hCard = el('section', undefined, 'win pad');
+   hCard.append(el('h2', 'All Alert Channels Health'));
+   const ch = health.channels;
+   hCard.append(
+    el('p', 'Android HES App: ' + (ch.android?.paired ? (ch.android.paired + ' paired (' + ch.android.online + ' active)') : 'not paired yet')),
+    el('p', 'Desktop PC Overlay: ' + (ch.desktop?.paired ? (ch.desktop.paired + ' paired (' + ch.desktop.online + ' active)') : 'runs locally via Desktop Settings')),
+    el('p', 'WhatsApp Fallback: ' + (ch.whatsapp?.enabled ? 'enabled' : 'off')),
+    el('p', 'Gmail Fallback: ' + (ch.email?.enabled ? (ch.email?.configured ? 'enabled & configured' : 'enabled (set alert email in Alerts tab)') : 'off'))
+   );
+   slot.append(hCard);
+  }
+ }
+
+ // ---- evolution (Auto-Evolution + Self-Structuring + code backlog) ----
  async function loadBacklog() {
   const t = token('backlog');
-  const {backlog} = await api('hes/backlog');
+  const {evolution} = await api('hes/evolution');
   if (t !== tokens.backlog) return;
-  renderBacklog(arr(backlog).filter(isObj));
+  const evo = isObj(evolution) ? evolution : {};
+  renderAutoEvolution(evo);
+  renderBacklog(arr(evo.backlog).filter(isObj));
+ }
+ function renderAutoEvolution(evo) {
+  const slot = $('evolution-v2-slot'); if (!slot) return;
+  slot.replaceChildren();
+  const ctrl = el('section', undefined, 'win pad');
+  ctrl.append(el('h2', 'Auto-Evolution & Self-Structuring Engine'), el('p', 'When Assimilis discovers a recurring activity (e.g., Gym, Study, Skincare, Boxing), HES automatically creates a Hermes SKILL.md, structured data store, progressive workout/session recommendations, calendar blocks, and rearranges your dashboard.', 'muted'));
+  const row = el('div', undefined, 'row');
+  const runAll = button('Run Auto-Discovery Now', 'primary');
+  runAll.addEventListener('click', async () => {
+   runAll.disabled = true;
+   try {
+    const res = await api('hes/evolution/run', 'POST', {});
+    toast('Auto-Evolution scanned your life (' + arr(res.evolved).length + ' domains updated).');
+    await refreshProfile().catch(() => {});
+    await loadBacklog();
+   } catch (err) {report(err);} finally {runAll.disabled = false;}
+  });
+  const domInput = document.createElement('input'); domInput.placeholder = 'Or evolve a domain now (e.g., gym, looksmaxing, boxing, piano)'; domInput.style.flex = '1';
+  const addDom = button('Evolve Domain');
+  addDom.addEventListener('click', async () => {
+   const d = domInput.value.trim(); if (!d) return;
+   addDom.disabled = true;
+   try {
+    await api('hes/evolution/run', 'POST', {domain: d});
+    domInput.value = '';
+    toast('HES built skill, tracker, calendar & layout for ' + d + '.');
+    await refreshProfile().catch(() => {});
+    await loadBacklog();
+   } catch (err) {report(err);} finally {addDom.disabled = false;}
+  });
+  row.append(runAll, domInput, addDom);
+  ctrl.append(row);
+  slot.append(ctrl);
+
+  const domains = arr(evo.domains).filter(isObj);
+  if (!domains.length) {
+   slot.append(el('div', undefined, 'win pad'));
+   slot.lastChild.append(empty('No auto-evolved systems yet. Log a journal entry about going to the gym, or type "gym" above and click Evolve Domain.'));
+   return;
+  }
+  const pinned = new Set(arr(evo.layout?.pinned_domains));
+  for (const d of domains) {
+   const card = el('article', undefined, 'win pad');
+   const head = el('div', undefined, 'module-head');
+   head.append(el('h3', d.title || d.domain), tag(pinned.has(d.domain) ? 'PINNED · ' + d.skill_name : d.skill_name));
+   card.append(head);
+   card.append(el('p', d.goal || ''));
+   card.append(el('p', 'Hermes skill: ' + str(d.skill_path, 'hes-auto/' + d.domain + '/SKILL.md') + ' · Records: ' + fmt(d.records_count, 0), 'muted'));
+   const rec = isObj(d.next_recommendation) ? d.next_recommendation : {};
+   if (rec.headline) {
+    const recBox = el('div', undefined, 'win pad');
+    recBox.append(el('h3', rec.headline));
+    if (arr(rec.exercises).length) {
+     const ul = el('ul', undefined, 'feed');
+     for (const ex of arr(rec.exercises)) ul.append(el('li', ex.name + ' · ' + ex.sets + 'x' + ex.reps + (ex.progression_note ? ' (' + ex.progression_note + ')' : '')));
+     recBox.append(ul);
+    } else if (arr(rec.actions).length) {
+     const ul = el('ul', undefined, 'feed');
+     for (const a of arr(rec.actions)) ul.append(el('li', a));
+     recBox.append(ul);
+    }
+    card.append(recBox);
+   }
+   // Quick structured record logger (e.g., log gym workout split + duration + notes)
+   const logRow = el('div', undefined, 'row');
+   const splitIn = document.createElement('input'); splitIn.placeholder = d.domain === 'gym' ? 'Split (Push / Pull / Legs)' : 'Topic / Activity'; splitIn.style.maxWidth = '200px';
+   const durIn = document.createElement('input'); durIn.type = 'number'; durIn.min = '1'; durIn.max = '480'; durIn.placeholder = 'Minutes'; durIn.style.maxWidth = '110px';
+   const noteIn = document.createElement('input'); noteIn.placeholder = d.domain === 'gym' ? 'Exercises / PRs (e.g., Bench 70kg 3x8)' : 'Session notes'; noteIn.style.flex = '1';
+   const logBtn = button('Log Session', 'small primary');
+   logBtn.addEventListener('click', async () => {
+    logBtn.disabled = true;
+    try {
+     const payload = {split: splitIn.value.trim() || rec.split || 'Session', duration_min: Number(durIn.value || 45), notes: noteIn.value.trim()};
+     await api('hes/evolution/' + id(d.domain) + '/record', 'POST', {kind: d.domain === 'gym' ? 'workout' : 'session', data: payload});
+     toast('Logged to ' + d.title + ' · next recommendation & Hermes skill updated.');
+     await loadBacklog();
+    } catch (err) {report(err);} finally {logBtn.disabled = false;}
+   });
+   const pinBtn = button(pinned.has(d.domain) ? 'Unpin' : 'Pin Top', 'small');
+   pinBtn.addEventListener('click', async () => {
+    const nextPinned = pinned.has(d.domain) ? [...pinned].filter(x => x !== d.domain) : [...pinned, d.domain];
+    try {await api('hes/layout', 'POST', {pinned_domains: nextPinned}); toast('Dashboard layout updated.'); await refreshProfile().catch(() => {}); await loadBacklog();}
+    catch (err) {report(err);}
+   });
+   logRow.append(splitIn, durIn, noteIn, logBtn, pinBtn);
+   card.append(logRow);
+   slot.append(card);
+  }
  }
  function renderBacklog(list) {
   const slot = $('backlog-slot'); slot.replaceChildren();

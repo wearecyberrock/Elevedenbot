@@ -65,6 +65,24 @@
     <div class="msg" id="bmsg" role="status"></div>
   </form>
 
+  <form id="hesForm" class="sec">
+    <h2>HES Connection &amp; PC Sensor</h2>
+    <p class="d">Works 100% locally on this computer with or without a VPS. Connect HES Mobile over Wi-Fi/LAN/Tailscale or your optional VPS, and collect PC focus/activity automatically.</p>
+    <div class="field">HES Local URL <input id="hesLocalUrl" readonly spellcheck="false" value="Starting local server…"></div>
+    <div class="field">LAN / Wi-Fi URL (for Android) <input id="hesLanUrl" readonly spellcheck="false" placeholder="Enable Wi-Fi / LAN access below"></div>
+    <label class="opt"><input type="checkbox" id="hesSensorEnabled"><div><b>Desktop PC Activity Sensor &amp; Local Popups</b><span>Tracks active apps/windows locally (excluding password managers &amp; bank logins), detects distractions, and displays live-coded HES System popups on this PC.</span></div></label>
+    <label class="opt"><input type="checkbox" id="hesLanAccess"><div><b>Allow HES Mobile to connect over Wi-Fi / LAN / Tailscale</b><span>Lets the Android HES app sync directly with this computer with zero VPS needed. Restarting the local server applies this change.</span></div></label>
+    <div class="field">HES PC Device Token <input id="hesDeviceToken" type="password" autocomplete="off" placeholder="optional — paste token from HES &gt; Connect"></div>
+    <div class="field">HES Popup HMAC Secret <input id="hesHmacSecret" type="password" autocomplete="off" placeholder="optional — verifies live-coded popups"></div>
+    <div class="row">
+      <button type="button" id="hes-open" class="ghost">Open HES Dashboard</button>
+      <button type="button" id="hes-pair-open" class="ghost">Pair Phone / PC</button>
+      <button type="button" id="hes-test-popup" class="ghost">Test Popup</button>
+      <button type="submit" id="hes-save">Save HES</button>
+    </div>
+    <div class="msg" id="hesMsg" role="status"></div>
+  </form>
+
   <form id="jarvisForm" class="sec">
     <h2>Assimilis &amp; computer control</h2>
     <label class="opt" style="border-color:var(--as-brand-magenta)"><input type="checkbox" id="fullAuto"><div><b>FULL AUTO</b><span>One switch: Assimilis on this computer, the World's agent and your linked devices do everything without asking (commands, files, sending, posting). Esc and the stop key always work; wiping disks is always refused; spending money only when you asked for it.</span></div></label>

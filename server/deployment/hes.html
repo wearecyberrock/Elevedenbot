@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>HES · Human Efficiency System</title><meta name="description" content="HES: your personal System. Stats, quests and abilities."><meta name="theme-color" content="#03060d"><meta name="color-scheme" content="dark"><link rel="manifest" href="/hes.webmanifest"><link rel="icon" type="image/svg+xml" href="/hes-icon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/hes-192.png"><link rel="apple-touch-icon" href="/hes-192.png"><link rel="stylesheet" href="/hes.css"><script src="/hes.js?v=alert-channels-v1" defer></script></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>HES · Human Efficiency System</title><meta name="description" content="HES: your personal System. Stats, quests and abilities."><meta name="theme-color" content="#03060d"><meta name="color-scheme" content="dark"><link rel="manifest" href="/hes.webmanifest"><link rel="icon" type="image/svg+xml" href="/hes-icon.svg"><link rel="icon" type="image/png" sizes="192x192" href="/hes-192.png"><link rel="apple-touch-icon" href="/hes-192.png"><link rel="stylesheet" href="/hes.css"><script src="/hes.js?v=hes-v2" defer></script></head>
 <body data-mode="loading" data-view="status">
 <header class="topbar">
  <div class="brand"><img class="mark" src="/hes-icon.svg" alt="" width="36" height="36"><div><h1>HES</h1><span class="sub">Human Efficiency System</span></div></div>
@@ -24,8 +24,12 @@
 
 <main id="app" hidden>
  <nav id="tabs" class="tabs" aria-label="HES sections">
-  <button type="button" data-view="calendar">Calendar</button>
   <button type="button" data-view="status" aria-current="page">Status</button>
+  <button type="button" data-view="journal">Journal &amp; Mirror</button>
+  <button type="button" data-view="evolution">Auto-Evolution</button>
+  <button type="button" data-view="telemetry">Telemetry</button>
+  <button type="button" data-view="rules">Rules &amp; Popups</button>
+  <button type="button" data-view="calendar">Calendar</button>
   <button type="button" data-view="quests">Quests</button>
   <button type="button" data-view="alerts">Alerts <span id="alerts-badge" aria-label="Open alarms"></span></button>
   <button type="button" data-view="modules">Modules</button>
@@ -33,11 +37,15 @@
   <button type="button" data-view="log">Log</button>
   <button type="button" data-view="sleep">Sleep</button>
   <button type="button" data-view="money">Money</button>
-  <button type="button" data-view="evolution">Evolution</button>
+  <button type="button" data-view="connect">Connect HES</button>
   <button type="button" data-view="settings">Settings</button>
  </nav>
  <section class="view" data-for="calendar" aria-label="Calendar"><div id="calendar-slot"></div></section>
  <section class="view" data-for="status" aria-label="Status window"><div id="status-slot"></div></section>
+ <section class="view" data-for="journal" aria-label="Living Journal and Self-Mirror"><div id="journal-slot"></div></section>
+ <section class="view" data-for="telemetry" aria-label="Phone and Desktop PC Telemetry"><div id="telemetry-slot"></div></section>
+ <section class="view" data-for="rules" aria-label="Reflex Rules and Live-Coded Popups"><div id="rules-slot"></div></section>
+ <section class="view" data-for="connect" aria-label="HES Connection and Paired Devices"><div id="connect-slot"></div></section>
  <section class="view" data-for="quests" aria-label="Quests"><div id="quests-slot"></div></section>
  <section class="view" data-for="modules" aria-label="Modules"><div class="view-head"><h2>Modules</h2><p class="muted">Trackers the System runs for you. The agent can add one when you say things like “I’m stopping soda”. Disable keeps the history; delete removes it.</p></div><div id="modules-slot" class="grid"></div></section>
  <section class="view" data-for="abilities" aria-label="Abilities"><div class="view-head"><h2>Abilities</h2><p class="muted" id="ap-line"></p></div><div id="abilities-slot" class="grid abilities"></div></section>
@@ -48,16 +56,20 @@
   <div class="view-head"><h2>Recent events</h2><button type="button" id="events-refresh">Refresh</button></div>
   <div id="events-slot" class="list"></div>
  </section>
- <section class="view" data-for="sleep" aria-label="Sleep"><div class="win pad"><h2>Sleep</h2><p class="muted" id="sleep-note">Hours per night over the last 30 days. Inferred from messaging gaps; correct a night on WhatsApp with “hes sleep 11:40pm-6:30am”.</p><div id="sleep-slot"></div></div></section>
+ <section class="view" data-for="sleep" aria-label="Sleep"><div class="win pad"><h2>Sleep</h2><p class="muted" id="sleep-note">Hours per night over the last 30 days. Inferred from messaging gaps, Health Connect and bedtime telemetry.</p><div id="sleep-slot"></div></div></section>
  <section class="view" data-for="money" aria-label="Money">
   <div class="win pad"><div class="money-nav"><button type="button" id="money-prev" class="small" aria-label="Previous month">‹</button><h2 id="money-month">Money</h2><button type="button" id="money-next" class="small" aria-label="Next month">›</button></div><div id="money-summary"></div></div>
   <div class="win pad"><h2>Categories</h2><div id="money-cats" class="list"></div>
    <form id="budget-form" class="money-form" autocomplete="off"><label for="budget-cat">Monthly budget</label><div class="row"><select id="budget-cat"></select><input id="budget-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="J$ a month" title="0 removes the budget"><button type="submit" id="budget-save">Save budget</button></div></form></div>
-  <div class="win pad"><h2>Add an entry</h2><p class="muted">Or tell the System on WhatsApp: “spent 1500 on lunch at KFC”, “got paid 60000”.</p>
+  <div class="win pad"><h2>Add an entry</h2><p class="muted">Auto-captured from Android bank alerts + Gmail, or add manually here.</p>
    <form id="money-form" class="money-form" autocomplete="off"><div class="row"><select id="money-dir" aria-label="Spent or received"><option value="out">Spent</option><option value="in">Received</option></select><input id="money-amount" type="number" min="0" step="any" inputmode="decimal" placeholder="Amount" aria-label="Amount"><select id="money-cur" aria-label="Currency"><option value="JMD">J$</option><option value="USD">US$</option></select></div><div class="row"><select id="money-cat" aria-label="Category"></select><input id="money-merchant" maxlength="80" placeholder="Where (optional)" aria-label="Merchant"><button type="submit" id="money-add" class="primary">Add</button></div></form></div>
   <div class="view-head"><h2>Entries</h2></div><div id="money-entries" class="list"></div>
  </section>
- <section class="view" data-for="evolution" aria-label="Evolution"><div class="view-head"><h2>Evolution backlog</h2><p class="muted">Things the System can’t do yet because they need new code. Approving one asks your agent to build it on its own branch, with tests. Nothing goes live without a separate go-ahead.</p></div><div id="backlog-slot" class="list"></div></section>
+ <section class="view" data-for="evolution" aria-label="Auto-Evolution and Self-Structuring">
+  <div id="evolution-v2-slot" class="list"></div>
+  <div class="view-head"><h2>Code evolution backlog</h2><p class="muted">Things that need new code. Approving one asks your agent to build it on its own branch, with tests.</p></div>
+  <div id="backlog-slot" class="list"></div>
+ </section>
  <section class="view" data-for="alerts" aria-label="Alerts and reminders"><div id="alerts-slot" class="list"></div></section>
  <section class="view" data-for="settings" aria-label="Settings">
   <div class="win pad"><h2>Settings</h2><form id="settings-form" class="settings-form" autocomplete="off"></form></div>

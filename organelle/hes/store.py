@@ -14,7 +14,7 @@ import stat
 import time
 import uuid
 
-from . import adaptive, engine, library, missions as M, money as MO, onboarding, parse
+from . import adaptive, engine, evolution as EV, journal as JRN, library, mirror as MIR, missions as M, money as MO, onboarding, parse, popups as POP, telemetry as TEL
 from .agent import HES_MARK
 from .engine import day_of, day_start, local, stamp
 from .schema import (CapacityError, ConflictError, MAX_ACTIVE, MAX_AGENT_MODULES_PER_DAY, check_event, ops_list,
@@ -41,7 +41,8 @@ HISTORY_DAYS = 14
 # Bump to recount every account's auto-completed quests under the current rules.
 XP_RULES = 3
 TABLES = ('subjects', 'events', 'modules', 'module_history', 'missions', 'abilities_state', 'activity', 'writing',
-          'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money')
+          'social_daily', 'coverage', 'snapshots', 'adaptations', 'backlog', 'notifications', 'pending_logs', 'checkins', 'money',
+          'hes_journal', 'hes_devices', 'hes_telemetry', 'hes_telemetry_daily', 'hes_rules', 'hes_popups', 'hes_evolutions', 'hes_domain_records')
 EMAIL = re.compile(r'[^@\s]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 SETTINGS_KEYS = ('name', 'pronouns', 'timezone', 'why', 'difficulty', 'pings', 'quiet_start', 'quiet_end', 'penalty_zone',
                  'consent', 'shop', 'dictionary', 'title', 'wake_time', 'sleep_time', 'commute_min', 'classes',
@@ -64,10 +65,11 @@ def _fmt_q(q):
 
 
 class HesStore:
-    def __init__(self, root, resolve_user, *, secret=None, clock=time.time):
+    def __init__(self, root, resolve_user, *, secret=None, clock=time.time, skills_root=None):
         self.root = Path(os.path.abspath(root))
         self.resolve_user = resolve_user
         self.clock = clock
+        self.skills_root = skills_root
         self._safe_paths()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self._safe_paths()
@@ -114,6 +116,28 @@ class HesStore:
             db.execute('''CREATE TABLE IF NOT EXISTS money (user_id TEXT NOT NULL, id TEXT NOT NULL, at REAL NOT NULL, status TEXT NOT NULL,
                 ref TEXT, data TEXT NOT NULL, PRIMARY KEY(user_id, id), UNIQUE(user_id, ref))''')
             db.execute('CREATE INDEX IF NOT EXISTS money_user_at ON money(user_id, at)')
+            # HES V2: Living Journal, Paired Devices (Android + Desktop), Phone/PC Telemetry, Reflex Rules, Live Popups, Auto-Evolution
+            db.execute('''CREATE TABLE IF NOT EXISTS hes_journal (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, at REAL NOT NULL,
+                source TEXT NOT NULL, data TEXT NOT NULL)''')
+            db.execute('CREATE INDEX IF NOT EXISTS hes_journal_user_at ON hes_journal(user_id, at)')
+            db.execute('''CREATE TABLE IF NOT EXISTS hes_devices (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, name TEXT NOT NULL,
+                platform TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, hmac_secret TEXT NOT NULL, created_at REAL NOT NULL,
+                last_seen REAL NOT NULL, data TEXT NOT NULL)''')
+            db.execute('CREATE INDEX IF NOT EXISTS hes_devices_user ON hes_devices(user_id)')
+            db.execute('''CREATE TABLE IF NOT EXISTS hes_telemetry (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, device_id TEXT NOT NULL,
+                platform TEXT NOT NULL, kind TEXT NOT NULL, at REAL NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL)''')
+            db.execute('CREATE INDEX IF NOT EXISTS hes_telemetry_user_at ON hes_telemetry(user_id, at)')
+            db.execute('CREATE TABLE IF NOT EXISTS hes_telemetry_daily (user_id TEXT NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(user_id, day))')
+            db.execute('''CREATE TABLE IF NOT EXISTS hes_rules (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, enabled INTEGER NOT NULL,
+                data TEXT NOT NULL)''')
+            db.execute('''CREATE TABLE IF NOT EXISTS hes_popups (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, device_id TEXT,
+                created_at REAL NOT NULL, expires_at REAL NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL)''')
+            db.execute('CREATE INDEX IF NOT EXISTS hes_popups_user_status ON hes_popups(user_id, status, created_at)')
+            db.execute('''CREATE TABLE IF NOT EXISTS hes_evolutions (user_id TEXT NOT NULL, domain TEXT NOT NULL, updated_at REAL NOT NULL,
+                data TEXT NOT NULL, PRIMARY KEY(user_id, domain))''')
+            db.execute('''CREATE TABLE IF NOT EXISTS hes_domain_records (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, domain TEXT NOT NULL,
+                at REAL NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL)''')
+            db.execute('CREATE INDEX IF NOT EXISTS hes_domain_records_idx ON hes_domain_records(user_id, domain, at)')
 
     # ---- storage safety (same as HubStore) ----
     def _safe_paths(self):
@@ -380,15 +404,26 @@ class HesStore:
                 streaks.append(dict(id=mid, name=m['name'], days=cur))
         streaks.sort(key=lambda s: (-s['days'], s['id']))
         daily = [x for x in self._mission_rows(db, uid, day=today.isoformat()) if x['type'] in ('daily', 'penalty')]
+        dyn = subj.get('dynamic_class') or {}
+        cur_class = dyn.get('name') or r['class'] or 'Unproven'
+        evolutions = self._list_evolutions(db, uid, tz, now)
+        tel_summ = self._telemetry_summary(db, uid, days=7, now=now, tz=tz)
+        layout = EV.compute_layout(evolutions, tel_summ, subj.get('hes_layout'))
         return dict(onboarded=True,
                     user=dict(name=subj['settings'].get('name', ''), title=title, pronouns=subj['settings'].get('pronouns', ''),
-                              **{'class': r['class']}),
+                              **{'class': cur_class},
+                              class_reason=dyn.get('reason') or '',
+                              class_updated_at=dyn.get('at'),
+                              class_history=list(reversed((subj.get('class_history') or [])[-12:]))),
                     level=r['level'], xp=r['xp'], xp_next=r['xp_next'], ap=r['ap'], coins=r['coins'], rank=r['rank'],
                     power=r['power'], branches=branches, abilities=self._ability_list(r, counts), titles=titles,
                     streaks=streaks[:8], today=dict(done=sum(1 for x in daily if x['status'] == 'done'), total=len(daily)),
                     recent=list(reversed(subj.get('feed', [])[-8:])),
                     # "Why did I get this XP?": every XP change, newest first.
-                    xp_log=list(reversed(r.get('xp_log', [])))[:40], xp_total=r.get('xp_total', 0))
+                    xp_log=list(reversed(r.get('xp_log', [])))[:40], xp_total=r.get('xp_total', 0),
+                    layout=layout,
+                    evolved_domains=[dict(domain=e['domain'], title=e['title'], headline=(e.get('next_recommendation') or {}).get('headline', ''),
+                                          records_count=e.get('records_count', 0), skill_path=e.get('skill_path', '')) for e in evolutions[:8]])
 
     def history(self, actor, days=30):
         uid = self._identity(actor)
@@ -725,8 +760,41 @@ class HesStore:
             r = self._replay(db, uid, subj, until=now)
             names = self._names(subj)
             want = set(o.get('stats') or r['assessed'])
-            return dict(op=name, level=r['level'], rank=r['rank'], power=r['power'], **{'class': r['class']},
+            cur_class = (subj.get('dynamic_class') or {}).get('name') or r['class'] or 'Unproven'
+            return dict(op=name, level=r['level'], rank=r['rank'], power=r['power'], **{'class': cur_class},
                         stats={names[s]: round(r['stats'][s], 1) for s in r['assessed'] if s in want})
+        if name == 'set_class':
+            res = self._set_class(subj, o['name'], o.get('reason') or '', by=source, now=now)
+            notes.append('Class updated: %s%s' % (res['name'], (' — ' + res['reason']) if res.get('reason') else ''))
+            return dict(op=name, **res)
+        if name == 'journal':
+            entry, evolved = self._add_journal(db, uid, subj, o['text'], source=source, now=now,
+                                               summary=o.get('summary'), mood=o.get('mood'), energy=o.get('energy'),
+                                               tags=o.get('tags'), domains=o.get('domains'), triggers=o.get('triggers'),
+                                               people=o.get('people'), lessons=o.get('lessons'))
+            notes.append('Journal saved: ' + entry['summary'][:80])
+            for ev in evolved:
+                notes.append('HES auto-evolved: %s (skill + tracker + calendar)' % ev['title'])
+            return dict(op=name, entry=entry, evolved=evolved)
+        if name == 'evolve_domain':
+            ev = self._evolve_domain(db, uid, subj, o['domain'], now=now, title=o.get('title'), goal=o.get('goal'),
+                                     category=o.get('category'), schedule=o.get('schedule'),
+                                     recommendations=o.get('recommendations'), tracker=o.get('tracker'),
+                                     skill_instructions=o.get('skill_instructions'), reason='Agent-triggered evolution')
+            notes.append('HES evolved %s: Hermes skill + tracker + schedule ready' % ev['title'])
+            return dict(op=name, evolution=ev)
+        if name == 'domain_record':
+            rec, ev = self._add_domain_record(db, uid, subj, o['domain'], o['kind'], o['data'], now=now)
+            notes.append('Logged %s record (%s)' % (o['domain'], o['kind']))
+            return dict(op=name, record=rec, next_recommendation=ev.get('next_recommendation'))
+        if name == 'push_popup':
+            pop = self._create_popup(db, uid, subj, o, now=now)
+            notes.append('System popup queued (%s): %s' % (pop['mode'], pop['title']))
+            return dict(op=name, popup=pop)
+        if name == 'manage_rule':
+            rule = self._upsert_rule(db, uid, o['rule'])
+            notes.append('Reflex rule saved: ' + rule['name'])
+            return dict(op=name, rule=rule)
         if name == 'adjust_target':
             state = subj['overload'].get(o['key'])
             if not state:
@@ -2796,3 +2864,751 @@ class HesStore:
         bed = M.bed_target(today + timedelta(days=1), subj['settings'])
         lines.append('Lights out by %s.' % bed)
         return '\n'.join(lines)
+
+    # =========================================================================
+    # HES V2: Dynamic Class, Living Journal, Auto-Evolution, Telemetry & Popups
+    # =========================================================================
+
+    def _subject_or_default(self, db, uid):
+        subj = self._subject(db, uid)
+        if subj is not None:
+            return subj
+        return dict(settings=dict(timezone='UTC'), feed=[], overload={}, dynamic_class=None, class_history=[], hes_layout={})
+
+    # ---- Dynamic real-life Class (agent-owned) ----
+    def _set_class(self, subj, name, reason, *, by='agent', now=None):
+        now = float(now if now is not None else self.clock())
+        clean_name = str(name or '').strip()[:40]
+        if not clean_name:
+            raise ValueError('Class name is required')
+        clean_reason = str(reason or '').strip()[:240]
+        prev = (subj.get('dynamic_class') or {}).get('name') or 'Unproven'
+        entry = dict(name=clean_name, reason=clean_reason, by=str(by or 'agent')[:32], at=now, previous=prev)
+        subj['dynamic_class'] = dict(name=clean_name, reason=clean_reason, by=entry['by'], at=now)
+        hist = list(subj.get('class_history') or [])
+        hist.append(entry)
+        subj['class_history'] = hist[-30:]
+        return entry
+
+    def set_class(self, actor, name, reason='', *, by='agent'):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            res = self._set_class(subj, name, reason, by=by, now=now)
+            self._feed(subj, now, 'Class changed: %s → %s%s' % (res['previous'], res['name'], (' — ' + res['reason']) if res['reason'] else ''))
+            self._put_subject(db, uid, subj)
+            return res
+
+    # ---- Living Journal ----
+    def _add_journal(self, db, uid, subj, raw_text, *, source='web', now=None, at=None,
+                     summary=None, mood=None, energy=None, tags=None, domains=None,
+                     triggers=None, people=None, lessons=None, adapted_ops=None, auto_evolve=True):
+        now = float(now if now is not None else self.clock())
+        ts = float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) else now
+        parsed = JRN.analyze_entry(
+            raw_text, summary=summary, mood=mood, energy=energy,
+            tags=tags, domains=domains, triggers=triggers, people=people,
+            lessons=lessons, adapted_ops=adapted_ops,
+        )
+        jid = 'j-' + uuid.uuid4().hex[:14]
+        record = dict(id=jid, at=ts, source=str(source or 'web')[:32], **parsed)
+        db.execute('INSERT INTO hes_journal VALUES (?,?,?,?,?)',
+                   (uid if False else jid, uid, ts, record['source'], json.dumps(record)))
+        evolved = []
+        if auto_evolve and parsed.get('domains'):
+            # If a domain is already active or has enough evidence across recent journal/telemetry, evolve it!
+            tz = self._tz(subj)
+            existing = {r[0] for r in db.execute('SELECT domain FROM hes_evolutions WHERE user_id=?', (uid,))}
+            recent_j = self._journal_rows(db, uid, days=30, now=now, limit=60)
+            tel_summ = self._telemetry_summary(db, uid, days=14, now=now, tz=tz)
+            evs = self._events(db, uid) if subj.get('onboarded') else []
+            for cand in EV.detect_domains(recent_j, tel_summ, evs, existing):
+                dom = cand['domain']
+                if dom in parsed['domains'] and (dom in existing or cand['score'] >= 2):
+                    ev = self._evolve_domain(db, uid, subj, dom, now=now,
+                                             reason='; '.join(cand['reasons'][:2]),
+                                             evidence_count=cand['score'])
+                    evolved.append(ev)
+        return record, evolved
+
+    def _journal_rows(self, db, uid, *, days=30, q=None, tag=None, limit=60, now=None):
+        now = float(now if now is not None else self.clock())
+        cutoff = now - max(1, min(3660, int(days))) * DAY
+        rows = db.execute(
+            'SELECT data FROM hes_journal WHERE user_id=? AND at>=? ORDER BY at DESC LIMIT ?',
+            (uid, cutoff, max(1, min(200, int(limit)))),
+        ).fetchall()
+        out = []
+        ql = str(q or '').strip().lower()
+        tl = str(tag or '').strip().lower()
+        for (raw,) in rows:
+            item = json.loads(raw)
+            if tl and tl not in (item.get('tags') or []) and tl not in (item.get('domains') or []):
+                continue
+            if ql and ql not in (item.get('raw_text') or '').lower() and ql not in (item.get('summary') or '').lower():
+                continue
+            out.append(item)
+        return out
+
+    def add_journal(self, actor, text, *, source='web', at=None, summary=None, mood=None, energy=None,
+                    tags=None, domains=None, triggers=None, people=None, lessons=None, auto_evolve=True):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            entry, evolved = self._add_journal(
+                db, uid, subj, text, source=source, now=now, at=at,
+                summary=summary, mood=mood, energy=energy, tags=tags, domains=domains,
+                triggers=triggers, people=people, lessons=lessons, auto_evolve=auto_evolve,
+            )
+            if subj.get('onboarded'):
+                self._feed(subj, now, 'Journal: ' + entry['summary'][:80])
+                self._put_subject(db, uid, subj)
+            return dict(entry=entry, evolved=evolved)
+
+    def list_journal(self, actor, *, days=30, q=None, tag=None, limit=60):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            return self._journal_rows(db, uid, days=days, q=q, tag=tag, limit=limit, now=self.clock())
+
+    # ---- Auto-Evolution & Self-Structuring Engine ----
+    def _domain_records(self, db, uid, domain, limit=40, tz=None):
+        rows = db.execute(
+            'SELECT id, at, kind, data FROM hes_domain_records WHERE user_id=? AND domain=? ORDER BY at DESC LIMIT ?',
+            (uid, domain, max(1, min(200, int(limit)))),
+        ).fetchall()
+        out = []
+        for rid, at, kind, raw in rows:
+            day_str = day_of(at, tz).isoformat() if tz else date.fromtimestamp(at).isoformat()
+            out.append(dict(id=rid, domain=domain, at=at, day=day_str, kind=kind, data=json.loads(raw)))
+        return out
+
+    def _evolve_domain(self, db, uid, subj, domain, *, now=None, title=None, goal=None, category=None,
+                       schedule=None, recommendations=None, tracker=None, skill_instructions=None,
+                       reason='Auto-discovered by HES', evidence_count=None):
+        now = float(now if now is not None else self.clock())
+        tz = self._tz(subj)
+        today = day_of(now, tz)
+        dom = slug(domain, '_')
+        if not dom:
+            raise ValueError('Invalid domain')
+        prev_row = db.execute('SELECT data FROM hes_evolutions WHERE user_id=? AND domain=?', (uid, dom)).fetchone()
+        prev = json.loads(prev_row[0]) if prev_row else {}
+        bp = EV.synthesize_blueprint(
+            dom,
+            title=title or prev.get('title'),
+            goal=goal or prev.get('goal'),
+            category=category or prev.get('category'),
+            schedule=schedule if schedule is not None else prev.get('schedule'),
+            recommendations=recommendations if recommendations is not None else prev.get('custom_recommendations'),
+            tracker=tracker if tracker is not None else prev.get('tracker'),
+            skill_instructions=skill_instructions or prev.get('skill_guidance'),
+        )
+        # 1. Create or link HES tracker module if onboarded and tracker defined
+        tracker_id = None
+        if bp.get('tracker') and subj.get('onboarded'):
+            tdef = dict(bp['tracker'])
+            tracker_id = tdef.get('id') or ('auto_' + dom)
+            mods = self._modules(db, uid)
+            if tracker_id not in mods:
+                try:
+                    assessed = set((subj.get('baseline') or {}).get('assessed') or ())
+                    # Keep only feeds targeting assessed stats so validation never fails
+                    tdef['feeds'] = [f for f in (tdef.get('feeds') or []) if f.get('stat') in assessed]
+                    validated = validate_module(tdef, source='system', assessed=assessed)
+                    db.execute('INSERT OR IGNORE INTO modules VALUES (?,?,?,?)',
+                               (uid, validated['id'], validated['status'], json.dumps(validated)))
+                    tracker_id = validated['id']
+                except ValueError:
+                    tracker_id = None
+        # 2. Compute progressive next recommendation from structured domain records
+        records = self._domain_records(db, uid, dom, limit=40, tz=tz)
+        next_rec = EV.recommend_next(dom, bp, records, today)
+        # 3. Synthesize and write real Hermes SKILL.md
+        skill_md = EV.build_skill_markdown(bp, records, next_rec)
+        skill_path = ''
+        try:
+            skill_path = EV.write_hermes_skill(dom, skill_md, skills_root=self.skills_root)
+        except OSError as exc:
+            log.warning('Could not write Hermes skill for %s: %s', dom, exc)
+        # 4. Schedule upcoming calendar blocks in HES Calendar
+        planned_ids = []
+        if subj.get('onboarded'):
+            for pop in EV.upcoming_calendar_ops(bp, today, horizon_days=7):
+                p = M.plan(pop, tz)
+                mods = self._modules(db, uid)
+                if p.get('module') and p['module'] not in mods:
+                    p['module'] = None
+                if not db.execute('SELECT 1 FROM missions WHERE user_id=? AND id=?', (uid, p['id'])).fetchone():
+                    self._put_mission(db, uid, p)
+                planned_ids.append(p['id'])
+
+        ev_count = int(evidence_count) if evidence_count is not None else int(prev.get('evidence_count') or 0) + 1
+        evo = dict(
+            domain=dom,
+            title=bp['title'],
+            category=bp.get('category', 'custom'),
+            goal=bp['goal'],
+            tracker_id=tracker_id or prev.get('tracker_id'),
+            tracker=bp.get('tracker'),
+            schedule=bp.get('schedule') or [],
+            record_schema=bp.get('record_schema') or [],
+            dashboard_widgets=bp.get('dashboard_widgets') or [],
+            skill_guidance=bp.get('skill_guidance') or '',
+            custom_recommendations=bp.get('custom_recommendations') or [],
+            skill_path=skill_path,
+            skill_name='hes-' + dom,
+            next_recommendation=next_rec,
+            planned_mission_ids=planned_ids,
+            records_count=len(records),
+            evidence_count=ev_count,
+            priority_weight=float(prev.get('priority_weight') or 1.0),
+            reason=str(reason or prev.get('reason') or '')[:240],
+            created_at=prev.get('created_at') or now,
+            updated_at=now,
+        )
+        db.execute('INSERT OR REPLACE INTO hes_evolutions VALUES (?,?,?,?)', (uid, dom, now, json.dumps(evo)))
+        return evo
+
+    def _list_evolutions(self, db, uid, tz, now):
+        rows = db.execute('SELECT domain, data FROM hes_evolutions WHERE user_id=? ORDER BY updated_at DESC', (uid,)).fetchall()
+        today = day_of(now, tz)
+        out = []
+        for dom, raw in rows:
+            evo = json.loads(raw)
+            recs = self._domain_records(db, uid, dom, limit=25, tz=tz)
+            evo['records_count'] = len(recs)
+            evo['next_recommendation'] = EV.recommend_next(dom, evo, recs, today)
+            out.append(evo)
+        return out
+
+    def _add_domain_record(self, db, uid, subj, domain, kind, data, *, now=None, at=None):
+        now = float(now if now is not None else self.clock())
+        ts = float(at) if isinstance(at, (int, float)) and not isinstance(at, bool) else now
+        dom = slug(domain, '_')
+        if not dom:
+            raise ValueError('Invalid domain')
+        if not isinstance(data, dict):
+            raise ValueError('Record data must be an object')
+        clean_kind = str(kind or 'session').strip()[:32]
+        rid = 'dr-' + uuid.uuid4().hex[:14]
+        db.execute('INSERT INTO hes_domain_records VALUES (?,?,?,?,?,?)',
+                   (rid, uid, dom, ts, clean_kind, json.dumps(data)))
+        # Ensure domain is evolved and refresh Hermes skill + progressive recommendations
+        evo = self._evolve_domain(db, uid, subj, dom, now=now, reason=f'Updated with {clean_kind} record')
+        # Also log duration to linked HES tracker module if present
+        dur = data.get('duration_min') or data.get('minutes')
+        if subj.get('onboarded') and evo.get('tracker_id') and isinstance(dur, (int, float)) and dur > 0:
+            try:
+                self._log(db, uid, subj, evo['tracker_id'], float(dur), 'min', ts, 'agent',
+                          confidence=0.95, note=str(data.get('split') or data.get('notes') or clean_kind)[:120], now=now)
+            except (ValueError, LookupError):
+                pass
+        tz = self._tz(subj)
+        rec = dict(id=rid, domain=dom, at=ts, day=day_of(ts, tz).isoformat(), kind=clean_kind, data=data)
+        return rec, evo
+
+    def evolve_domain(self, actor, domain, *, title=None, goal=None, category=None, schedule=None,
+                      recommendations=None, tracker=None, skill_instructions=None, reason='Manual/Agent evolution'):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            evo = self._evolve_domain(
+                db, uid, subj, domain, now=now, title=title, goal=goal, category=category,
+                schedule=schedule, recommendations=recommendations, tracker=tracker,
+                skill_instructions=skill_instructions, reason=reason,
+            )
+            if subj.get('onboarded'):
+                self._feed(subj, now, 'HES evolved %s (skill + tracker + calendar)' % evo['title'])
+                self._put_subject(db, uid, subj)
+            return evo
+
+    def run_auto_evolution(self, actor, *, domain=None):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            tz = self._tz(subj)
+            if domain:
+                evo = self._evolve_domain(db, uid, subj, domain, now=now, reason='Explicit auto-evolution run')
+                if subj.get('onboarded'):
+                    self._put_subject(db, uid, subj)
+                return dict(evolved=[evo], candidates=[dict(domain=evo['domain'], score=evo['evidence_count'], already_evolved=True, reasons=[evo['reason']])])
+            existing = {r[0] for r in db.execute('SELECT domain FROM hes_evolutions WHERE user_id=?', (uid,))}
+            jrows = self._journal_rows(db, uid, days=60, now=now, limit=120)
+            tel_summ = self._telemetry_summary(db, uid, days=30, now=now, tz=tz)
+            evs = self._events(db, uid) if subj.get('onboarded') else []
+            cands = EV.detect_domains(jrows, tel_summ, evs, existing)
+            evolved = []
+            for c in cands:
+                evo = self._evolve_domain(db, uid, subj, c['domain'], now=now,
+                                          reason='; '.join(c['reasons'][:3]) or 'Auto-detected by HES',
+                                          evidence_count=c['score'])
+                evolved.append(evo)
+            if subj.get('onboarded') and evolved:
+                self._put_subject(db, uid, subj)
+            return dict(evolved=evolved, candidates=cands)
+
+    def get_evolution(self, actor):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            tz = self._tz(subj)
+            evos = self._list_evolutions(db, uid, tz, now)
+            tel_summ = self._telemetry_summary(db, uid, days=14, now=now, tz=tz)
+            jrows = self._journal_rows(db, uid, days=30, now=now, limit=60)
+            evs = self._events(db, uid) if subj.get('onboarded') else []
+            cands = EV.detect_domains(jrows, tel_summ, evs, {e['domain'] for e in evos})
+            layout = EV.compute_layout(evos, tel_summ, subj.get('hes_layout'))
+            backlog_items = [json.loads(r[0]) for r in db.execute('SELECT data FROM backlog WHERE user_id=?', (uid,))]
+            return dict(domains=evos, candidates=cands, layout=layout, backlog=backlog_items)
+
+    def get_domain_detail(self, actor, domain):
+        uid = self._identity(actor)
+        dom = slug(domain, '_')
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            tz = self._tz(subj)
+            row = db.execute('SELECT data FROM hes_evolutions WHERE user_id=? AND domain=?', (uid, dom)).fetchone()
+            if not row:
+                raise LookupError('Domain %s is not evolved yet' % dom)
+            evo = json.loads(row[0])
+            recs = self._domain_records(db, uid, dom, limit=60, tz=tz)
+            evo['records'] = recs
+            evo['records_count'] = len(recs)
+            evo['next_recommendation'] = EV.recommend_next(dom, evo, recs, day_of(now, tz))
+            evo['skill_markdown'] = EV.build_skill_markdown(evo, recs, evo['next_recommendation'])
+            return evo
+
+    def add_domain_record(self, actor, domain, kind, data, *, at=None):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            rec, evo = self._add_domain_record(db, uid, subj, domain, kind, data, now=now, at=at)
+            if subj.get('onboarded'):
+                self._put_subject(db, uid, subj)
+            return dict(record=rec, evolution=evo)
+
+    def save_layout(self, actor, prefs):
+        uid = self._identity(actor)
+        if not isinstance(prefs, dict):
+            raise ValueError('Layout preferences must be an object')
+        clean = {}
+        if 'pinned_domains' in prefs:
+            if not isinstance(prefs['pinned_domains'], list) or len(prefs['pinned_domains']) > 20:
+                raise ValueError('Invalid pinned_domains')
+            clean['pinned_domains'] = [slug(x, '_') for x in prefs['pinned_domains'] if slug(x, '_')]
+        if 'hidden_domains' in prefs:
+            if not isinstance(prefs['hidden_domains'], list) or len(prefs['hidden_domains']) > 20:
+                raise ValueError('Invalid hidden_domains')
+            clean['hidden_domains'] = [slug(x, '_') for x in prefs['hidden_domains'] if slug(x, '_')]
+        if 'tab_order' in prefs:
+            if not isinstance(prefs['tab_order'], list) or len(prefs['tab_order']) > 20:
+                raise ValueError('Invalid tab_order')
+            clean['tab_order'] = [str(x).strip()[:24] for x in prefs['tab_order'] if str(x).strip()]
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._onboarded(db, uid)
+            cur = dict(subj.get('hes_layout') or {})
+            cur.update(clean)
+            subj['hes_layout'] = cur
+            self._put_subject(db, uid, subj)
+            tz = self._tz(subj)
+            evos = self._list_evolutions(db, uid, tz, now)
+            tel_summ = self._telemetry_summary(db, uid, days=7, now=now, tz=tz)
+            return EV.compute_layout(evos, tel_summ, cur)
+
+    # ---- Paired Devices (Android Phone + Desktop PC — 100% Local or VPS) ----
+    @staticmethod
+    def _hash_device_token(token):
+        return hashlib.sha256(str(token or '').encode('utf-8')).hexdigest()
+
+    def pair_device(self, actor, name, *, platform='android', meta=None):
+        uid = self._identity(actor)
+        clean_name = re.sub(r'\s+', ' ', str(name or '')).strip()[:60]
+        if not clean_name:
+            raise ValueError('Device name is required')
+        plat = str(platform or 'android').strip().lower()[:24]
+        if plat not in ('android', 'desktop', 'windows', 'macos', 'linux', 'ios', 'web'):
+            raise ValueError('Unsupported device platform')
+        now = self.clock()
+        did = 'dev-' + uuid.uuid4().hex[:12]
+        token = 'hes_' + _secrets.token_urlsafe(32)
+        hmac_secret = _secrets.token_hex(32)
+        info = dict(meta or {})
+        with self._tx() as db:
+            count = db.execute('SELECT COUNT(*) FROM hes_devices WHERE user_id=?', (uid,)).fetchone()[0]
+            if count >= 25:
+                raise CapacityError('Too many paired devices')
+            db.execute('INSERT INTO hes_devices VALUES (?,?,?,?,?,?,?,?,?)',
+                       (did, uid, clean_name, plat, self._hash_device_token(token), hmac_secret, now, now, json.dumps(info)))
+        return dict(
+            device=dict(id=did, name=clean_name, platform=plat, created_at=now, last_seen=now, meta=info),
+            token=token,
+            hmac_secret=hmac_secret,
+        )
+
+    def _devices_public(self, db, uid):
+        rows = db.execute(
+            'SELECT id, name, platform, created_at, last_seen, data FROM hes_devices WHERE user_id=? ORDER BY last_seen DESC',
+            (uid,),
+        ).fetchall()
+        return [dict(id=r[0], name=r[1], platform=r[2], created_at=r[3], last_seen=r[4], meta=json.loads(r[5])) for r in rows]
+
+    def list_devices(self, actor):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            return self._devices_public(db, uid)
+
+    def revoke_device(self, actor, device_id):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            cur = db.execute('DELETE FROM hes_devices WHERE user_id=? AND id=?', (uid, device_id))
+            if not cur.rowcount:
+                raise LookupError('Device not found')
+        return dict(revoked=True, id=device_id)
+
+    def authenticate_device_token(self, token):
+        """Return (actor, device_dict) for a valid `hes_<token>` Bearer token, or (None, None)."""
+        if not isinstance(token, str) or not token.startswith('hes_') or len(token) < 20:
+            return None, None
+        th = self._hash_device_token(token)
+        now = self.clock()
+        with self._tx() as db:
+            row = db.execute(
+                'SELECT id, user_id, name, platform, hmac_secret, data FROM hes_devices WHERE token_hash=?',
+                (th,),
+            ).fetchone()
+            if not row:
+                return None, None
+            user = self.resolve_user(row[1])
+            if not user or user.get('enabled') is not True:
+                return None, None
+            db.execute('UPDATE hes_devices SET last_seen=? WHERE id=?', (now, row[0]))
+            return user, dict(id=row[0], user_id=row[1], name=row[2], platform=row[3], hmac_secret=row[4], meta=json.loads(row[5]))
+
+    # ---- Phone & Desktop PC Telemetry (60-day raw prune, forever daily rollups) ----
+    def _prune_old_telemetry(self, db, uid, now):
+        cutoff = now - TEL.RETENTION_DAYS * DAY
+        cur = db.execute('DELETE FROM hes_telemetry WHERE user_id=? AND at<?', (uid, cutoff))
+        return cur.rowcount
+
+    def _telemetry_summary(self, db, uid, *, days=7, now=None, tz=None):
+        now = float(now if now is not None else self.clock())
+        today = day_of(now, tz) if tz else date.fromtimestamp(now)
+        start_day = (today - timedelta(days=max(1, int(days)) - 1)).isoformat()
+        rows = db.execute(
+            'SELECT day, data FROM hes_telemetry_daily WHERE user_id=? AND day>=? ORDER BY day ASC',
+            (uid, start_day),
+        ).fetchall()
+        daily_rows = [(d, json.loads(raw)) for d, raw in rows]
+        devices = self._devices_public(db, uid)
+        return TEL.summarize_telemetry(daily_rows, devices)
+
+    def ingest_telemetry(self, actor, items, *, device_id='local', platform='android'):
+        uid = self._identity(actor)
+        if not isinstance(items, list) or len(items) > TEL.MAX_BATCH_ITEMS:
+            raise ValueError('items must be a list of at most %d records' % TEL.MAX_BATCH_ITEMS)
+        plat = str(platform or 'android').strip().lower()[:24]
+        did = str(device_id or 'local').strip()[:48]
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            tz = self._tz(subj)
+            default_cur = ((subj.get('settings') or {}).get('money') or {}).get('currency') or 'JMD'
+            accepted = 0
+            scrubbed = 0
+            bank_logged = 0
+            by_day = {}
+            gym_minutes = 0.0
+            sleep_hours = 0.0
+
+            for raw in items:
+                clean = TEL.sanitize_item(raw, now)
+                if clean is None:
+                    scrubbed += 1
+                    continue
+                d_str = day_of(clean['at'], tz).isoformat()
+                tid = 'tel-' + uuid.uuid4().hex[:14]
+                db.execute('INSERT INTO hes_telemetry VALUES (?,?,?,?,?,?,?,?)',
+                           (tid, uid, did, plat, clean['kind'], clean['at'], d_str, json.dumps(clean)))
+                by_day.setdefault(d_str, []).append(clean)
+                accepted += 1
+
+                # Auto-capture bank transaction notifications into HES Money
+                if clean['kind'] == 'notification' and subj.get('onboarded'):
+                    tx = TEL.parse_bank_notification(clean, default_currency=default_cur)
+                    if tx:
+                        try:
+                            added = self._money_add(db, uid, subj, tx, 'notification', now, ref=tx['ref'])
+                            if added is not None:
+                                bank_logged += 1
+                        except ValueError:
+                            pass
+                if clean['kind'] == 'health':
+                    if clean.get('workout_minutes'):
+                        gym_minutes += float(clean['workout_minutes'])
+                    if clean.get('sleep_hours'):
+                        sleep_hours = max(sleep_hours, float(clean['sleep_hours']))
+                if clean['kind'] == 'place' and 'gym' in str(clean.get('place') or '').lower():
+                    gym_minutes += float(clean.get('minutes') or 0)
+
+            for d_str, day_items in by_day.items():
+                prev_row = db.execute('SELECT data FROM hes_telemetry_daily WHERE user_id=? AND day=?', (uid, d_str)).fetchone()
+                prev = json.loads(prev_row[0]) if prev_row else None
+                updated = TEL.update_daily_rollup(prev, day_items, plat, tz)
+                if bank_logged:
+                    updated['bank_alerts'] = int(updated.get('bank_alerts') or 0) + bank_logged
+                db.execute('INSERT OR REPLACE INTO hes_telemetry_daily VALUES (?,?,?)', (uid, d_str, json.dumps(updated)))
+
+            if did != 'local':
+                db.execute('UPDATE hes_devices SET last_seen=? WHERE user_id=? AND id=?', (now, uid, did))
+
+            evolved = []
+            if gym_minutes >= 20:
+                evo = self._evolve_domain(db, uid, subj, 'gym', now=now, reason=f'Telemetry detected {gym_minutes:.0f} min gym/workout activity')
+                evolved.append(evo['domain'])
+            if sleep_hours > 0 and subj.get('onboarded'):
+                try:
+                    self._log(db, uid, subj, 'sleep', sleep_hours, 'h', now, 'sensor', confidence=0.9, note='Health telemetry', now=now)
+                except (ValueError, LookupError):
+                    pass
+
+            pruned = self._prune_old_telemetry(db, uid, now)
+            if subj.get('onboarded'):
+                self._put_subject(db, uid, subj)
+            return dict(accepted=accepted, scrubbed=scrubbed, bank_logged=bank_logged, pruned=pruned, evolved=evolved)
+
+    def get_telemetry(self, actor, *, days=7):
+        uid = self._identity(actor)
+        if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 366:
+            raise ValueError('days must be 1-366')
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            return self._telemetry_summary(db, uid, days=days, now=now, tz=self._tz(subj))
+
+    # ---- Synced Reflex Rules ----
+    def _ensure_default_rules(self, db, uid):
+        count = db.execute('SELECT COUNT(*) FROM hes_rules WHERE user_id=?', (uid,)).fetchone()[0]
+        if count == 0:
+            for r in POP.DEFAULT_RULES:
+                db.execute('INSERT OR IGNORE INTO hes_rules VALUES (?,?,?,?)',
+                           (r['id'], uid, 1 if r['enabled'] else 0, json.dumps(r)))
+
+    def _upsert_rule(self, db, uid, raw_rule):
+        rule = POP.validate_rule(raw_rule)
+        db.execute('INSERT OR REPLACE INTO hes_rules VALUES (?,?,?,?)',
+                   (rule['id'], uid, 1 if rule['enabled'] else 0, json.dumps(rule)))
+        return rule
+
+    def list_rules(self, actor):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            self._ensure_default_rules(db, uid)
+            rows = db.execute('SELECT data FROM hes_rules WHERE user_id=? ORDER BY id', (uid,)).fetchall()
+            return [json.loads(r[0]) for r in rows]
+
+    def upsert_rule(self, actor, raw_rule):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            self._ensure_default_rules(db, uid)
+            return self._upsert_rule(db, uid, raw_rule)
+
+    def delete_rule(self, actor, rule_id):
+        uid = self._identity(actor)
+        with self._tx() as db:
+            cur = db.execute('DELETE FROM hes_rules WHERE user_id=? AND id=?', (uid, rule_id))
+            if not cur.rowcount:
+                raise LookupError('Rule not found')
+        return dict(deleted=True, id=rule_id)
+
+    # ---- Real-Time Triggers & HMAC-Signed Live-Coded Popups ----
+    def _sign_for_device(self, db, uid, popup, device_id=None):
+        secret = None
+        if device_id:
+            row = db.execute('SELECT hmac_secret FROM hes_devices WHERE user_id=? AND id=?', (uid, device_id)).fetchone()
+            if row:
+                secret = row[0]
+        if not secret:
+            secret = self.secret.decode('utf-8', errors='ignore')
+        out = dict(popup)
+        out['hmac_sig'] = POP.sign_popup(out, secret)
+        return out
+
+    def _create_popup(self, db, uid, subj, raw_payload, *, now=None, device_id=None):
+        now = float(now if now is not None else self.clock())
+        cur_class = (subj.get('dynamic_class') or {}).get('name') or 'Unproven'
+        spec = POP.sanitize_popup_request(raw_payload, now, class_name=cur_class)
+        pid = 'pop-' + uuid.uuid4().hex[:14]
+        popup = dict(id=pid, created_at=now, status='pending', device_id=device_id, **spec)
+        db.execute('INSERT INTO hes_popups VALUES (?,?,?,?,?,?,?)',
+                   (pid, uid, device_id, now, popup['expires_at'], 'pending', json.dumps(popup)))
+        return self._sign_for_device(db, uid, popup, device_id=device_id)
+
+    def push_popup(self, actor, payload, *, device_id=None):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            pop = self._create_popup(db, uid, subj, payload, now=now, device_id=device_id)
+            if subj.get('onboarded'):
+                self._feed(subj, now, 'System popup dispatched (%s): %s' % (pop['mode'], pop['title']))
+                self._put_subject(db, uid, subj)
+            return pop
+
+    def handle_trigger(self, actor, payload, *, device_id=None):
+        uid = self._identity(actor)
+        if not isinstance(payload, dict):
+            raise ValueError('Trigger payload must be an object')
+        now = self.clock()
+        rule_id = str(payload.get('rule_id') or '').strip()[:48]
+        matched = str(payload.get('matched') or payload.get('domain') or payload.get('app') or 'trigger').strip()[:120]
+        platform = str(payload.get('platform') or 'android').strip().lower()[:24]
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            self._ensure_default_rules(db, uid)
+            rule = None
+            if rule_id:
+                row = db.execute('SELECT data FROM hes_rules WHERE user_id=? AND id=?', (uid, rule_id)).fetchone()
+                if row:
+                    rule = json.loads(row[0])
+            mode = (rule or {}).get('mode') or str(payload.get('mode') or 'soft')
+            lock_sec = int((rule or {}).get('lock_seconds') or payload.get('lock_seconds') or (20 if mode == 'hard' else 0))
+            title = (rule or {}).get('name') or f'Intervention: {matched}'
+            msg = (rule or {}).get('message') or f'HES caught {matched}. Reset focus immediately.'
+            quest_title = (rule or {}).get('quest_title') or 'Emergency Reset: 20 push-ups + 10 min focus'
+            pop = self._create_popup(db, uid, subj, dict(
+                title=title,
+                message=f'{msg} (Detected: {matched})',
+                mode=mode,
+                force_exit_app=bool((rule or {}).get('force_exit_app', mode == 'hard')),
+                lock_seconds=lock_sec,
+                quest_title=quest_title,
+                target_platform=platform,
+                rule_id=rule_id,
+            ), now=now, device_id=device_id)
+            # Log trigger into telemetry for Self-Mirror correlations
+            d_str = day_of(now, self._tz(subj)).isoformat()
+            db.execute('INSERT INTO hes_telemetry VALUES (?,?,?,?,?,?,?,?)',
+                       ('trg-' + uuid.uuid4().hex[:14], uid, str(device_id or 'local'), platform, 'trigger', now, d_str,
+                        json.dumps(dict(rule_id=rule_id, matched=matched, mode=mode, popup_id=pop['id']))))
+            if subj.get('onboarded'):
+                self._feed(subj, now, f'Reflex triggered ({mode}): {title} [{matched}]')
+                self._put_subject(db, uid, subj)
+            return dict(triggered=True, popup=pop)
+
+    def list_popups(self, actor, *, device_id=None, status='pending', limit=20):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            # Expire stale pending popups automatically
+            db.execute("UPDATE hes_popups SET status='expired' WHERE user_id=? AND status='pending' AND expires_at<?", (uid, now))
+            if status == 'all':
+                rows = db.execute('SELECT data, status FROM hes_popups WHERE user_id=? ORDER BY created_at DESC LIMIT ?',
+                                  (uid, max(1, min(100, int(limit))))).fetchall()
+            else:
+                rows = db.execute('SELECT data, status FROM hes_popups WHERE user_id=? AND status=? ORDER BY created_at DESC LIMIT ?',
+                                  (uid, status, max(1, min(100, int(limit))))).fetchall()
+            out = []
+            for raw, st in rows:
+                p = json.loads(raw)
+                p['status'] = st
+                if device_id and p.get('device_id') and p['device_id'] != device_id:
+                    continue
+                out.append(self._sign_for_device(db, uid, p, device_id=device_id))
+            return out
+
+    def popup_action(self, actor, popup_id, action, payload=None):
+        uid = self._identity(actor)
+        act = str(action or '').strip().lower()
+        if act not in ('accept_quest', 'complete', 'log_event', 'journal', 'dismiss', 'snooze'):
+            raise ValueError('Invalid popup action')
+        now = self.clock()
+        extra = payload if isinstance(payload, dict) else {}
+        with self._tx() as db:
+            row = db.execute('SELECT data, status FROM hes_popups WHERE user_id=? AND id=?', (uid, popup_id)).fetchone()
+            if not row:
+                raise LookupError('Popup not found')
+            pop = json.loads(row[0])
+            subj = self._subject_or_default(db, uid)
+            new_status = 'snoozed' if act == 'snooze' else 'resolved'
+            pop['status'] = new_status
+            pop['action'] = dict(kind=act, at=now, payload=extra)
+            db.execute('UPDATE hes_popups SET status=?, data=? WHERE user_id=? AND id=?',
+                       (new_status, json.dumps(pop), uid, popup_id))
+            side_effect = {}
+            if act == 'accept_quest' and subj.get('onboarded'):
+                qtitle = str(extra.get('title') or pop.get('quest_title') or ('Emergency Quest: ' + pop.get('title', 'Reset')))[:80]
+                op_res = self._apply_one(db, uid, subj, validate_op(dict(op='propose_mission', type='side', title=qtitle, target=1), 'agent'),
+                                         'web', 'user', now, [])
+                side_effect['mission'] = op_res.get('mission')
+            elif act == 'journal':
+                note = str(extra.get('note') or extra.get('text') or ('Popup reflection: ' + pop.get('title', '')))
+                entry, _ = self._add_journal(db, uid, subj, note, source='popup', now=now)
+                side_effect['journal'] = entry
+            elif act == 'log_event' and subj.get('onboarded') and extra.get('module'):
+                e = self._log(db, uid, subj, str(extra['module']), extra.get('quantity', 1), extra.get('unit'), now, 'web', now=now)
+                side_effect['event'] = self._public_event(e) if e else None
+            if subj.get('onboarded'):
+                self._put_subject(db, uid, subj)
+            return dict(popup_id=popup_id, status=new_status, action=act, **side_effect)
+
+    # ---- Self-Mirror & Alert Health ----
+    def mirror(self, actor, *, days=14):
+        uid = self._identity(actor)
+        if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= 366:
+            raise ValueError('days must be 1-366')
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            tz = self._tz(subj)
+            jrows = self._journal_rows(db, uid, days=days, now=now, limit=120)
+            tel_summ = self._telemetry_summary(db, uid, days=days, now=now, tz=tz)
+            evos = self._list_evolutions(db, uid, tz, now)
+            evs = self._events(db, uid) if subj.get('onboarded') else []
+            prof = self._profile(db, uid, subj, now) if subj.get('onboarded') else None
+            money_summ = None
+            if subj.get('onboarded'):
+                try:
+                    _, money_summ = self._money_month(db, uid, subj, MO.month_of(now, tz), now)
+                except Exception:
+                    money_summ = None
+            return MIR.build_mirror(
+                journal_entries=jrows,
+                telemetry_summary=tel_summ,
+                events=evs,
+                money_summary=money_summ,
+                profile=prof,
+                evolutions=evos,
+                days=days,
+            )
+
+    def alert_health(self, actor):
+        uid = self._identity(actor)
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            devices = self._devices_public(db, uid)
+            android = [d for d in devices if d['platform'] == 'android']
+            desktop = [d for d in devices if d['platform'] in ('desktop', 'windows', 'macos', 'linux')]
+            settings = subj.get('settings') or {}
+            channels = settings.get('alert_channels') or list(ALERT_CHANNELS)
+            return dict(
+                local_first=True,
+                channels=dict(
+                    android=dict(enabled='popup' in channels, paired=len(android),
+                                 online=sum(1 for d in android if now - d['last_seen'] < 900)),
+                    desktop=dict(enabled='popup' in channels, paired=len(desktop),
+                                 online=sum(1 for d in desktop if now - d['last_seen'] < 900)),
+                    whatsapp=dict(enabled='whatsapp' in channels),
+                    email=dict(enabled='email' in channels, configured=bool(settings.get('alarm_email') or os.environ.get('ASSIMILIS_HES_ALERT_EMAIL'))),
+                ),
+                devices=devices,
+            )
+

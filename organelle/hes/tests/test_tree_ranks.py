@@ -65,30 +65,11 @@ class PowerAndClassTests(unittest.TestCase):
         self.assertEqual(engine.overall_rank(stats, ['flesh.strength', 'mind.intellect']), 'D')
         self.assertEqual(engine.overall_rank(stats, []), 'E')
 
-    def test_class_from_named_pair(self):
+    def test_class_defaults_to_unproven_without_hardcoded_rpg_classes(self):
         stats = {k: 1.0 for k in engine.stats_index()}
-        stats.update({'flesh.strength': 15, 'mind.intellect': 14})
-        self.assertEqual(engine.classify(stats, list(stats)), 'Scholar-Warrior')
-
-    def test_class_from_branch_pair(self):
-        stats = {k: 1.0 for k in engine.stats_index()}
-        stats.update({'flesh.agility': 15, 'flesh.flexibility': 14})
-        self.assertEqual(engine.classify(stats, list(stats)), 'Warrior')
-        stats.update({'flesh.agility': 1, 'flesh.flexibility': 1, 'spirit.growth': 15, 'skills.art': 14})
-        self.assertEqual(engine.classify(stats, list(stats)), 'Pilgrim')
-
-    def test_class_ignores_wealth_and_falls_back_at_zero(self):
-        stats = {k: 0.0 for k in engine.stats_index()}
-        self.assertEqual(engine.classify(stats, list(stats)), 'Awakened')
-        stats.update({'materials.wealth': 90, 'mind.intellect': 12, 'mind.memory': 11})
-        self.assertEqual(engine.classify(stats, list(stats)), 'Sage')
-
-    def test_class_uses_assessed_stats_only(self):
-        stats = {k: 1.0 for k in engine.stats_index()}
-        stats.update({'flesh.combat': 20, 'flesh.agility': 19, 'spirit.willpower': 10, 'spirit.faith': 9})
-        assessed = [k for k in stats if k != 'flesh.combat']
-        self.assertEqual(engine.classify(stats, assessed), 'Paladin')
-        self.assertEqual(engine.classify(stats, list(stats)), 'Shadow Duelist')
+        stats.update({'flesh.strength': 15, 'mind.intellect': 14, 'materials.wealth': 90})
+        self.assertEqual(engine.classify(stats, list(stats)), 'Unproven')
+        self.assertEqual(engine.classify({k: 0.0 for k in engine.stats_index()}, list(stats)), 'Unproven')
 
 
 if __name__ == '__main__':

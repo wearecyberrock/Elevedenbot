@@ -104,4 +104,4 @@ if __name__=='__main__':
  from waitress import serve
  import logging
  logging.basicConfig(level=logging.INFO,format='%(name)s %(levelname)s %(message)s')
- serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1',enable_link=os.environ.get('ASSIMILIS_WAHGWAN_LINK')=='1',enable_hes=os.environ.get('ASSIMILIS_HES')=='1'),host='127.0.0.1',port=int(os.environ.get('ASSIMILIS_ACCOUNTS_PORT','8793')),threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=65536,max_request_header_size=16384,clear_untrusted_proxy_headers=True)
+ serve(build_application(enable_wahgwan=os.environ.get('ASSIMILIS_WAHGWAN_HUB')=='1',enable_link=os.environ.get('ASSIMILIS_WAHGWAN_LINK')=='1',enable_hes=os.environ.get('ASSIMILIS_HES')=='1'),host='127.0.0.1',port=int(os.environ.get('ASSIMILIS_ACCOUNTS_PORT','8793')),threads=4,connection_limit=64,channel_timeout=30,max_request_body_size=524288,max_request_header_size=16384,clear_untrusted_proxy_headers=True)
