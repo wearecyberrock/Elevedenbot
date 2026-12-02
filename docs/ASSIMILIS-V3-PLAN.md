@@ -96,6 +96,14 @@ Standalone products, creative studios, and business apps live in their own repos
 
 ---
 
+## Companion Track — HES V2 Self-Maxing & Android App
+
+See [`docs/HES-V2-PLAN.md`](HES-V2-PLAN.md) for the full HES upgrade plan:
+- Real-life self-maxing tracks (Looks/Body, Personality/Social, Mind/Focus, Wealth), Living Journal + Self-Mirror pattern correlation, and multi-channel alerts (Android primary + WhatsApp & Gmail fallbacks).
+- Fresh **React Native + Kotlin Android app** (`wearecyberrock/hes-mobile`) mining full Android telemetry for Assimilis (VPS & Desktop) and rendering dynamic, Assimilis-built HTML/CSS/JS over-app System popups in both soft and hard-intervene modes.
+
+---
+
 ## Waiting on Shakir (Decisions Needed Before Slice 4)
 
 1. **Standalone repo names:** confirm `wearecyberrock/carmic` and `wearecyberrock/open-higgsfield` before extracting them out of `components/`.
