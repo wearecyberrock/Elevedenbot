@@ -1,0 +1,103 @@
+# Assimilis V3 Plan
+
+**Status:** Planned (2026-12-01) — ready for upcoming implementation.  
+**Owner decision (Shakir):** Strip all remaining non-agent bloat out to external MCPs/plugins, and bring **every real Assimilis agent's full source code** into this repo so Desktop and VPS are equally complete, standalone, and independent.
+
+---
+
+## Core Architecture (The V3 Boundary)
+
+Assimilis is a **pure Agent OS + Holographic Canvas**. Nothing else lives inside this repo.
+
+### 1. Inside Assimilis Code (built & bundled into BOTH Desktop and VPS)
+Every real agent + the OS core + canvas objects live in code here (no build outputs like `node_modules/`, `dist/`, `.next/`, or installer archives committed to git; CI and deploy scripts build them from source into both `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`):
+
+| Component | Role | Current state | V3 target |
+|---|---|---|---|
+| **OS Core & Canvas** | Holographic command deck, 3D Core, Canvas objects, Unified Memory (facts + Obsidian vault), Key Vault, Accounts/Login, HES, Wha Gwan | In repo (`server/`, `controlplane/`, `organelle/`, `assimilis-memory/`, `assimilis-vault/`) | Keep lean, fix Desktop local-first & UI bugs |
+| **Hermes** | Core orchestrator engine, tools, skills, plugins, Hermes WebUI | In repo (`hermes-agent/`, `server/hermes-plugins/`); WebUI frontend missing from Desktop bundle | Bundle Hermes WebUI frontend in Desktop too |
+| **Bot HQ** | Multi-agent specialist squad | In repo (`components/all-agents-in-one/`, `server/api/world_bothq.py`); works on Desktop & VPS | Keep bundled in both |
+| **Bot Kit** | Bot Mode, Email Drafts, Remote CUA, Slack | In repo (`components/botkit/`, `server/hermes-plugins/`); GUI build missing from Desktop bundle | Bundle Bot Kit GUI in Desktop too |
+| **OpenMausBot** | Multi-bot personal & team workspace | In repo (`components/openmausbot/`); built on VPS only | Build & bundle into Desktop (run via Electron's Node) |
+| **Companion / Roamies** | Floating desktop character, voice, screen/mouse/keyboard hands | In repo (`roamies/`, `desktop/`) | Keep bundled, fix tray/settings UX |
+| **OpenCode** | Coding, debugging & refactoring agent | External CLI proxy only (`server/api/opencode_proxy.py`) | Import `wearecyberrock/opencode` into `components/opencode/`, build into Desktop & VPS |
+| **Open Design** | Collaborative AI UI/UX design agent | External daemon proxy only (`server/api/opendesign_proxy.py`) | Import `wearecyberrock/open-design` into `components/open-design/`, build into Desktop & VPS |
+| **T3 Code** | Multi-CLI coding control plane | External CLI proxy only (`server/api/t3code_proxy.py`) | Import `wearecyberrock/t3code` into `components/t3code/`, build into Desktop & VPS *(note: proprietary `claude` and `codex` CLIs stay optional external sign-ins for users on Claude/ChatGPT plans)* |
+
+### 2. External Only (MCP / Plugins / External Objects — NEVER copied into Assimilis)
+Standalone products, creative studios, and business apps live in their own repositories and connect to Assimilis from outside via MCP, plugins, or External Objects:
+
+- **Already external:** Chappa, Quantgent, Vigil AI SOC, ERPNext, Chatwoot, OpenProject, Superset, Cal.com, AppFlowy.
+- **To externalize in V3:**
+  - **Carmic** (`components/carmic/` → move to its own standalone repo, connect via MCP / External Object).
+  - **Open Higgsfield** (`components/open-higgsfield/` → move to its own standalone repo, connect via MCP / External Object).
+
+### 3. Desktop = VPS Independence Guarantee
+- Shutting down the VPS must **never** stop Assimilis Desktop or any of its 8 bundled agents.
+- Desktop always defaults to running its own bundled local server on `127.0.0.1` (`brain: 'here'`), with its own local memory, vault, key vault, and accounts DB in `<userData>/assimilis`.
+- Connecting to a VPS is strictly optional (e.g. for `To VPS` / `from VPS` messaging or remote server access), never forced by a leftover V1 config.
+
+---
+
+## Implementation Plan (Ordered Slices)
+
+### Slice 1 — Desktop Local-First & UI Bug Fixes
+*Fixes the bugs diagnosed on Desktop build `0.2.257` (2026-12-01).*
+
+- [ ] **Fix Desktop Settings layout (`desktop/app/setup.html`):** override `quick.css`'s `form { display: flex; align-items: flex-end; }` with `form { display: block; }` so `#brainForm`, `#tokenForm`, and `#jarvisForm` stack cleanly vertically instead of overflowing sideways off-screen.
+- [ ] **Fix clipped Tray Menu (`desktop/main.js`):** group the ~37 flat tray menu items into clean submenus (**Character**, **Voice & hearing**, **Hands & safety**, **VPS & link**) so `Open Assimilis World`, `Assimilis here: running/off`, `Settings (brain, voice, shortcuts)…`, `Updates`, and `Quit` always fit comfortably on standard laptop/1080p screens.
+- [ ] **True local-first default (`desktop/main.js`, `desktop/app/setup.html`):**
+  - Default V3 Desktop to `brain: 'here'` even if a legacy V1 `settings.origin` is present in `settings.json` (only use `'server'` when explicitly chosen).
+  - Put **Brain (Assimilis on this computer)** at the top of `setup.html`, and move the optional VPS address + link token below it.
+- [ ] **Local desktop awareness for the agent (`server/`):** read `ASSIMILIS_DESKTOP_LOCAL=1` (already set by `desktop/lib/localserver.js`) and inject accurate runtime context so the local agent knows it is running standalone on the user's computer, not as a VPS web session.
+- [ ] **Fix hardcoded version pill (`server/static/notes.html`, `server/static/assimilis-notes.js`):** replace the hardcoded `● v0.14.0-alpha` badge with the real running version from the server/desktop runtime.
+- [ ] **Verify:** unit tests pass, Electron opens cleanly, Tray & Settings visually verified, local mode verified with network/VPS disconnected.
+
+### Slice 2 — Bundle All Existing In-Repo Agents into Desktop
+*Brings `desktop/scripts/build-runtime.sh` to full parity with `deploy/vps/deploy.sh` for agents already in this repo.*
+
+- [ ] **OpenMausBot:** build `components/openmausbot` (`dist/` + `dist-server/`) in `desktop/scripts/build-runtime.sh` and launch it from the bundled runtime using Electron's own Node (`ELECTRON_RUN_AS_NODE=1`) so no separate Node.js install is needed on Windows/Mac.
+- [ ] **Bot Kit GUI:** run `components/botkit/build.sh` in `desktop/scripts/build-runtime.sh` so the full Bot Kit interface (`server/static/botkit`) ships inside Desktop just like on VPS.
+- [ ] **Hermes WebUI frontend:** add the `build-hermes-web.sh` frontend build step to `desktop/scripts/build-runtime.sh` so `/hermes-ui/` works out of the box on Desktop.
+- [ ] **Verify:** Hermes, Bot HQ, Bot Kit, OpenMausBot, Hermes WebUI, and Companion all launch and complete real delegated hub runs on a clean Desktop install with no VPS and no global Node.js installed.
+
+### Slice 3 — Bring OpenCode, Open Design & T3 Code into Code (`components/`)
+*Implements the V3 rule: all 8 real agents live in code, login removed, built into BOTH Desktop and VPS.*
+
+- [ ] **OpenCode (`components/opencode/`):**
+  - Import full source + `LICENSE`/`NOTICE` from `wearecyberrock/opencode` and record commit SHA in `docs/SOURCES.md`.
+  - Add build step to `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
+  - Update `server/api/opencode_proxy.py` to prefer the bundled binary/runtime inside Assimilis before falling back to `PATH`.
+  - Verify `/opencode/` behind Assimilis's one login, unified model sync, `assimilis-hub` MCP wiring, and real hub delegation.
+- [ ] **Open Design (`components/open-design/`):**
+  - Import full source + `LICENSE`/`NOTICE` from `wearecyberrock/open-design` and record commit SHA in `docs/SOURCES.md`.
+  - Add build step to `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
+  - Update `server/api/opendesign_proxy.py` to auto-spawn the bundled daemon on loopback using Electron's Node on Desktop (and systemd/loopback on VPS), with zero second login and `/design/api/*` isolation preserved.
+  - Verify `/design/` renders cleanly and real delegated design runs complete on Desktop & VPS.
+- [ ] **T3 Code (`components/t3code/`):**
+  - Import full source + `LICENSE`/`NOTICE` from `wearecyberrock/t3code` and record commit SHA in `docs/SOURCES.md`.
+  - Add build step to `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
+  - Update `server/api/t3code_proxy.py` to auto-spawn the bundled `t3` runtime on loopback using Electron's Node on Desktop (with server-side bearer token minting and no pairing screen).
+  - Keep optional external sign-in hooks for proprietary `claude` (Claude Code) and `codex` (OpenAI Codex) CLIs, plus local Ollama/OpenCode/Hermes providers inside T3 Code so it works even without paid CLI plans.
+  - Verify `/t3code/` renders cleanly and delegation works on Desktop & VPS.
+
+### Slice 4 — Externalize Non-Agent Studios (`Carmic` & `Open Higgsfield`)
+*Removes the last non-agent apps from `Elevedenbot` once safely moved to their own repos.*
+
+- [ ] **Extract Carmic:** create/populate standalone `wearecyberrock/carmic` repo from `components/carmic/` (preserving full history/licences), add an Assimilis MCP / External Object connector, then remove `components/carmic/` and `deploy/vps/build-carmic.sh` (plus the Carmic build step in `desktop/scripts/build-runtime.sh`).
+- [ ] **Extract Open Higgsfield:** create/populate standalone `wearecyberrock/open-higgsfield` repo from `components/open-higgsfield/` (preserving full history/licences), expose it as an Assimilis MCP / External Object connector, then remove `components/open-higgsfield/` and the Next.js build block in `desktop/scripts/build-runtime.sh` / `desktop.yml`.
+- [ ] **Update Registry & Core (`server/api/agent_registry.py`):** move Carmic and Open Higgsfield cleanly into External Objects / MCP plugins (Pillar 4) so the Core stays focused on the 8 real Agents, core OS systems, and Canvas objects.
+- [ ] **Verify:** Assimilis builds, boots, and passes tests with zero broken references; Carmic and Open Higgsfield connect cleanly when configured as External Objects / MCPs.
+
+### Slice 5 — V3 Packaging, CI & Release Polish
+- [ ] Update `.github/workflows/desktop.yml` to build Windows (`Assimilis-Setup.exe`), macOS Apple Silicon (`Assimilis-mac-arm64.dmg`), and macOS Intel (`Assimilis-mac-x64.dmg`) with all 8 agents bundled, and publish to `desktop-latest` + `wearecyberrock/assimilis-releases`.
+- [ ] Benchmark installer size, first-boot time, and memory usage on Windows and macOS; run full Desktop e2e + headless Chromium verification across all 8 agents and canvas objects.
+- [ ] Update `wearecyberrock/agentsar` website product card and release status for Assimilis V3.
+
+---
+
+## Waiting on Shakir (Decisions Needed Before Slice 4)
+
+1. **Standalone repo names:** confirm `wearecyberrock/carmic` and `wearecyberrock/open-higgsfield` before extracting them out of `components/`.
+2. **Lightweight `world_studio.py`:** should the small built-in image/video canvas card (`server/api/world_studio.py`, FAL/MuAPI/ComfyUI) stay as a lightweight built-in canvas tool, or move out completely into the external Open Higgsfield repo/plugin too?
+3. **Public release mirroring:** confirm whether to add `RELEASES_TOKEN` in `Elevedenbot` Actions secrets so CI also publishes to `wearecyberrock/assimilis-releases` for automatic self-updates without a VPS mirror.

@@ -62,7 +62,7 @@ def test_only_pages_that_allow_framing_are_embedded():
         line = line[:line.index("}")]
         assert "embed: null" in line, tool
     # The embedded pages are served with the same-origin framing preset.
-    for path in ('"/uwi", "/uwi/"', '"/chappa", "/chappa/"'):
+    for path in ('"/uwi", "/uwi/"',):  # /chappa went with Chappa (owner, 2026-11-29: moving to a separate product)
         route = ROUTES[ROUTES.index(path):][:400]
         assert "_frame_same_origin_preset = True" in route
 

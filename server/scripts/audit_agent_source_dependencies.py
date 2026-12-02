@@ -22,6 +22,8 @@ AGENT_MODULE_ROOTS = (
     "hermes_cli",
     "hermes_constants",
     "hermes_state",
+    "persistence",
+    "persistence_assembly",
     "run_agent",
     "tools",
 )
@@ -112,6 +114,9 @@ def _import_kind(module_name: str) -> str:
     if module_name == "cron" or module_name.startswith("cron."):
         return "runtime_cron_import"
     if module_name == "hermes_state" or module_name.startswith("hermes_state."):
+        return "state_import"
+    # Hermes's storage interface, which replaced hermes_state.SessionDB's methods.
+    if module_name in ("persistence_assembly", "persistence") or module_name.startswith("persistence."):
         return "state_import"
     if module_name == "hermes_constants" or module_name.startswith("hermes_constants."):
         return "constants_import"
