@@ -95,8 +95,188 @@ def serve_page(handler, path: str) -> bool:
     return True
 
 
+def _accounts_request(handler, method: str, sub: str, body: bytes | None = None):
+    """Send one HTTP request to the accounts service forwarding caller auth headers."""
+    target = urlparse(ACCOUNTS_URL)
+    headers = {"Host": handler.headers.get("Host", "127.0.0.1"), "X-Real-IP": handler.client_address[0]}
+    for name in ("Content-Type", "Cookie", "Origin", "Referer", "Accept", "User-Agent", "X-Requested-With",
+                 "Authorization", "X-HES-Device", "X-HES-Signature"):
+        if handler.headers.get(name):
+            headers[name] = handler.headers[name]
+    if body is not None and "Content-Type" not in headers:
+        headers["Content-Type"] = "application/json"
+    conn = http.client.HTTPConnection(target.hostname, target.port or 80, timeout=15)
+    conn.request(method, sub, body=body, headers=headers)
+    resp = conn.getresponse()
+    return resp.status, resp.getheaders(), resp.read()
+
+
+def _send_json(handler, status: int, payload: dict) -> bool:
+    data = json.dumps(payload).encode("utf-8")
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json")
+    handler.send_header("Cache-Control", "no-store")
+    handler.send_header("Content-Length", str(len(data)))
+    handler.end_headers()
+    handler.wfile.write(data)
+    return True
+
+
+def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
+    """Run HES Fish Audio TTS + AI talk-back in the WebUI process (which has voice keys & outbound HTTPS)."""
+    import sys
+    repo_root = str(Path(__file__).resolve().parents[2])
+    if repo_root not in sys.path:
+        sys.path.insert(0, repo_root)
+    from organelle.hes import voice as hes_voice
+
+    try:
+        auth_st, _, auth_raw = _accounts_request(handler, "GET", "/v1/hes/status")
+    except OSError:
+        return _send_json(handler, 502, {"error": "accounts_service_unavailable"})
+    if auth_st != 200:
+        handler.send_response(auth_st)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", str(len(auth_raw)))
+        handler.end_headers()
+        handler.wfile.write(auth_raw)
+        return True
+
+    if method == "GET" and path_only == "/assimilis-api/v1/hes/voice/status":
+        return _send_json(handler, 200, {"voice": hes_voice.voice_status()})
+
+    try:
+        n = int(handler.headers.get("Content-Length") or 0)
+    except ValueError:
+        n = 0
+    if n > MAX_BODY:
+        return _send_json(handler, 413, {"error": "body_too_large"})
+    try:
+        body = json.loads((handler.rfile.read(n) if n > 0 else b"{}") or b"{}")
+        if not isinstance(body, dict):
+            raise ValueError()
+    except (ValueError, UnicodeError):
+        return _send_json(handler, 400, {"error": "invalid_json"})
+
+    if method == "POST" and path_only == "/assimilis-api/v1/hes/voice/speak":
+        text = str(body.get("text") or "").strip()
+        if not text:
+            return _send_json(handler, 400, {"error": "Text to speak is required"})
+        try:
+            res = hes_voice.synthesize_jarvis(
+                text,
+                persona=body.get("persona") or "jarvis",
+                voice_id=body.get("voice_id") or "",
+            )
+            return _send_json(handler, 200, res)
+        except ValueError as exc:
+            return _send_json(handler, 400, {"error": str(exc)})
+
+    if method == "POST" and path_only == "/assimilis-api/v1/hes/voice/reply":
+        text = str(body.get("text") or "").strip()
+        if not text:
+            return _send_json(handler, 400, {"error": "Reply text is required"})
+        try:
+            subj = (json.loads(auth_raw.decode("utf-8")) or {}).get("subject") or {}
+        except Exception:
+            subj = {}
+        evolved_domains: list[str] = []
+        prod_min, dist_min = 0.0, 0.0
+        try:
+            st_e, _, raw_e = _accounts_request(handler, "GET", "/v1/hes/evolution")
+            if st_e == 200:
+                evos = (json.loads(raw_e.decode("utf-8")) or {}).get("evolution", {}).get("domains") or []
+                evolved_domains = [e.get("domain") for e in evos[:6] if isinstance(e, dict) and e.get("domain")]
+        except Exception:
+            pass
+        try:
+            st_t, _, raw_t = _accounts_request(handler, "GET", "/v1/hes/telemetry?days=3")
+            if st_t == 200:
+                totals = ((json.loads(raw_t.decode("utf-8")) or {}).get("telemetry") or {}).get("totals") or {}
+                prod_min = float(totals.get("productive_min") or 0.0)
+                dist_min = float(totals.get("distraction_min") or 0.0)
+        except Exception:
+            pass
+
+        ctx = {
+            "class": ((subj.get("dynamic_class") or {}).get("name")) or "Unproven",
+            "evolved_domains": evolved_domains,
+            "productive_min": prod_min,
+            "distraction_min": dist_min,
+        }
+        reply_text, ops, model_used = hes_voice.generate_jarvis_reply(
+            text,
+            hes_context=ctx,
+            popup_title=body.get("popup_title") or "",
+            popup_mode=body.get("mode") or "soft",
+        )
+        ops_applied: list = []
+        journal_saved = False
+        popup_action_res = None
+        if ops:
+            try:
+                st_o, _, raw_o = _accounts_request(handler, "POST", "/v1/hes/ops", json.dumps({"ops": ops}).encode("utf-8"))
+                if st_o == 200:
+                    ops_applied = (json.loads(raw_o.decode("utf-8")) or {}).get("result", {}).get("applied") or []
+            except Exception:
+                pass
+        already_journaled = any(isinstance(a, dict) and a.get("op") == "journal" for a in ops_applied)
+        if not already_journaled and len(text.split()) >= 3:
+            try:
+                st_j, _, _ = _accounts_request(
+                    handler, "POST", "/v1/hes/journal", json.dumps({"text": text, "source": "voice"}).encode("utf-8")
+                )
+                journal_saved = st_j in (200, 201)
+            except Exception:
+                pass
+        popup_id = str(body.get("popup_id") or "")
+        if popup_id and not popup_id.startswith(("offline-", "test-", "local-test-")):
+            low = text.lower()
+            act_kind = "snooze" if any(w in low for w in ("snooze", "10 min", "5 min", "give me")) else (
+                "dismiss" if any(w in low for w in ("done", "closed", "finished", "ok", "got it", "acknowledged")) else None
+            )
+            if act_kind:
+                try:
+                    st_p, _, raw_p = _accounts_request(
+                        handler,
+                        "POST",
+                        f"/v1/hes/popups/{popup_id}/action",
+                        json.dumps({"action": act_kind, "payload": {"note": text}}).encode("utf-8"),
+                    )
+                    if st_p == 200:
+                        popup_action_res = json.loads(raw_p.decode("utf-8"))
+                except Exception:
+                    pass
+
+        voice_res = None
+        if body.get("speak", True) is not False:
+            voice_res = hes_voice.synthesize_jarvis(
+                reply_text,
+                persona=body.get("persona") or "jarvis",
+                voice_id=body.get("voice_id") or "",
+            )
+        return _send_json(handler, 200, {
+            "ok": True,
+            "reply": reply_text,
+            "model": model_used,
+            "ops_applied": ops_applied,
+            "journal_saved": journal_saved,
+            "popup_action": popup_action_res,
+            "voice": voice_res,
+        })
+    return False
+
+
 def forward(handler, method: str, path_and_query: str) -> bool:
     """Forward one request under /assimilis-api/ to the accounts service, the way nginx does."""
+    path_only = path_and_query.split("?", 1)[0]
+    if path_only in (
+        "/assimilis-api/v1/hes/voice/status",
+        "/assimilis-api/v1/hes/voice/speak",
+        "/assimilis-api/v1/hes/voice/reply",
+    ) and method in ("GET", "POST"):
+        return _handle_hes_voice(handler, method, path_only)
     target = urlparse(ACCOUNTS_URL)
     sub = "/" + path_and_query[len(API_PREFIX):]
     try:
