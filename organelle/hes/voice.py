@@ -35,7 +35,7 @@ PERSONA_VOICES = {
 FISH_MODELS = ("s2.1-pro-free", "s2.1-pro", "drama-3", "s1")
 FISH_ID_RE = re.compile(r"^[a-f0-9]{32}$")
 EDGE_JARVIS_VOICE = "en-GB-RyanNeural"
-MAX_SPEAK_CHARS = 700
+MAX_SPEAK_CHARS = 1000
 
 
 def _candidate_hermes_homes() -> list[Path]:
@@ -116,7 +116,13 @@ def clean_speech_text(text: str) -> str:
     s = re.sub(r"```[\s\S]*?```", "", str(text or ""))
     s = re.sub(r"[*_`#>\[\]]+", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
-    return s[:MAX_SPEAK_CHARS]
+    if len(s) <= MAX_SPEAK_CHARS:
+        return s
+    cut = s[:MAX_SPEAK_CHARS]
+    last_end = max(cut.rfind("."), cut.rfind("!"), cut.rfind("?"))
+    if last_end >= MAX_SPEAK_CHARS // 2:
+        return cut[: last_end + 1].strip()
+    return cut.rsplit(" ", 1)[0].strip() if " " in cut else cut
 
 
 def _fish_tts_bytes(text: str, *, api_key: str, voice_id: str, timeout: float = 12.0) -> tuple[bytes, str]:
@@ -371,8 +377,8 @@ def generate_jarvis_reply(
 
     sys_prompt = (
         "You are JARVIS inside Assimilis HES (Human Efficiency System). Speak like a calm, sharp, "
-        "loyal British AI butler and accountability partner — concise, direct, zero fluff, maximum 2-3 short sentences "
-        "ready to be spoken aloud. Address the owner naturally (occasionally 'sir' when fitting).\n"
+        "loyal British AI butler and accountability partner — concise, direct, zero fluff, maximum 2-4 short sentences "
+        "(under 450 characters) so voice playback is instant and natural. Address the owner naturally (occasionally 'sir' when fitting).\n"
         f"Live HES context: Class={user_class}; Active evolved domains={evolved}; Recent telemetry={focus_line}. {popup_ctx}\n"
         "If the owner reports a workout, journal reflection, habit, spending, or goal, append ONE ```hes {\"ops\":[...]} ``` block "
         "using valid HES ops (`journal`, `log_event`, `evolve_domain`, `domain_record`, `set_class`, `propose_mission`, `money`). "
