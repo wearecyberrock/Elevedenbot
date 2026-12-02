@@ -627,6 +627,18 @@ def _index_entry_exists(session_id: str, in_memory_ids=None) -> bool:
     return p.exists()
 
 
+def _session_index_json_text(value) -> str:
+    """Serialize the sidebar index as UTF-8, escaping lone surrogates losslessly."""
+    text = json.dumps(value, ensure_ascii=False, indent=2)
+    try:
+        text.encode('utf-8')
+    except UnicodeEncodeError:
+        # Session sidecars and JSON responses preserve recovered provider
+        # surrogates using JSON escapes; keep the index writer consistent.
+        text = json.dumps(value, ensure_ascii=True, indent=2)
+    return text
+
+
 def _write_session_index(updates=None, *, session_dir: Path | None = None, session_index_file: Path | None = None):
     """Update the session index file.
 
@@ -681,7 +693,7 @@ def _write_session_index(updates=None, *, session_dir: Path | None = None, sessi
                 ]
             entries.extend(in_memory_entries)
             entries.sort(key=lambda s: s.get('updated_at', 0), reverse=True)
-            _payload = json.dumps(entries, ensure_ascii=False, indent=2)
+            _payload = _session_index_json_text(entries)
 
             try:
                 with open(_tmp, 'w', encoding='utf-8') as f:
@@ -728,7 +740,7 @@ def _write_session_index(updates=None, *, session_dir: Path | None = None, sessi
                 if sid in updated_map:
                     existing[i] = updated_map[sid]
             existing.sort(key=lambda s: s.get('updated_at', 0), reverse=True)
-            _payload = json.dumps(existing, ensure_ascii=False, indent=2)
+            _payload = _session_index_json_text(existing)
 
             try:
                 with open(_tmp, 'w', encoding='utf-8') as f:
@@ -775,7 +787,7 @@ def prune_session_from_index(session_id: str) -> None:
                 pruned = [e for e in existing if e.get('session_id') != sid]
                 if len(pruned) == len(existing):
                     return
-                _payload = json.dumps(pruned, ensure_ascii=False, indent=2)
+                _payload = _session_index_json_text(pruned)
 
             try:
                 with open(_tmp, 'w', encoding='utf-8') as f:

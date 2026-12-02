@@ -1136,7 +1136,7 @@ class AgentTests(LinkEngineTests):
         self.assertEqual([m for m in fake.inferred if m['type'] == 'agent_turn'], [])
 
 
-    def test_creator_line_prioritizes_8090451_and_routes_to_3293677(self):
+    def test_creator_hes_alert_uses_8090451_self_chat(self):
         link = self.link()
         creator = self.store.developer()
         creator_scope = self.hub._user_scope(creator)
@@ -1155,12 +1155,12 @@ class AgentTests(LinkEngineTests):
         self.assertEqual(chosen_line[0], bot_acc['id'])
         self.assertEqual(chosen_line[1], '+18768090451')
 
-        # notify must route to +18763293677
+        # HES reminders must use the designated line's own chat.
         sent_before = len(link.sent)
         sent = self.service.notify(creator['id'], dict(text='Wake up check'), line=chosen_line)
         self.assertEqual(sent, 1)
         self.assertEqual(link.sent[-1]['account'], bot_acc['id'])
-        self.assertEqual(link.sent[-1]['to'], '18763293677')
+        self.assertEqual(link.sent[-1]['to'], chosen_line[1].lstrip('+'))
         self.assertIn('Wake up check', link.sent[-1]['text'])
 
     def test_creator_inbound_from_3293677_treated_as_trusted_owner(self):

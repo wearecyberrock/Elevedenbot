@@ -25,23 +25,23 @@ class ChannelTests(unittest.TestCase):
         return pushes, mails
 
     def test_ping_reminder_and_alarm_each_use_all_enabled_channels(self):
-        fake = self.link()
+        fake = self.link(number='+18768090451')
         pushes, mails = self.collect()
         uid = self.owner_user['id']
         for n, kind in enumerate(('morning', 'reminder', 'checkin')):
             with self.subTest(kind=kind):
                 alarm = kind == 'checkin'
                 notice = dict(key=str(n), kind=kind, text='Personal task', alarm=alarm)
-                self.assertEqual(self.service.notify(uid, notice, line=(self.account['id'], '+18765550100')), 3)
+                self.assertEqual(self.service.notify(uid, notice, line=(self.account['id'], '+18768090451')), 3)
                 self.assertEqual(pushes[-1], (uid, HES_PUSH_PAYLOAD if alarm else HES_PING_PAYLOAD))
                 self.assertNotIn('Personal task', json.loads(pushes[-1][1])['body'])
-                self.assertEqual(fake.sent[-1]['to'], '18765550100')
+                self.assertEqual(fake.sent[-1]['to'], '18768090451')
                 self.assertEqual(fake.sent[-1]['text'], '[HES] Personal task')
                 self.assertEqual(mails[-1][:2], (uid, 'own@example.test'))
                 self.assertIn('HES ' + ('alarm' if alarm else 'reminder' if kind == 'reminder' else 'message'), mails[-1][2])
 
     def test_every_channel_combination_is_respected(self):
-        self.link()
+        self.link(number='+18768090451')
         pushes, mails = self.collect()
         for choices in itertools.product((False, True), repeat=3):
             chosen = dict(zip(('popup', 'whatsapp', 'email'), choices))
@@ -49,19 +49,19 @@ class ChannelTests(unittest.TestCase):
             with self.subTest(chosen=chosen):
                 before = len(pushes), len(mails)
                 self.assertEqual(self.service.notify(self.owner_user['id'], {'text': 'Check in'},
-                                                     line=(self.account['id'], '+18765550100')), sum(choices))
+                                                     line=(self.account['id'], '+18768090451')), sum(choices))
                 self.assertEqual((len(pushes) - before[0], len(mails) - before[1]), (int(choices[0]), int(choices[2])))
 
     def test_rejected_whatsapp_is_not_counted_and_email_still_runs(self):
-        self.link()
+        self.link(number='+18768090451')
         pushes, mails = self.collect()
         self.service.send_text = lambda *a, **k: dict(ok=False, error='definite fixture rejection')
         self.assertEqual(self.service.notify(self.owner_user['id'], {'text': 'Check in'},
-                                             line=(self.account['id'], '+18765550100')), 2)
+                                             line=(self.account['id'], '+18768090451')), 2)
         self.assertEqual((len(pushes), len(mails)), (1, 1))
 
     def test_whatsapp_is_retried_once_before_falling_back(self):
-        self.link()
+        self.link(number='+18768090451')
         pushes, mails = self.collect()
         tries = []
         def flaky(*args, **kwargs):
@@ -72,28 +72,28 @@ class ChannelTests(unittest.TestCase):
         self.service.send_text = flaky
         with patch('wahgwan_link.time.sleep'):
             self.assertEqual(self.service.notify(self.owner_user['id'], {'text': 'Check in'},
-                                                 line=(self.account['id'], '+18765550100')), 3)
+                                                 line=(self.account['id'], '+18768090451')), 3)
         self.assertEqual(len(tries), 2)
 
     def test_whatsapp_setup_failure_still_lets_email_run(self):
-        self.link()
+        self.link(number='+18768090451')
         _, mails = self.collect()
         def broken(*args):
             raise RuntimeError('fixture engine context failure')
         self.service.hub.engine_context = broken
         with patch('wahgwan_link.time.sleep'):
             self.assertEqual(self.service.notify(self.owner_user['id'], {'text': 'Check in'},
-                                                 line=(self.account['id'], '+18765550100')), 2)
+                                                 line=(self.account['id'], '+18768090451')), 2)
         self.assertEqual(len(mails), 1)
 
     def test_one_broken_channel_does_not_block_the_others(self):
-        self.link()
+        self.link(number='+18768090451')
         _, mails = self.collect()
         def broken(*args):
             raise RuntimeError('fixture push failure')
         self.service.hes_push = broken
         self.assertEqual(self.service.notify(self.owner_user['id'], {'text': 'Check in'},
-                                             line=(self.account['id'], '+18765550100')), 2)
+                                             line=(self.account['id'], '+18768090451')), 2)
         self.assertEqual(len(mails), 1)
 
     def test_no_whatsapp_line_does_not_disable_popup_or_email(self):
@@ -113,7 +113,7 @@ class ChannelTests(unittest.TestCase):
         real.onboard(self.owner_user, answers())
         real.save_settings(self.owner_user, {'alarm_email': 'own@example.test'})
         self.service.hes = real
-        fake = self.link()
+        fake = self.link(number='+18768090451')
         pushes, mails = [], []
         self.service.hes_push = lambda uid, payload=None: pushes.append((uid, payload)) or 1
         self.service.send_email = lambda uid, to, subject, body: mails.append((uid, to)) or True

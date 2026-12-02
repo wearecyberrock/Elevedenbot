@@ -90,11 +90,11 @@ class OwnerHesTests(unittest.TestCase):
                                    owner_uid=os.getuid(), workers=2, poll=0.05, hes=self.hes).start()
         self.addCleanup(self.service.close)
 
-    def link(self):
+    def link(self, number='+18765550100'):
         fake = FakeLink(self.path)
         self.addCleanup(fake.close)
         fake.other.get(timeout=5)
-        fake.write(type='state', account=self.account['id'], state='connected', number='+18765550100')
+        fake.write(type='state', account=self.account['id'], state='connected', number=number)
         wait(lambda: self.hub.link_status(self.owner_user, self.account['id'])['state'] == 'connected')
         return fake
 
@@ -165,16 +165,22 @@ class OwnerHesTests(unittest.TestCase):
         phone = [m for m in self.hub.chat(self.owner_user, self.account['id'], 'wa:+18761234567')['messages'] if m['origin'] == 'phone']
         self.assertTrue(phone)
 
-    def test_pings_go_to_the_owners_own_line_and_coverage_is_recorded(self):
+    def test_creator_hes_does_not_fall_back_to_another_connected_line(self):
         fake = self.link()
+        self.hes.pings = [dict(kind='morning', key='2026-10-27', text='[HES] Daily Quest')]
+        self.service.hes_pass()
+        self.assertEqual(fake.sent, [], 'do not leak creator HES alerts to a non-HES line')
+
+    def test_pings_go_to_the_owners_hes_self_chat_and_coverage_is_recorded(self):
+        fake = self.link(number='+18768090451')
         self.hes.pings = [dict(kind='morning', key='2026-10-27', text='[HES] Daily Quest: wake by 5:30 · 20 push-ups')]
         self.assertEqual(self.service.hes_pass(), 1)
-        self.assertEqual((fake.sent[0]['to'], fake.sent[0]['text']), ('18765550100', '[HES] Daily Quest: wake by 5:30 · 20 push-ups'))
+        self.assertEqual((fake.sent[0]['to'], fake.sent[0]['text']), ('18768090451', '[HES] Daily Quest: wake by 5:30 · 20 push-ups'))
         self.assertTrue([s for u, s in self.hes.observed if s['kind'] == 'coverage' and u == self.owner_user['id']])
         self.assertEqual(self.service.hes_pass(), 0, 'nothing due twice')
 
     def test_alarm_goes_to_popup_and_whatsapp_and_escalation_only_to_email(self):
-        fake = self.link()
+        fake = self.link(number='+18768090451')
         pushes = []
         self.service.hes_push = lambda uid, payload=None: pushes.append(uid) or 1
         self.hes.pings = [dict(kind='checkin', key='checkin:x', text='Take meds', alarm=True)]
@@ -183,9 +189,19 @@ class OwnerHesTests(unittest.TestCase):
         self.assertEqual(fake.sent[0]['text'], '[HES] Take meds')
         self.assertEqual(self.service.notify(self.owner_user['id'], dict(key='k', text='t', source='hes'), channel='email'), 0)
 
+    def test_creator_test_alert_uses_only_the_designated_self_chat(self):
+        other = self.hub.create_account(self.owner_user, dict(label='Other owner line', channel='whatsapp', connection_mode='qr'))
+        self.hub.set_link_enabled(self.owner_user, other['id'], True)
+        self.hub.set_link_state(other['id'], 'connected', number='+15555550200')
+        fake = self.link(number='+18768090451')
+        result = self.service.test_alerts(self.owner_user['id'])
+        self.assertEqual(result['whatsapp']['lines'], 1)
+        self.assertEqual(len(fake.sent), 1)
+        self.assertEqual((fake.sent[0]['account'], fake.sent[0]['to']), (self.account['id'], '18768090451'))
+
     def test_a_test_alert_goes_through_every_channel_once_a_minute(self):
         from wahgwan_link import TEST_ALERT_PAYLOAD, TEST_ALERT_TEXT
-        fake = self.link()
+        fake = self.link(number='+18768090451')
         pushes, mails = [], []
         self.hes.push_subscriptions = lambda uid: [dict(endpoint='https://push.example/1')]
         self.service.hes_push = lambda uid, payload=None: pushes.append(payload) or 1
@@ -193,12 +209,12 @@ class OwnerHesTests(unittest.TestCase):
         self.hes.alarm_email = lambda uid: 'me@example.com'
         result = self.service.test_alerts(self.owner_user['id'])
         self.assertEqual(pushes, [TEST_ALERT_PAYLOAD])
-        self.assertEqual(fake.sent[0]['to'], '18763293677')
+        self.assertEqual(fake.sent[0]['to'], '18768090451')
         self.assertEqual(fake.sent[0]['text'], HES_MARK + TEST_ALERT_TEXT, 'marked so it is never read back as the owner\'s words')
         self.assertEqual(mails, [('me@example.com', 'Assimilis test alert')])
         self.assertEqual((result['popup'], result['whatsapp']['sent'], result['email']),
                          (dict(devices=1, sent=1), 1, dict(set=True, sent=True, to='m…@example.com')))
-        self.assertEqual(result['whatsapp']['detail'], [dict(line='+187…00', sent=True)])
+        self.assertEqual(result['whatsapp']['detail'], [dict(line='+187…51', sent=True)])
         with self.assertRaises(ValueError):
             self.service.test_alerts(self.owner_user['id'])
         # Root control socket: the creator only, with an optional address override.

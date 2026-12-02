@@ -1482,6 +1482,12 @@ class LinkService:
                     '(no force-push) and report back. Do not deploy.' % (item.get('title'), item.get('rationale') or '', item.get('id')))[:2000])
         return None
 
+    def _creator_hes_line(self, user_id, line):
+        """Fail closed: creator HES notifications may use only the designated HES WhatsApp line."""
+        if user_id == self.store.creator_id and (not line or not line[1].endswith('8090451')):
+            return None
+        return line
+
     def _hes_tick(self):
         if not self.hes or not self.hes_tick_lock.acquire(blocking=False):
             return  # the previous pass is still running
@@ -1500,7 +1506,7 @@ class LinkService:
         for user_id in self.hes.enabled_users():
             try:
                 user = self.store.user(user_id)
-                line = self.owner_line_number(self.hub._user_scope(user))
+                line = self._creator_hes_line(user_id, self.owner_line_number(self.hub._user_scope(user)))
             except (PermissionError, LookupError, ValueError):
                 continue
             if line and connected:
@@ -1516,6 +1522,7 @@ class LinkService:
         Every ping, reminder and alarm goes to each channel the person keeps on: a popup on their devices,
         WhatsApp on their own line and an email to their alert address. channel='email' is the 5-minute
         escalation of an unacknowledged alarm."""
+        line = self._creator_hes_line(user_id, line)
         chosen = self.hes.alert_channels(user_id) if self.hes and hasattr(self.hes, 'alert_channels') else dict(popup=True, whatsapp=True, email=True)
         text = str(notice.get('text') or '')
         sent = 0
@@ -1526,7 +1533,7 @@ class LinkService:
                 log.warning('HES popup channel failed; other channels continue')
         if channel == 'all' and line and chosen['whatsapp']:
             marked = text if text.startswith(HES_MARK) else HES_MARK + text
-            dest_number = '+18763293677' if (user_id == self.store.creator_id and line[1].endswith('8090451')) else line[1]
+            dest_number = line[1]
             wa_ok = False
             last_err = None
             for attempt in range(2):
@@ -1659,7 +1666,7 @@ class LinkService:
 
     def test_alerts(self, user_id, *, email=None):
         """One test through every alert channel, by the same path real alarms take: a popup on each subscribed device,
-        WhatsApp to the person's own number on each of their connected lines, and an email to their alarm address
+        WhatsApp to the creator's designated HES self-chat (or each connected line for other users), and an email to their alarm address
         (email overrides it; root control socket only). Nothing is recorded as an alarm. Returns what each did."""
         now = time.monotonic()
         with self.channel_lock:
@@ -1670,16 +1677,20 @@ class LinkService:
         popup = dict(devices=devices, sent=self.hes_push(user_id, TEST_ALERT_PAYLOAD) if devices else 0)
         scope = self.hub._user_scope(self.store.user(user_id))
         channel, lines = self.connected(), []
-        for account in self.hub.linked_accounts():
+        creator_line = self._creator_hes_line(user_id, self.owner_line_number(scope)) if user_id == self.store.creator_id else None
+        accounts = self.hub.linked_accounts()
+        if user_id == self.store.creator_id:
+            accounts = [account for account in accounts if creator_line and account['id'] == creator_line[0]]
+        for account in accounts:
             if account['scope'] != scope:
                 continue
             with self.hub._tx() as db:
                 row = db.execute("SELECT number FROM link_state WHERE account_id=? AND state='connected'", (account['id'],)).fetchone()
-            if not row or not row[0]:
+            if not row or not row[0] or (user_id == self.store.creator_id and (not creator_line or row[0] != creator_line[1])):
                 continue
             sent = False
             if channel:
-                dest_number = '+18763293677' if user_id == self.store.creator_id else row[0]
+                dest_number = row[0]
                 state = self.hub.engine_context(account['id'], 'wa:' + dest_number)
                 sent = bool((self.send_text({'id': user_id}, state, 'wa:' + dest_number, dest_number, None, HES_MARK + TEST_ALERT_TEXT) or {}).get('ok'))
             lines.append(dict(line=row[0][:4] + '…' + row[0][-2:], sent=sent))

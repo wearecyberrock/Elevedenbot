@@ -1695,3 +1695,24 @@ def test_background_rebuild_old_thread_finally_preserves_new_same_target_owner(t
 
     assert models._SESSION_INDEX_REBUILD_THREAD is new_thread
     assert models._SESSION_INDEX_REBUILD_THREAD_TARGET == target
+
+
+def test_session_save_with_lone_surrogate_in_title_writes_valid_index():
+    """Malformed UTF-16 input must not make chat-session persistence fail."""
+    title = "broken emoji \ud83e title"
+    session = _make_session("sess_lone_surrogate", title, updated_at=100.0)
+
+    session.save()
+
+    # The new-file rebuild, incremental update and prune writer must all keep
+    # the existing lossless JSON escape contract for lone provider surrogates.
+    other = _make_session("sess_other", "Other", updated_at=101.0)
+    other.save()
+    models.prune_session_from_index(other.session_id)
+
+    raw = models.SESSION_INDEX_FILE.read_text(encoding="utf-8")
+    assert "\\ud83e" in raw
+    rows = _read_index(models.SESSION_INDEX_FILE)
+    assert len(rows) == 1
+    assert rows[0]["session_id"] == "sess_lone_surrogate"
+    assert rows[0]["title"] == title

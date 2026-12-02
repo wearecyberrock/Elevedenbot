@@ -12987,8 +12987,9 @@ def _adopt_session_db_for_cached_agent(agent, new_session_db):
     Policy now:
     - If the cached agent already holds an *open* SessionDB, keep it and close
       the unused new handle (no FD leak; live subagents keep working).
-    - If the existing handle is missing or already closed, adopt *new_session_db*.
-    - If *new_session_db* is None, leave the existing handle alone.
+    - If the cached handle is missing or already closed, adopt the new handle,
+      replace its storage-interface alias, and close the dead one.
+    - If ``new_session_db`` is None, leave the existing handle alone.
     """
     if agent is None:
         return new_session_db
@@ -13008,6 +13009,14 @@ def _adopt_session_db_for_cached_agent(agent, new_session_db):
                 exc_info=True,
             )
         return existing
+    old_store = getattr(existing, "_store", None)
+    old_persistence = getattr(agent, "persistence", None)
+    old_scope = getattr(old_persistence, "scope", None)
+    new_scope = getattr(new_session_db, "_target", None)
+    persistence_belongs_to_session_db = (
+        old_persistence is old_store
+        or (old_scope is not None and old_scope == new_scope)
+    )
     if existing is not None:
         try:
             existing.close()
@@ -13017,6 +13026,30 @@ def _adopt_session_db_for_cached_agent(agent, new_session_db):
                 exc_info=True,
             )
     agent._session_db = new_session_db
+    # A WebUI AIAgent constructed from SessionDB borrows its ``_store`` as
+    # ``agent.persistence``. Closing that DB closes the same Persistence
+    # handle; replacing only ``_session_db`` leaves turn admission holding the
+    # dead alias and raises "persistence handle used after close".
+    if persistence_belongs_to_session_db:
+        from agent.agent_init_session import stand_in_interface
+
+        persistence = stand_in_interface(new_session_db)
+        agent.persistence = persistence
+        # The built-in compressor also keeps the paired DB/handle. Rebind it
+        # at this recovery boundary so it cannot keep using the closed alias.
+        compressor = getattr(agent, "context_compressor", None)
+        bind = getattr(compressor, "bind_session_state", None)
+        if callable(bind):
+            try:
+                from agent.conversation_compression import context_engine_persistence, context_engine_session_db
+
+                bind(
+                    session_db=context_engine_session_db(agent, new_session_db),
+                    session_id=getattr(agent, "session_id", ""),
+                    **context_engine_persistence(bind, persistence),
+                )
+            except Exception:
+                logger.debug("Failed to rebind cached agent context-compressor persistence", exc_info=True)
     return new_session_db
 
 

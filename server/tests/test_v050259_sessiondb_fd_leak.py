@@ -160,6 +160,7 @@ class _MockSessionDB:
 class _MockAgent:
     def __init__(self, db):
         self._session_db = db
+        self.persistence = getattr(db, "_store", None)
         self.stream_delta_callback = None
         self.tool_progress_callback = None
         self._api_call_count = 0
@@ -219,6 +220,38 @@ def test_adopt_replaces_closed_session_db():
     assert agent._session_db is new_db
     assert old_db.close_calls == 1
     assert new_db.close_calls == 0
+
+
+def test_adopt_rebinds_agent_storage_interface_after_closed_session_db(tmp_path):
+    """Replacing a closed SessionDB must also replace the cached agent's writer handle.
+
+    SessionDB.close() closes its ``_store`` Persistence handle. Keeping that old
+    object on ``agent.persistence`` makes turn admission raise
+    ``persistence handle used after close`` even after the agent adopts a fresh
+    SessionDB.
+    """
+    _is_open, adopt = _import_adopt_helpers()
+    try:
+        from hermes_state import SessionDB  # type: ignore[import-not-found]
+        from agent.agent_init_session import agent_interface  # type: ignore[import-not-found]
+    except Exception as exc:
+        pytest.skip(f"storage interfaces not importable: {exc}")
+        return
+
+    path = tmp_path / "state.db"
+    old_db = SessionDB(db_path=path)
+    agent = _MockAgent(old_db)
+    old_db.close()
+    new_db = SessionDB(db_path=path)
+
+    try:
+        adopted = adopt(agent, new_db)
+        assert adopted is new_db
+        assert agent.persistence is new_db._store, "cached agent kept its closed Persistence handle"  # type: ignore[attr-defined]
+        assert agent_interface(agent) is new_db._store  # type: ignore[attr-defined]
+        agent_interface(agent).ready()
+    finally:
+        new_db.close()
 
 
 def test_adopt_handles_missing_existing():
