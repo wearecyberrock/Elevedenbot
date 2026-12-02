@@ -4351,7 +4351,20 @@
         const body = rawMut.action === 'add_record'
           ? { op: 'add', collection: obj.collection, values, by: 'agent' }
           : { op: 'update', collection: obj.collection, id: String(rawMut.row || ''), values, by: 'agent' };
-        recordsApi(body).then(() => recordsRefresh(obj)).catch((e) => toast(`${obj.title}: ${e.message || e}`));
+        recordsApi(body)
+          .catch(async (e) => {
+            if (rawMut.action === 'add_record' && /No such collection/i.test(e && e.message || '')) {
+              const tpl = recordsTemplate(obj);
+              const fields = (obj.customSchema && obj.customSchema.length) ? obj.customSchema : (tpl && tpl.fields);
+              if (fields && fields.length) {
+                await recordsApi({ op: 'create', collection: obj.collection, name: obj.title, kind: obj.template || 'custom', schema: fields });
+                return recordsApi(body);
+              }
+            }
+            throw e;
+          })
+          .then(() => recordsRefresh(obj))
+          .catch((e) => toast(`${obj.title}: ${e.message || e}`));
         description = `${rawMut.action === 'add_record' ? 'Adding to' : 'Changing'} "${obj.title}"`;
         break;
       }
@@ -10828,10 +10841,8 @@
   function loadBizKits() {
     if (bizKits) return Promise.resolve(bizKits);
     if (!bizKitsPending) {
-      bizKitsPending = Promise.resolve(null)
-        .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then((d) => { bizKits = d; return d; })
-        .catch((e) => { bizKitsPending = null; throw e; });
+      bizKits = { kits: {}, templates: {}, samples: {} };
+      bizKitsPending = Promise.resolve(bizKits);
     }
     return bizKitsPending;
   }
@@ -10893,14 +10904,14 @@
   async function recordsRefresh(obj) {
     obj.recStatus = 'loading';
     try {
-      await loadBizKits();
+      if (!obj.customSchema) await loadBizKits();
       const tpl = recordsTemplate(obj);
-      if (!tpl) throw new Error('Unknown kind of records: ' + obj.template);
       let res;
       try {
         res = await recordsApi({ op: 'get', collection: obj.collection, limit: 1000 });
       } catch (e) {
         if (!/No such collection/i.test(e.message || '')) throw e;
+        if (!tpl) throw new Error('Unknown kind of records: ' + obj.template);
         res = await recordsApi({ op: 'create', collection: obj.collection, name: obj.title, kind: obj.template || 'custom', schema: tpl.fields });
         if (obj.examples && obj.examples.length) {
           for (const v of obj.examples) await recordsApi({ op: 'add', collection: obj.collection, values: v, by: 'example' }).catch(() => {});
@@ -10908,7 +10919,8 @@
           res = await recordsApi({ op: 'get', collection: obj.collection, limit: 1000 });
         }
       }
-      obj.schema = res.schema || tpl.fields;
+      obj.schema = res.schema || (tpl && tpl.fields) || [];
+      if (!obj.customSchema && obj.schema.length && !tpl) obj.customSchema = obj.schema;
       obj.rows = res.rows || [];
       obj.recLog = res.log || [];
       obj.recStatus = 'ok';

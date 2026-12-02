@@ -11,6 +11,7 @@ Last save wins (by the browser's save time). Ids are checked; a canvas is at mos
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
@@ -23,6 +24,32 @@ ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 MAX_CANVAS = 8 * 1024 * 1024
 MAX_TYPES = 2 * 1024 * 1024
 _LOCK = threading.Lock()
+
+
+def _ts_ms(val) -> int:
+    """Normalize a stored/incoming saved_at timestamp (ms int, float, numeric str, or ISO-8601 str) to integer ms."""
+    if isinstance(val, bool) or val is None:
+        return 0
+    if isinstance(val, (int, float)):
+        return int(val) if val > 0 else 0
+    if isinstance(val, str):
+        s = val.strip()
+        if not s:
+            return 0
+        try:
+            n = float(s)
+            return int(n) if n > 0 else 0
+        except ValueError:
+            pass
+        try:
+            dt = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=datetime.timezone.utc)
+            ms = int(dt.timestamp() * 1000)
+            return ms if ms > 0 else 0
+        except ValueError:
+            return 0
+    return 0
 
 
 def _root() -> Path:
@@ -87,7 +114,7 @@ def handle(body: dict) -> tuple[dict, int]:
                 cid = str(d.get("id") or p.stem)
                 if cid in deleted:
                     continue
-                items.append({"id": cid, "name": str(d.get("name") or "")[:120], "saved_at": d.get("saved_at") or 0,
+                items.append({"id": cid, "name": str(d.get("name") or "")[:120], "saved_at": _ts_ms(d.get("saved_at")),
                               "objects": d.get("objects") or 0})
         return {"canvases": items, "deleted": deleted}, 200
     if op in ("get", "put", "delete"):
@@ -98,7 +125,7 @@ def handle(body: dict) -> tuple[dict, int]:
         if op == "get":
             d = _read(path)
             if d:
-                return {"id": cid, "saved_at": d.get("saved_at") or 0, "name": d.get("name") or "", "data": d.get("data")}, 200
+                return {"id": cid, "saved_at": _ts_ms(d.get("saved_at")), "name": d.get("name") or "", "data": d.get("data")}, 200
             deleted = _read_deleted(root)
             if cid in deleted:
                 return {"id": cid, "data": None, "deleted": True, "deleted_at": deleted[cid]}, 200
@@ -124,8 +151,7 @@ def handle(body: dict) -> tuple[dict, int]:
             return {"error": "The canvas is not valid JSON"}, 400
         if not isinstance(parsed, dict) or not isinstance(parsed.get("objects"), list):
             return {"error": "Not a canvas"}, 400
-        saved_at = body.get("saved_at")
-        saved_at = int(saved_at) if isinstance(saved_at, (int, float)) and saved_at > 0 else int(time.time() * 1000)
+        saved_at = _ts_ms(body.get("saved_at")) or int(time.time() * 1000)
         with _LOCK:
             deleted = _read_deleted(root)
             del_at = deleted.get(cid, 0)
@@ -136,13 +162,14 @@ def handle(body: dict) -> tuple[dict, int]:
                 else:
                     return {"stored": False, "deleted": True, "deleted_at": del_at, "reason": "This canvas was deleted"}, 410
             old = _read(path) or {}
-            if (old.get("saved_at") or 0) > saved_at:
-                return {"stored": False, "reason": "The server has a newer copy", "saved_at": old.get("saved_at")}, 409
+            old_saved_at = _ts_ms(old.get("saved_at"))
+            if old_saved_at > saved_at:
+                return {"stored": False, "reason": "The server has a newer copy", "saved_at": old_saved_at}, 409
             # The World says which server copy its change was made on; if another device saved after that, it must
             # merge first (it fetches, merges by object and saves again), so no device's change is overwritten.
-            base = body.get("base_saved_at")
-            if isinstance(base, (int, float)) and not isinstance(base, bool) and old and (old.get("saved_at") or 0) > base:
-                return {"stored": False, "reason": "Another device saved this canvas; merge first", "saved_at": old.get("saved_at")}, 409
+            base = _ts_ms(body.get("base_saved_at"))
+            if base > 0 and old and old_saved_at > base:
+                return {"stored": False, "reason": "Another device saved this canvas; merge first", "saved_at": old_saved_at}, 409
             _write(path, {"id": cid, "name": str(body.get("name") or parsed.get("worldName") or "")[:120], "saved_at": saved_at,
                           "objects": len(parsed["objects"]), "data": data})
         return {"stored": True, "saved_at": saved_at}, 200
@@ -247,7 +274,7 @@ def _agent_op(op: str, body: dict, root: Path):
                      "ports": sorted((o.get("ports") or {}).keys()) if o.get("type") in ("subcanvas", "custom") else None,
                      "last_run": (box["runs"].get(o.get("id")) or {}).get("at")}
                     for o, p, _ in _walk(canvas.get("objects"))]
-            return {"id": cid, "name": canvas.get("worldName"), "saved_at": meta.get("saved_at"), "objects": objs[:400],
+            return {"id": cid, "name": canvas.get("worldName"), "saved_at": _ts_ms(meta.get("saved_at")), "objects": objs[:400],
                     "wires": [{"from": w.get("from"), "to": w.get("to"), "fromPort": w.get("fromPort"), "toPort": w.get("toPort")}
                               for w in (canvas.get("wires") or [])][:400],
                     "proposals": [{"id": p.get("id"), "title": p.get("title"), "status": p.get("status")} for p in box["proposals"]]}, 200
