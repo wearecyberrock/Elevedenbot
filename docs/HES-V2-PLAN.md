@@ -43,12 +43,9 @@
   - **Personality & Social Maxing:** daily social reps (initiate a conversation, eye contact, voice call > texting), writing & articulation clarity (existing `writing`/`vocabulary` sensors), emotional composure from journal logs, kept promises.
   - **Mind & Focus Maxing:** verified deep-work blocks (phone locked/untouched or productive apps only), study/coding/reading hours, doomscroll caps, anti-AI-dependency (`teach_mode`).
   - **Wealth & Life Automation:** auto-captured spending from **Android bank notifications** + Gmail + manual, budgets, class/appointment prep, daily briefing.
-- [ ] **Realistic Real-Life Class System (`organelle/hes/classes.json`, `engine.py`):**
-  - Replace fantasy RPG classes (`Battle Mage`, `Paladin`, `Spellblade`, `Shadow Duelist`, `Mystic`, `Bard`, `Artificer`, `Awakened`) with brutally honest, **real-life dynamic classes** that move **up or down** based on your actual habits, discipline, money, physique, focus, and recent behavior:
-    - **Low / Slipping tiers** (when slacking, doomscrolling, broke/overspending, missing dailies, relapsing): `Trash`, `Bum`, `Poor Man`, `Drifter`, `NPC`
-    - **Rising / Mid tiers** (building consistency): `Average Man`, `Broke Grinder`, `Working Man`, `Disciplined Man`, `Scholar`, `Builder`, `Athlete`, `Smooth Talker`
-    - **High / Mastery tiers** (high stats across body, mind, social & wealth): `Rich Man`, `High-Value Man`, `Polymath`, `Apex Man`
-  - Class is **never permanent**: slack off for days or relapse repeatedly and the System demotes your class (e.g., back down to `Bum` / `Trash`) with a clear breakdown of *why* and what restores it.
+- [ ] **Dynamic Agent-Owned Class / Archetype System (`organelle/hes/store.py`, `agent.py`, `classes.json`):**
+  - **No hardcoded fantasy RPG list** (`Battle Mage`, `Paladin`, `Spellblade`, etc. retired) — and no rigid hardcoded class table either.
+  - Day 1 starts plain (`Unproven`), and Assimilis gets a `{"op": "set_class", "name": "...", "reason": "..."}` op + Hermes tool so **Assimilis dynamically assigns, promotes, or demotes your real-life Class/Title** based on your actual behavior, values, discipline, faith/integrity, physique, social reps, and wealth (e.g., `Trash`, `Bum`, `Beta`, `Poor Man`, `Drifter` when slipping; `Grinder`, `Working Man`, `Righteous Man`, `Alpha`, `Rich Man`, `Scholar`, etc. when earned — with a clear explanation of *why* it changed).
 - [ ] Replace generic RPG flavor with **Real-Life Trials & Sudden Quests**:
   - **Trials:** multi-day lock-in challenges (e.g., *7-Day Clean / Zero-Porn Lock-In*, *Exam Week Sprint*, *30-Day Skincare + Sleep Stack*, *Social Confidence 14-Day Streak*).
   - **Sudden / Emergency Quests:** triggered in real time by phone reflexes (e.g., adult site opened, binge cap hit, missed bedtime) with live countdowns and real stat/streak consequences.
@@ -57,12 +54,13 @@
 - [ ] **Telemetry ingestion (`POST /v1/hes/telemetry`):**
   - Accepts batched 5–15 min summaries + event records: app usage minutes, visited browser domains/titles, screen unlock/lock & bedtime events, notification metadata & parsed bank transaction alerts, Health Connect steps/sleep/workouts, geofence place durations (Home, Gym, Campus, Work), battery/Wi-Fi context.
   - Feeds existing HES modules automatically (sleep inference from real screen-off + Health Connect, workout/gym verification, automatic spending from bank notifications, focus/distraction scoring).
+  - Displayed directly inside the **one `/hes` dashboard** (on VPS, Desktop, and inside the Android app's live WebView tab — zero duplicated dashboard code).
   - Scheduled pruner deletes raw granular telemetry rows older than **60 days** while preserving daily aggregates, stats, and journal forever.
 - [ ] **Synced Reflex Rules (`GET /v1/hes/rules`, `POST /v1/hes/rules`):**
   - Rules synced down to the phone for **<1 second offline-capable triggers**: watched/blocked domains (e.g., adult sites), per-app daily/session limits (TikTok, IG, YouTube Shorts, X), bedtime lockouts, place triggers, severity (`soft` vs `hard`), cooldown, and fallback offline popup template.
-- [ ] **Real-Time Trigger & Dynamic Popup Queue (`POST /v1/hes/trigger`, `GET /v1/hes/popups`, `WS /v1/hes/stream`, `POST /v1/hes/popups/<id>/action`):**
-  - When a phone reflex fires, the app flashes an immediate local System popup **and** hits `POST /v1/hes/trigger` so Assimilis can immediately push back a tailored custom popup or emergency quest.
-  - Popup payload carries: `id`, `mode` (`"soft"` | `"hard"`), `force_exit_app` (bool), `lock_seconds` (int), `sound`, `vibrate`, `expires_at`, `html` (arbitrary Assimilis-generated HTML/CSS/JS), `fallback_text`, and HMAC signature verified against the paired device secret.
+- [ ] **Real-Time Trigger & Live-Coded Popup Queue (`POST /v1/hes/trigger`, `GET /v1/hes/popups`, `WS /v1/hes/stream`, `POST /v1/hes/popups/<id>/action`):**
+  - When a phone reflex fires, the app flashes an immediate local System popup **and** hits `POST /v1/hes/trigger` so Assimilis can immediately live-code and push back a custom HTML/CSS/JS popup or emergency quest.
+  - Popup payload carries: `id`, `mode` (`"soft"` | `"hard"`), `force_exit_app` (bool), `lock_seconds` (int), `sound`, `vibrate`, `expires_at`, `html` (live-coded HTML/CSS/JS written by Assimilis or filled from reusable starter templates), `fallback_text`, and HMAC signature verified against the paired device secret.
   - User actions inside the popup (`accept_quest`, `complete`, `log_event`, `journal`, `dismiss`, `snooze`) post back to `POST /v1/hes/popups/<id>/action` and update HES state immediately.
 
 ### 1E. All Alert Channels Reliable (Android Primary + WhatsApp & Gmail Fallbacks)
@@ -75,17 +73,20 @@
   - `hes_read_telemetry` (screen time, domains, sleep, steps, places, triggers)
   - `hes_read_journal` & `hes_write_journal`
   - `hes_get_mirror` (patterns, blindspots, weekly intel)
+  - `hes_set_class` (dynamically assign/promote/demote real-life class & reason)
   - `hes_manage_rules` (add/edit/pause phone reflex rules and limits)
   - `hes_create_quest_or_trial` (issue dailies, side quests, sudden quests, trials)
-  - `hes_push_popup` (author and push custom HTML/CSS/JS System popup screens to the phone in `soft` or `hard` mode)
+  - `hes_push_popup` (live-code and push custom HTML/CSS/JS System popup screens to the phone in `soft` or `hard` mode)
 
 ---
 
-## Phase 2 — Fresh React Native + Kotlin Android App (`wearecyberrock/hes-mobile`)
+## Phase 2 — Thin Native React Native + Kotlin Android App (`wearecyberrock/hes-mobile`)
+
+**Architecture decision:** Do **not** duplicate the full HES dashboard UI in React Native. The Android app is a **lean native sensor, alarm, and live-popup engine** that displays your live VPS/Desktop `/hes` dashboard inside an authenticated WebView whenever online (with a tiny offline summary + journal queue when offline).
 
 ### 2A. Clean Slate & Project Setup
 - [ ] Remove legacy Flutter code (`lib/`, `pubspec.yaml`, old `android/`, old workflows) from `wearecyberrock/hes-mobile`.
-- [ ] Initialize a clean **React Native (bare / Expo Prebuild) + TypeScript + Kotlin** Android project (`com.assimilis.hes`), configured for sideloaded **ARM64 APK** builds via GitHub Actions (auto-served through `wearecyberrock/agentsar`).
+- [ ] Initialize a clean **React Native (bare / Expo Prebuild) + TypeScript + Kotlin** Android project (`com.assimilis.hes`), built into a sideloadable **ARM64 APK** via GitHub Actions (auto-served through `wearecyberrock/agentsar`).
 - [ ] Implement **Connection & Pairing Layer** supporting **both** VPS (`https://elevedenbot.tech`) and Desktop Assimilis (LAN / Tailscale / relay) with device token / QR pairing, HMAC payload verification, and offline queue retry.
 
 ### 2B. Native Kotlin Sensor & Daemon Modules (`android/app/src/main/java/com/assimilis/hes/`)
@@ -101,7 +102,7 @@
 
 ### 2C. Dynamic Assimilis WebView Overlay (`HesOverlayService.kt`)
 - [ ] Draws a frameless, transparent Android `SYSTEM_ALERT_WINDOW` overlay above all apps and over the lock screen (`FLAG_SHOW_WHEN_LOCKED` / full-screen alarm intent when critical).
-- [ ] Hosts a sandboxed Android `WebView` rendering **live Assimilis-generated HTML/CSS/JS** (verified via paired HMAC signature; zero hardcoded templates required, plus a fast built-in offline reflex template for instant <1s catches).
+- [ ] Hosts a sandboxed Android `WebView` rendering **live-coded Assimilis HTML/CSS/JS** (verified via paired HMAC signature; zero hardcoded popup UI required, plus a fast built-in offline reflex fallback for instant <1s catches).
 - [ ] Exposes a clean native JS bridge (`window.HES`):
   - `acceptQuest(id)`, `completeQuest(id)`, `logEvent(module, qty, note)`, `saveJournal(text, mood)`
   - `closeTargetApp()`, `snooze(minutes)`, `dismiss()`, `playAlarm(kind)`, `vibrate(pattern)`, `getContext()`
@@ -109,11 +110,10 @@
   - **Soft mode:** interrupts over the current app with alarm/chime + custom Assimilis screen; user taps Acknowledge / Accept / Dismiss.
   - **Hard mode:** force-exits the offending app/tab and holds a System cooldown/quest screen for `lock_seconds` (with a deliberate emergency escape hatch so the phone is never bricked).
 
-### 2D. React Native App Screens
-- [ ] **Status & Tracks:** E→SSS+ rank, real-life maxing tracks (Looks/Body, Personality/Social, Mind/Focus, Wealth), live today's screen-time & focus reality check, active quests & trials.
-- [ ] **Journal & Self-Mirror:** 1-tap voice or text journal, AI pattern & blindspot cards ("What Assimilis sees about you"), nightly debrief history.
-- [ ] **Rules & Popups:** Manage watched domains, app limits, bedtime lockouts, soft vs hard mode, and a **Test Overlay** button.
-- [ ] **Permissions & Pairing Setup:** Guided checklist for every Android permission (Draw Over Apps, Accessibility, Usage Access, Notification Access, Unrestricted Battery, Health Connect, Location) + VPS / Desktop Assimilis connection switcher.
+### 2D. 3 Minimal React Native Tabs (Zero Duplicated Dashboard Code)
+- [ ] **Tab 1 — HES Live (Server-Driven WebView):** opens your paired VPS or Desktop `/hes` dashboard directly (showing all stats, dynamic class, mined phone telemetry, journal, Self-Mirror, money, and quests in one always-up-to-date UI), with a lightweight cached offline card when there is no connection.
+- [ ] **Tab 2 — Quick Journal & Rules (Offline-Capable):** 1-tap voice or text journal (queues offline and syncs automatically) + view/toggle synced local reflex rules + **Test Popup** button.
+- [ ] **Tab 3 — Sensors & Link:** guided Android permissions wizard (Draw Over Apps, Accessibility, Usage Access, Notification Access, Unrestricted Battery, Health Connect, Location), live sensor heartbeat, and VPS / Desktop Assimilis pairing switcher.
 
 ---
 
