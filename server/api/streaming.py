@@ -1480,14 +1480,28 @@ def _webui_surface_context_prompt(surface_context: Optional[dict]) -> str:
     if not isinstance(surface_context, dict):
         return ""
 
-    lines = [
-        "WebUI session context:",
-        "- This browser session is not the same live transcript as Telegram, Discord, Slack, or other messaging surfaces.",
-        "- Use durable memory, saved sessions, and available tools for cross-surface recall instead of assuming those transcripts are in this browser chat.",
-        "- Do not copy or dump this browser transcript into external notes or durable memory by default.",
-        "- Write to external notes or durable memory only for explicit captures, durable user preferences, decisions, blockers/open issues, runbook-worthy workflows, or other clearly reusable signals; otherwise leave notes unchanged.",
-        "- When you do write or update a durable note, briefly tell the user what note/section changed so the write is reviewable.",
-    ]
+    if os.environ.get("ASSIMILIS_DESKTOP_LOCAL", "").strip() == "1":
+        desktop_ver = os.environ.get("ASSIMILIS_DESKTOP_VERSION", "").strip()
+        ver_note = f" (v{desktop_ver})" if desktop_ver else ""
+        lines = [
+            "Assimilis Desktop runtime context:",
+            f"- You are running locally on the user's computer as Assimilis Desktop{ver_note} (standalone local server on 127.0.0.1), completely independent of any remote VPS.",
+            "- Your memory, Obsidian vault, key vault, chats, and local tools live on this computer. Shutting down a VPS does not stop or affect this desktop instance.",
+            "- This desktop window is not the same live transcript as Telegram, Discord, Slack, or other messaging surfaces.",
+            "- Use durable memory, saved sessions, and available tools for cross-surface recall instead of assuming those transcripts are in this chat.",
+            "- Do not copy or dump this chat transcript into external notes or durable memory by default.",
+            "- Write to external notes or durable memory only for explicit captures, durable user preferences, decisions, blockers/open issues, runbook-worthy workflows, or other clearly reusable signals; otherwise leave notes unchanged.",
+            "- When you do write or update a durable note, briefly tell the user what note/section changed so the write is reviewable.",
+        ]
+    else:
+        lines = [
+            "WebUI session context:",
+            "- This browser session is not the same live transcript as Telegram, Discord, Slack, or other messaging surfaces.",
+            "- Use durable memory, saved sessions, and available tools for cross-surface recall instead of assuming those transcripts are in this browser chat.",
+            "- Do not copy or dump this browser transcript into external notes or durable memory by default.",
+            "- Write to external notes or durable memory only for explicit captures, durable user preferences, decisions, blockers/open issues, runbook-worthy workflows, or other clearly reusable signals; otherwise leave notes unchanged.",
+            "- When you do write or update a durable note, briefly tell the user what note/section changed so the write is reviewable.",
+        ]
     # #8148: no per-session value here. This block sits above the progress and
     # delivery prompts, and the agent appends the whole ephemeral prompt to the
     # end of the system text, so a session id on this list made every new chat's

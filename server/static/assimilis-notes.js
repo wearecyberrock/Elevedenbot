@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.14.0-alpha';
+  const VERSION = (window.__ASSIMILIS_RUNTIME__ && window.__ASSIMILIS_RUNTIME__.version) || '3.0.0';
   const STORAGE_KEY = 'assimilis_world_state_v0_10';
   const MIGRATED_KEY = 'assimilis_world_v0_10_migrated';
   const LEGACY_KEYS = ['assimilis_notes_state_v2_3', 'assimilis_notes_state_v2', 'assimilis_notes_state'];
@@ -37025,9 +37025,20 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
   });
 
+  function hydrateRuntimeBadge() {
+    const el = document.getElementById('worldStatusBadge');
+    const rt = window.__ASSIMILIS_RUNTIME__;
+    if (!el || !rt || !rt.badge) return;
+    el.textContent = '● ' + String(rt.badge);
+    el.title = rt.desktopLocal
+      ? 'Running standalone on this computer (independent from any VPS)'
+      : 'Running on Assimilis Server';
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
+    document.addEventListener('DOMContentLoaded', () => { hydrateRuntimeBadge(); boot(); });
   } else {
+    hydrateRuntimeBadge();
     boot();
   }
 })();

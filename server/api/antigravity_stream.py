@@ -178,6 +178,15 @@ def _build_assimilis_system_context(workspace: str, session=None) -> str:
             "Be direct, grounded, curious and deliberate. Speak naturally; match Jamaican phrasing when it fits without caricature."
         )
 
+    if os.environ.get("ASSIMILIS_DESKTOP_LOCAL", "").strip() == "1":
+        desktop_ver = os.environ.get("ASSIMILIS_DESKTOP_VERSION", "").strip()
+        ver_note = f" (v{desktop_ver})" if desktop_ver else ""
+        sections.append(
+            "## Runtime Environment\n"
+            f"You are running locally on the user's computer as Assimilis Desktop{ver_note} (standalone local server on 127.0.0.1), "
+            "completely independent of any remote VPS. Memory, vault, keys, and tools live locally on this computer; shutting down a VPS does not stop this app."
+        )
+
     # 2. User Profile (USER.md)
     user_path = hermes_home / "memories" / "USER.md"
     if user_path.exists():

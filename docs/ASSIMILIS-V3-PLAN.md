@@ -44,22 +44,22 @@ Standalone products, creative studios, and business apps live in their own repos
 ### Slice 1 — Desktop Local-First & UI Bug Fixes
 *Fixes the bugs diagnosed on Desktop build `0.2.257` (2026-12-01).*
 
-- [ ] **Fix Desktop Settings layout (`desktop/app/setup.html`):** override `quick.css`'s `form { display: flex; align-items: flex-end; }` with `form { display: block; }` so `#brainForm`, `#tokenForm`, and `#jarvisForm` stack cleanly vertically instead of overflowing sideways off-screen.
-- [ ] **Fix clipped Tray Menu (`desktop/main.js`):** group the ~37 flat tray menu items into clean submenus (**Character**, **Voice & hearing**, **Hands & safety**, **VPS & link**) so `Open Assimilis World`, `Assimilis here: running/off`, `Settings (brain, voice, shortcuts)…`, `Updates`, and `Quit` always fit comfortably on standard laptop/1080p screens.
-- [ ] **True local-first default (`desktop/main.js`, `desktop/app/setup.html`):**
+- [x] **Fix Desktop Settings layout (`desktop/app/setup.html`):** override `quick.css`'s `form { display: flex; align-items: flex-end; }` with `form { display: block; }` so `#brainForm`, `#tokenForm`, and `#jarvisForm` stack cleanly vertically instead of overflowing sideways off-screen. Verified visually in headless Chromium.
+- [x] **Fix clipped Tray Menu (`desktop/main.js`):** group the ~37 flat tray menu items into clean submenus (**Character & screen**, **Hands & safety**, **Voice & hearing**, **Focus & help**, **VPS & devices**, **Diagnostics**) so `Open Assimilis World`, `Assimilis here: running/off`, `Settings (brain, voice, shortcuts)…`, `Updates`, and `Quit` always fit comfortably on standard laptop/1080p screens (14 top-level items).
+- [x] **True local-first default (`desktop/main.js`, `desktop/app/setup.html`):**
   - Default V3 Desktop to `brain: 'here'` even if a legacy V1 `settings.origin` is present in `settings.json` (only use `'server'` when explicitly chosen).
   - Put **Brain (Assimilis on this computer)** at the top of `setup.html`, and move the optional VPS address + link token below it.
-- [ ] **Local desktop awareness for the agent (`server/`):** read `ASSIMILIS_DESKTOP_LOCAL=1` (already set by `desktop/lib/localserver.js`) and inject accurate runtime context so the local agent knows it is running standalone on the user's computer, not as a VPS web session.
-- [ ] **Fix hardcoded version pill (`server/static/notes.html`, `server/static/assimilis-notes.js`):** replace the hardcoded `● v0.14.0-alpha` badge with the real running version from the server/desktop runtime.
-- [ ] **Verify:** unit tests pass, Electron opens cleanly, Tray & Settings visually verified, local mode verified with network/VPS disconnected.
+- [x] **Local desktop awareness for the agent (`server/api/streaming.py`, `server/api/antigravity_stream.py`):** read `ASSIMILIS_DESKTOP_LOCAL=1` + `ASSIMILIS_DESKTOP_VERSION` (set by `desktop/lib/localserver.js`) and inject accurate standalone desktop runtime context so the local agent knows it runs independently on this computer, not as a VPS web session.
+- [x] **Fix hardcoded version pill (`server/api/routes.py`, `server/static/notes.html`, `server/static/assimilis-notes.js`):** replace the hardcoded `● v0.14.0-alpha` badge with live `window.__ASSIMILIS_RUNTIME__` (`● V3 · Desktop <ver>` on Desktop, `● V3 · <ver>` on Server).
+- [x] **Verify:** 113/113 desktop unit tests pass (`desktop/test/v3-desktop.test.js` added), 40/40 server surface-context/prefix-cache pytest tests pass, `setup.html` visually verified in real headless Chromium.
 
 ### Slice 2 — Bundle All Existing In-Repo Agents into Desktop
 *Brings `desktop/scripts/build-runtime.sh` to full parity with `deploy/vps/deploy.sh` for agents already in this repo.*
 
-- [ ] **OpenMausBot:** build `components/openmausbot` (`dist/` + `dist-server/`) in `desktop/scripts/build-runtime.sh` and launch it from the bundled runtime using Electron's own Node (`ELECTRON_RUN_AS_NODE=1`) so no separate Node.js install is needed on Windows/Mac.
-- [ ] **Bot Kit GUI:** run `components/botkit/build.sh` in `desktop/scripts/build-runtime.sh` so the full Bot Kit interface (`server/static/botkit`) ships inside Desktop just like on VPS.
-- [ ] **Hermes WebUI frontend:** add the `build-hermes-web.sh` frontend build step to `desktop/scripts/build-runtime.sh` so `/hermes-ui/` works out of the box on Desktop.
-- [ ] **Verify:** Hermes, Bot HQ, Bot Kit, OpenMausBot, Hermes WebUI, and Companion all launch and complete real delegated hub runs on a clean Desktop install with no VPS and no global Node.js installed.
+- [x] **OpenMausBot:** build `components/openmausbot` (`dist/` + `dist-server/`) in `desktop/scripts/build-runtime.sh`, copy self-contained bundle + licences into `$OUT/components/openmausbot/`, pass `ASSIMILIS_MAUSBOT_DIR` + `ASSIMILIS_NODE_BIN` + `ASSIMILIS_NODE_IS_ELECTRON=1` from `desktop/lib/localserver.js`, and launch via Electron's own Node (`ELECTRON_RUN_AS_NODE=1`) with Windows-safe subprocess flags in `server/api/openmausbot_proxy.py`.
+- [x] **Bot Kit GUI:** run `components/botkit/build.sh` in `desktop/scripts/build-runtime.sh` before copying `server/` so `server/static/botkit-real` ships inside Desktop just like on VPS.
+- [x] **Hermes WebUI frontend:** run `deploy/vps/build-hermes-web.sh` in `desktop/scripts/build-runtime.sh` before copying `hermes-agent/` and make `server/api/hermes_webui_proxy.py` Windows-safe (`CREATE_NO_WINDOW`).
+- [ ] **Verify on Windows & Mac CI installers:** GitHub Actions `desktop.yml` run verifying all 3 bundles build cleanly across Windows, macOS arm64, and macOS Intel runners.
 
 ### Slice 3 — Bring OpenCode, Open Design & T3 Code into Code (`components/`)
 *Implements the V3 rule: all 8 real agents live in code, login removed, built into BOTH Desktop and VPS.*

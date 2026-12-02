@@ -15616,6 +15616,27 @@ def _stamp_world_asset_versions(text: str) -> tuple[str, str]:
     return stamped, version_token
 
 
+def _assimilis_runtime_info() -> dict:
+    """Return accurate Assimilis runtime metadata (Desktop standalone vs Server, real build version)."""
+    from api.updates import WEBUI_VERSION
+    desktop_local = os.environ.get("ASSIMILIS_DESKTOP_LOCAL", "").strip() == "1"
+    desktop_ver = os.environ.get("ASSIMILIS_DESKTOP_VERSION", "").strip()
+    server_ver = str(WEBUI_VERSION or "").strip()
+    if server_ver in ("", "unknown"):
+        server_ver = ""
+    if desktop_local:
+        ver = desktop_ver or server_ver
+        badge = f"V3 · Desktop {ver}" if ver else "V3 · Desktop"
+    else:
+        ver = server_ver
+        badge = f"V3 · {ver}" if ver else "V3 · Server"
+    return {
+        "desktopLocal": desktop_local,
+        "version": ver or "3.0.0",
+        "badge": badge,
+    }
+
+
 def _serve_world_home(handler, page: str = "notes.html"):
     """The Assimilis World page (static/notes.html), or the agent navbar shell around it (DAOP2 step 1)."""
     world = (Path(__file__).parent.parent / "static" / ("assimilis-shell.html" if page == "shell" else "notes.html")).resolve()
@@ -15634,12 +15655,14 @@ def _serve_world_home(handler, page: str = "notes.html"):
                     csrf_token = csrf_token_for_session(cookie_val) or ""
         except Exception:
             csrf_token = ""
+        runtime_info = _assimilis_runtime_info()
         config = (
             "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});"
-            "window.__ASSIMILIS_VER__=%s;</script>"
+            "window.__ASSIMILIS_VER__=%s;window.__ASSIMILIS_RUNTIME__=%s;</script>"
             % (
                 json.dumps(csrf_token).replace("<", "\\u003c"),
                 json.dumps(version_token).replace("<", "\\u003c"),
+                json.dumps(runtime_info).replace("<", "\\u003c"),
             )
         )
         # The real apps on their own ports (OpenCode, ERPNext + HRMS, Chatwoot, Superset): the bar's tabs and the
@@ -23626,7 +23649,11 @@ def _serve_static(handler, parsed):
     if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html", "botkit.html", "service_worker.js", "sw.js"):
         stamped_text, _ = _stamp_world_asset_versions(raw.decode("utf-8", errors="replace"))
         if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html", "botkit.html") and "<head>" in stamped_text:
-            ver_tag = "<script>window.__ASSIMILIS_VER__=%s;</script>" % json.dumps(live_version).replace("<", "\\u003c")
+            runtime_info = _assimilis_runtime_info()
+            ver_tag = "<script>window.__ASSIMILIS_VER__=%s;window.__ASSIMILIS_RUNTIME__=%s;</script>" % (
+                json.dumps(live_version).replace("<", "\\u003c"),
+                json.dumps(runtime_info).replace("<", "\\u003c"),
+            )
             stamped_text = stamped_text.replace("<head>", "<head>\n  " + ver_tag, 1)
         raw = stamped_text.encode("utf-8")
         etag = f'W/"{sig[0]:x}-{sig[1]:x}-{live_version}"'

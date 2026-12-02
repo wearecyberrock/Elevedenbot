@@ -193,8 +193,9 @@ let hereOrigin = '', herePort = 0, hereProc = null, hereState = 'off', hereResta
 let ohfProc = null;      // Open Higgsfield's own app, started beside the World's server when the runtime carries it
 const hereDir = () => localServer.runtimeDir(process.resourcesPath, app.isPackaged, process.env);
 const hereAvailable = () => localServer.available(hereDir(), process.platform);
-// 'here' when chosen, or by default on a fresh install with no server address (your VPS stays your choice if set).
-const brainIsHere = () => (settings.brain === 'here' || (!settings.brain && !settings.origin)) && hereAvailable();
+// Assimilis V3: local-first by default whenever the bundled runtime is present. Only use a remote VPS as the brain
+// when explicitly chosen ('server'); a legacy V1 settings.origin alone never overrides local mode.
+const brainIsHere = () => (settings.brain === 'here' || !settings.brain) && hereAvailable();
 // The World the desktop works with: the one on this computer, or your VPS.
 const worldOrigin = () => (brainIsHere() ? hereOrigin : settings.origin);
 function freePort() {
@@ -243,7 +244,7 @@ async function startHere() {
     }
     prepareHermes(dir, dataDir);
     hereProc = spawn(localServer.pythonPath(dir, process.platform), ['server.py'], {
-      cwd: path.join(dir, 'server'), env: localServer.serverEnv(process.env, dir, dataDir, herePort, process.platform, ohfPort, accountsPort),
+      cwd: path.join(dir, 'server'), env: localServer.serverEnv(process.env, dir, dataDir, herePort, process.platform, ohfPort, accountsPort, app.getVersion(), process.execPath),
       stdio: ['ignore', log, log], windowsHide: true
     });
     if (ohfPort) {   // its real screen, on this computer: this app's own Node runs its server (no Node install needed)
@@ -1590,7 +1591,7 @@ function showQuick(listen, extra) {
 function showSetup() {
   if (setupWin) { setupWin.show(); setupWin.focus(); return; }
   setupWin = new BrowserWindow({
-    width: 500, height: 800, resizable: true, title: 'Assimilis settings', backgroundColor: '#121820', icon: iconPath(),
+    width: 560, height: 780, resizable: true, title: 'Assimilis settings', backgroundColor: '#121820', icon: iconPath(),
     autoHideMenuBar: true, webPreferences: localPrefs()
   });
   setupWin.loadFile(path.join(APP_DIR, 'setup.html'));
@@ -1720,45 +1721,78 @@ function refreshTray() {
   }));
   const keys = core.effectiveShortcuts(settings);
   tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open Assimilis World', accelerator: keys.world, click: showWorld },
     { label: 'Chat…', accelerator: keys.ask, click: () => showQuick(false) },
     { label: 'Talk…', accelerator: keys.talk, click: () => showQuick(true) },
-    { label: 'Open Assimilis World', accelerator: keys.world, click: showWorld },
-    { type: 'separator' },
-    { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: keys.buddy, click: (i) => setBuddyVisible(i.checked) },
-    { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
-    { label: 'Size', submenu: sizes },
-    { label: 'Look (and voice)', submenu: [['classic', 'Classic eye · Assimilis UK'], ['orb', 'Glowing orb · Sonia'], ['pixel', 'Pixel eye · Assimilis US']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
-    { type: 'separator' },
-    { label: 'Settings (brain, voice, shortcuts)…', click: showSetup },
-    { label: 'Welcome guide…', click: showWelcome },
-    { label: 'Ask about an area of the screen…', accelerator: keys.area, click: pickArea },
-    { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
-    { label: 'Stop the agent on my phones', click: () => stopPhones().catch(() => {}) },
-    { label: 'Doing things: ask before each round', type: 'radio', checked: settings.handsMode === 'ask', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
-    { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode !== 'ask', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
-    { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
-    { label: 'Test sound', click: () => testSound().catch(() => {}) },
     { label: 'Assimilis here: ' + (brainIsHere() ? hereState : 'off'), enabled: false, visible: hereAvailable() },
-    { label: 'FULL AUTO (everything runs without asking)', type: 'checkbox', checked: fullAuto(), click: (i) => setFullAuto(i.checked).catch(() => {}) },
-    { label: 'Shortcuts…', accelerator: core.effectiveShortcuts(settings).help, click: () => showShortcuts() },
-    { label: 'Show my reminders', click: () => localAnswer('show my reminders') },
-    { label: focus ? 'Stop focus mode' : 'Focus for 45 minutes', click: () => { if (focus) stopFocus(false); else localAnswer('focus for 45 minutes'); refreshTray(); } },
-    { label: 'Clear the screen (cards and caption)', click: clearScreen },
-    { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } },
-    { label: 'Hold ' + talkChordLabel() + ' to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
-    { label: 'Voice typing: what you say is typed where your cursor is', type: 'checkbox', checked: !!settings.voiceTyping, click: (i) => { settings.voiceTyping = i.checked; save(); refreshTray(); dictationCfg(true).catch(() => {}); } },
-    { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
-    { label: 'Offline speech-to-text when the server cannot hear (41 MB once)', type: 'checkbox', checked: !!settings.offlineSpeech, click: (i) => { settings.offlineSpeech = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
-    { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
+    { label: 'Settings (brain, voice, shortcuts)…', accelerator: keys.panel, click: showSetup },
     { type: 'separator' },
-    { label: linkStatus, enabled: false },
-    { label: 'Link this PC now', click: () => { linkRegistered = false; linkTick().catch(() => {}); } },
+    {
+      label: 'Character & screen',
+      submenu: [
+        { label: 'Show the character', type: 'checkbox', checked: settings.visible, accelerator: keys.buddy, click: (i) => setBuddyVisible(i.checked) },
+        { label: 'Follow the cursor', type: 'checkbox', checked: settings.follow, click: (i) => setFollow(i.checked) },
+        { label: 'Size', submenu: sizes },
+        { label: 'Look (and voice)', submenu: [['classic', 'Classic eye · Assimilis UK'], ['orb', 'Glowing orb · Sonia'], ['pixel', 'Pixel eye · Assimilis US']].map(([id, label]) => ({ label, type: 'radio', checked: (settings.look || 'classic') === id, click: () => setLook(id) })) },
+        { type: 'separator' },
+        { label: 'Ask about an area of the screen…', accelerator: keys.area, click: pickArea },
+        { label: 'Clear the screen (cards and caption)', click: clearScreen },
+        { label: 'Hide Assimilis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } }
+      ]
+    },
+    {
+      label: 'Hands & safety',
+      submenu: [
+        { label: 'FULL AUTO (everything runs without asking)', type: 'checkbox', checked: fullAuto(), click: (i) => setFullAuto(i.checked).catch(() => {}) },
+        { label: 'Stop what Assimilis is doing', accelerator: keys.stop, click: stopHands },
+        { label: 'Stop the agent on my phones', click: () => stopPhones().catch(() => {}) },
+        { type: 'separator' },
+        { label: 'Doing things: ask before each round', type: 'radio', checked: settings.handsMode === 'ask', click: () => { settings.handsMode = 'ask'; save(); refreshTray(); } },
+        { label: 'Doing things: Auto (risky steps still ask)', type: 'radio', checked: settings.handsMode !== 'ask', click: () => { settings.handsMode = 'auto'; save(); refreshTray(); } },
+        { label: 'Forget allowed apps' + ((settings.allowApps || []).length ? ' (' + settings.allowApps.join(', ') + ')' : ''), enabled: !!(settings.allowApps || []).length, click: () => { settings.allowApps = []; save(); refreshTray(); } },
+        { label: 'What Assimilis did on this computer', click: () => { const f = path.join(app.getPath('userData'), 'actions.log'); if (!fs.existsSync(f)) fs.writeFileSync(f, ''); shell.openPath(f); } }
+      ]
+    },
+    {
+      label: 'Voice & hearing',
+      submenu: [
+        { label: 'Hold ' + talkChordLabel() + ' to talk (tap for hands-free)', type: 'checkbox', checked: settings.talkHold !== false, click: (i) => { settings.talkHold = i.checked; save(); if (i.checked) startTalkHook(); else stopTalkHook(); refreshTray(); } },
+        { label: 'Voice typing: what you say is typed where your cursor is', type: 'checkbox', checked: !!settings.voiceTyping, click: (i) => { settings.voiceTyping = i.checked; save(); refreshTray(); dictationCfg(true).catch(() => {}); } },
+        { label: 'Wake word: "Hey Assimilis" (offline, downloads 41 MB once)', type: 'checkbox', checked: !!settings.wakeWord, click: (i) => { settings.wakeWord = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
+        { label: 'Offline speech-to-text when the server cannot hear (41 MB once)', type: 'checkbox', checked: !!settings.offlineSpeech, click: (i) => { settings.offlineSpeech = i.checked; save(); stopWake(); startWake(); refreshTray(); } },
+        { type: 'separator' },
+        { label: 'Speak every answer', type: 'checkbox', checked: !!settings.speakAll, click: (i) => { settings.speakAll = i.checked; save(); refreshTray(); } },
+        { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
+        ...(process.platform === 'win32' || process.platform === 'darwin' ? [{ label: 'Mute other sound while I talk', type: 'checkbox', checked: !!settings.muteWhileTalking, click: (i) => { settings.muteWhileTalking = i.checked; save(); } }] : []),
+        { label: 'Test sound', click: () => testSound().catch(() => {}) }
+      ]
+    },
+    {
+      label: 'Focus & help',
+      submenu: [
+        { label: 'Show my reminders', click: () => localAnswer('show my reminders') },
+        { label: focus ? 'Stop focus mode' : 'Focus for 45 minutes', click: () => { if (focus) stopFocus(false); else localAnswer('focus for 45 minutes'); refreshTray(); } },
+        { type: 'separator' },
+        { label: 'Shortcuts…', accelerator: core.effectiveShortcuts(settings).help, click: () => showShortcuts() },
+        { label: 'Welcome guide…', click: showWelcome }
+      ]
+    },
+    {
+      label: 'VPS & devices',
+      submenu: [
+        { label: linkStatus, enabled: false },
+        { label: 'Link this PC now', click: () => { linkRegistered = false; linkTick().catch(() => {}); } }
+      ]
+    },
+    { type: 'separator' },
     { label: 'Open at login', type: 'checkbox', checked: settings.openAtLogin !== false, click: (i) => { settings.openAtLogin = i.checked; save(); applyLogin(); } },
-    ...(process.platform === 'win32' || process.platform === 'darwin' ? [{ label: 'Mute other sound while I talk', type: 'checkbox', checked: !!settings.muteWhileTalking, click: (i) => { settings.muteWhileTalking = i.checked; save(); } }] : []),
-    { label: 'Hide Assimilis when idle', type: 'checkbox', checked: !!settings.autoHide, click: (i) => { settings.autoHide = i.checked; save(); if (!i.checked) jarvisActive(); } },
-    { label: 'Listen again after a question', type: 'checkbox', checked: !!settings.autoListen, click: (i) => { settings.autoListen = i.checked; save(); } },
-    { label: 'Check my setup', click: () => checkSetup().catch(() => {}) },
-    { label: 'Save diagnostics…', click: () => saveDiagnostics().catch(() => {}) },
+    {
+      label: 'Diagnostics',
+      submenu: [
+        { label: 'Check my setup', click: () => checkSetup().catch(() => {}) },
+        { label: 'Save diagnostics…', click: () => saveDiagnostics().catch(() => {}) }
+      ]
+    },
     { label: 'Updates (version ' + app.getVersion() + ')', submenu: updateMenu() },
     { label: 'Quit', click: () => { quitting = true; app.quit(); } }
   ]));
@@ -2314,14 +2348,17 @@ ipcMain.handle('assimilis:set-shortcuts', (e, wanted) => {
 });
 ipcMain.handle('assimilis:set-origin', (e, value) => {
   if (!fromLocal(e)) return null;
-  const origin = core.normaliseOrigin(value);
-  if (!origin) return { ok: false, error: 'Use the https address of your Assimilis server.' };
+  const raw = String(value || '').trim();
+  const origin = raw ? core.normaliseOrigin(raw) : '';
+  if (raw && !origin) return { ok: false, error: 'Use the https address of your Assimilis server.' };
   const changed = origin !== settings.origin;
   settings.origin = origin; save();
   linkRegistered = false;
-  if (changed && worldWin) { quitting = true; worldWin.destroy(); quitting = false; worldWin = null; }
-  showWorld();
-  if (keys().deviceToken) linkTick().catch(() => {});
+  if (!brainIsHere()) {
+    if (changed && worldWin) { quitting = true; worldWin.destroy(); quitting = false; worldWin = null; }
+    if (origin) showWorld();
+  }
+  if (origin && keys().deviceToken) linkTick().catch(() => {});
   if (!settings.welcomed) setTimeout(showWelcome, 1500);
   return { ok: true, origin };
 });

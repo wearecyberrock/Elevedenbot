@@ -221,15 +221,18 @@ def ensure_local_server() -> tuple[bool, str]:
                 f"start_server(host={HOST!r}, port={PORT!r}, open_browser=False)"
             ),
         ]
+        popen_kwargs: dict[str, Any] = {
+            "cwd": str(agent),
+            "env": env,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
         try:
-            _SPAWNED_PROC = subprocess.Popen(
-                cmd,
-                cwd=str(agent),
-                env=env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            _SPAWNED_PROC = subprocess.Popen(cmd, **popen_kwargs)
         except OSError as exc:
             logger.warning("Failed to launch Hermes WebUI: %s", exc)
             return False, f"Could not start Hermes WebUI process: {exc}"

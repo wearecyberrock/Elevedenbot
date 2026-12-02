@@ -337,18 +337,25 @@ def ensure_local_server() -> tuple[bool, str]:
         env["OMB_STATIC_DIR"] = str(dist)
         env["OMB_LOOPBACK_TRUST"] = "owner"
         env["OMB_DISABLE_ANALYTICS"] = "1"
+        if os.getenv("ASSIMILIS_NODE_IS_ELECTRON", "").strip() == "1":
+            env["ELECTRON_RUN_AS_NODE"] = "1"
+            env.pop("NODE_OPTIONS", None)
         # Keep OpenMausBot strictly on loopback (127.0.0.1); Assimilis owns external access.
         env.pop("OMB_LAN", None)
 
+        popen_kwargs: dict[str, Any] = {
+            "cwd": str(_component_dir()),
+            "env": env,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+
         try:
-            _SPAWNED_PROC = subprocess.Popen(
-                [node, str(srv)],
-                cwd=str(_component_dir()),
-                env=env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            _SPAWNED_PROC = subprocess.Popen([node, str(srv)], **popen_kwargs)
         except OSError as exc:
             logger.warning("Failed to launch OpenMausBot: %s", exc)
             return False, f"Could not start OpenMausBot process: {exc}"

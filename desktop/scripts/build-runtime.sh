@@ -43,12 +43,18 @@ copy_tree() {  # src dst, then excludes
   mkdir -p "$dst"
   (cd "$src" && tar --exclude-vcs "$@" --exclude='__pycache__' --exclude='*.pyc' --exclude='node_modules' -cf - .) | (cd "$dst" && tar -xf -)
 }
-# Carmic's editor is built from its source into server/static/carmic (not committed), so the copy below carries it.
+# Build in-repo agent GUIs/bundles before copying server/ and hermes-agent/ (Assimilis V3 Slice 2: Desktop = VPS parity).
 if command -v node >/dev/null 2>&1; then
   bash "$REPO/components/carmic/build.sh" || echo "note: Carmic's editor not built (its screen will say so)"
+  if [ -f "$REPO/components/botkit/build.sh" ]; then
+    bash "$REPO/components/botkit/build.sh" || echo "note: Bot Kit GUI not built (fallback screen stays active)"
+  fi
+  if [ -f "$REPO/deploy/vps/build-hermes-web.sh" ]; then
+    bash "$REPO/deploy/vps/build-hermes-web.sh" || echo "note: Hermes WebUI frontend not built"
+  fi
 fi
 copy_tree "$REPO/server" "$OUT/server" --exclude='./tests' --exclude='./docs' --exclude='./.venv' --exclude='./CHANGELOG.md' --exclude='./deployment/desktop-updates'
-# Assimilis V2: the accounts service (the one login, HES, Wha Gwan hub), the agents and the vault seed, laid out as in the
+# Assimilis V2/V3: the accounts service (the one login, HES, Wha Gwan hub), the agents and the vault seed, laid out as in the
 # repository so their path lookups work unchanged.
 copy_tree "$REPO/controlplane" "$OUT/controlplane" --exclude='./tests'
 copy_tree "$REPO/organelle" "$OUT/organelle" --exclude='./*/tests' --exclude='./channels/wahgwan/tests'
@@ -56,6 +62,20 @@ copy_tree "$REPO/organelle" "$OUT/organelle" --exclude='./*/tests' --exclude='./
 if command -v npm >/dev/null 2>&1; then
   (cd "$OUT/organelle/channels/wahgwan/link" && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --ignore-scripts --no-audit --no-fund --silent) \
     || echo "note: Wha Gwan link packages not installed (linked phones will be off)"
+fi
+# OpenMausBot: self-contained ESM server bundle (dist-server/) + web UI (dist/), launched by Electron's own Node.
+if command -v node >/dev/null 2>&1 && [ -f "$REPO/components/openmausbot/build.sh" ]; then
+  if bash "$REPO/components/openmausbot/build.sh"; then
+    mkdir -p "$OUT/components/openmausbot"
+    copy_tree "$REPO/components/openmausbot/dist" "$OUT/components/openmausbot/dist"
+    copy_tree "$REPO/components/openmausbot/dist-server" "$OUT/components/openmausbot/dist-server"
+    for f in LICENSE NOTICE LICENSING.md package.json; do
+      [ -f "$REPO/components/openmausbot/$f" ] && cp "$REPO/components/openmausbot/$f" "$OUT/components/openmausbot/$f"
+    done
+    echo "openmausbot ok"
+  else
+    echo "note: OpenMausBot not built"
+  fi
 fi
 # Folders V1 had and V2 may not (runtime/ is gone in V2): copied when they exist.
 for extra in runtime assimilis-memory assimilis-vault; do

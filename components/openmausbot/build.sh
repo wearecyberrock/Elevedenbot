@@ -32,7 +32,7 @@ if [[ ! -x node_modules/.bin/vite || ! -d node_modules/esbuild ]]; then
 fi
 
 echo "OpenMausBot: building web UI into $DIST_DIR ..."
-NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=4096" ./node_modules/.bin/vite build --outDir "$DIST_DIR"
+NODE_OPTIONS="${NODE_OPTIONS:-} --max-old-space-size=4096" node ./node_modules/vite/bin/vite.js build --outDir "$DIST_DIR"
 
 echo "OpenMausBot: bundling server into $SERVER_DIR ..."
 node scripts/bundle-server.mjs

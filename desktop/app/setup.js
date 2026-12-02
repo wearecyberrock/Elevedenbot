@@ -9,7 +9,8 @@
     e.preventDefault();
     err.textContent = '';
     const res = desk ? await desk.setOrigin(input.value) : { ok: false, error: 'Run this inside Assimilis Desktop.' };
-    if (!res || !res.ok) err.textContent = (res && res.error) || 'That address did not work.';
+    if (!res || !res.ok) { err.style.color = ''; err.textContent = (res && res.error) || 'That address did not work.'; }
+    else { err.style.color = 'var(--green-hi)'; err.textContent = res.origin ? 'Saved optional VPS address.' : 'VPS address cleared (standalone local mode).'; }
   });
   // Shortcuts: shown as Ctrl, stored as CommandOrControl (Cmd on a Mac).
   const NAMES = ['ask', 'talk', 'buddy', 'world', 'stop', 'area', 'list', 'panel', 'help'];
@@ -149,5 +150,4 @@
   $('m-clear').addEventListener('click', async () => { if (desk) await desk.memory({ clear: true }); fillMemory(); });
   fillMemory();
   if (desk) desk.settings().then((s) => { if (s) { fillBrain(s); fillJarvis(s); } });
-  input.focus();
 })();
