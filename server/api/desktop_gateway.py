@@ -122,6 +122,66 @@ def _send_json(handler, status: int, payload: dict) -> bool:
     return True
 
 
+def _webui_hes_llm_call(sys_prompt: str, user_text: str) -> tuple[str | None, str]:
+    """Run one fast conversational turn through Assimilis's active Hermes/Codex/Antigravity runtime."""
+    import logging
+    _log = logging.getLogger("assimilis.hes.voice")
+    from api import profiles as profiles_api
+    from api import routes as routes_api
+    from api.config import get_effective_default_model, resolve_model_provider
+
+    try:
+        profile = profiles_api.get_active_profile_name() or "default"
+        with profiles_api.profile_env_for_background_worker(profile, "hes voice reply"):
+            want = get_effective_default_model() or ""
+            main_model, main_provider, main_base_url = resolve_model_provider(want, explicitly_picked=False)
+            if isinstance(main_provider, str) and " " in main_provider.strip():
+                main_provider = main_provider.strip().lower().replace(" ", "-")
+            rt = None
+            api_key = None
+            try:
+                from api.oauth import resolve_runtime_provider_with_anthropic_env_lock
+                from hermes_cli.runtime_provider import resolve_runtime_provider
+                try:
+                    rt = resolve_runtime_provider_with_anthropic_env_lock(resolve_runtime_provider, requested=main_provider)
+                except Exception:
+                    rt = resolve_runtime_provider_with_anthropic_env_lock(resolve_runtime_provider, requested=None)
+                api_key = rt.get("api_key")
+                main_provider = rt.get("provider") or main_provider
+                main_base_url = main_base_url or rt.get("base_url")
+            except Exception as exc:
+                _log.warning("hes voice runtime resolve failed: %s", exc)
+            bundle = routes_api._resolve_agent_connection_bundle(main_provider, api_key, main_base_url, rt)
+            routes_api.ensure_agent_runtime_current()
+            AIAgent = routes_api.require_ai_agent_class()
+            kwargs = dict(routes_api._agent_bundle_kwargs(AIAgent, bundle))
+            kwargs["enabled_toolsets"] = []
+            kwargs["max_iterations"] = 1
+            agent = AIAgent(
+                model=main_model,
+                provider=bundle["provider"],
+                base_url=bundle["base_url"],
+                api_key=bundle["api_key"],
+                platform="api_server",
+                quiet_mode=True,
+                session_id="hes-voice-reply",
+                **kwargs,
+            )
+            result = agent.run_conversation(
+                user_message=user_text,
+                system_message=sys_prompt,
+                conversation_history=[],
+                task_id="hes-voice-reply",
+            )
+            text = str((result or {}).get("final_response") or "").strip() or None
+            if not text:
+                _log.warning("hes voice empty response: %s", result)
+            return text, (want or main_model or "assimilis")
+    except Exception as exc:
+        _log.exception("hes voice llm call failed: %s", exc)
+        raise
+
+
 def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
     """Run HES Fish Audio TTS + AI talk-back in the WebUI process (which has voice keys & outbound HTTPS)."""
     import sys
@@ -144,7 +204,16 @@ def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
         return True
 
     if method == "GET" and path_only == "/assimilis-api/v1/hes/voice/status":
-        return _send_json(handler, 200, {"voice": hes_voice.voice_status()})
+        st = hes_voice.voice_status()
+        try:
+            from api.config import get_effective_default_model
+            active_model = get_effective_default_model() or ""
+            if active_model:
+                st["ai_configured"] = True
+                st["ai_model"] = active_model
+        except Exception:
+            pass
+        return _send_json(handler, 200, {"voice": st})
 
     try:
         n = int(handler.headers.get("Content-Length") or 0)
@@ -210,6 +279,7 @@ def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
             hes_context=ctx,
             popup_title=body.get("popup_title") or "",
             popup_mode=body.get("mode") or "soft",
+            llm_caller=_webui_hes_llm_call,
         )
         ops_applied: list = []
         journal_saved = False

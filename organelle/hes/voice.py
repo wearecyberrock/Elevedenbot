@@ -237,45 +237,52 @@ def synthesize_jarvis(
     }
 
 
-def _resolve_llm_provider() -> dict | None:
-    """Resolve the owner's configured AI provider from Hermes/Assimilis env (100% local or cloud)."""
+def _resolve_llm_providers() -> list[dict]:
+    """Return all configured AI providers from Hermes/Assimilis env in priority order."""
     env = _merged_env()
+    out: list[dict] = []
     if env.get("OPENROUTER_API_KEY"):
-        return {
+        out.append({
             "kind": "openai_compat",
             "url": "https://openrouter.ai/api/v1/chat/completions",
             "key": env["OPENROUTER_API_KEY"],
             "model": env.get("HES_VOICE_MODEL") or env.get("LLM_MODEL") or "openai/gpt-4o-mini",
-        }
+        })
     if env.get("OPENAI_API_KEY"):
-        return {
+        out.append({
             "kind": "openai_compat",
             "url": (env.get("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/") + "/chat/completions",
             "key": env["OPENAI_API_KEY"],
             "model": env.get("HES_VOICE_MODEL") or "gpt-4o-mini",
-        }
+        })
     if env.get("DEEPSEEK_API_KEY"):
-        return {
+        out.append({
             "kind": "openai_compat",
             "url": (env.get("DEEPSEEK_BASE_URL") or "https://api.deepseek.com/v1").rstrip("/") + "/chat/completions",
             "key": env["DEEPSEEK_API_KEY"],
             "model": env.get("HES_VOICE_MODEL") or "deepseek-chat",
-        }
+        })
     if env.get("ANTHROPIC_API_KEY"):
-        return {
+        out.append({
             "kind": "anthropic",
             "url": "https://api.anthropic.com/v1/messages",
             "key": env["ANTHROPIC_API_KEY"],
             "model": env.get("HES_VOICE_MODEL") or "claude-3-5-haiku-latest",
-        }
+        })
     if env.get("OLLAMA_BASE_URL"):
-        return {
+        out.append({
             "kind": "openai_compat",
             "url": env["OLLAMA_BASE_URL"].rstrip("/") + "/chat/completions",
             "key": "ollama",
             "model": env.get("HES_VOICE_MODEL") or env.get("OLLAMA_MODEL") or "llama3.2",
-        }
-    return None
+        })
+    return out
+
+
+def _resolve_llm_provider() -> dict | None:
+    """Resolve the first configured AI provider from Hermes/Assimilis env."""
+    provs = _resolve_llm_providers()
+    return provs[0] if provs else None
 
 
 def voice_status() -> dict:
@@ -348,6 +355,7 @@ def generate_jarvis_reply(
     hes_context: dict,
     popup_title: str = "",
     popup_mode: str = "",
+    llm_caller=None,
 ) -> tuple[str, list[dict], str]:
     """Generate a crisp 1-3 sentence JARVIS voice reply + optional HES ops."""
     clean_in = str(user_text or "").strip()
@@ -371,8 +379,17 @@ def generate_jarvis_reply(
         "Never mention JSON or ops in your spoken text."
     )
 
-    provider = _resolve_llm_provider()
-    if provider:
+    if callable(llm_caller):
+        try:
+            raw, used_model = llm_caller(sys_prompt, clean_in)
+            if raw:
+                spoken, ops, _ = AG.split_reply(raw)
+                if spoken:
+                    return spoken, (ops or []), (used_model or "assimilis")
+        except Exception:
+            pass
+
+    for provider in _resolve_llm_providers():
         raw = _call_llm(sys_prompt, clean_in, provider)
         if raw:
             spoken, ops, _ = AG.split_reply(raw)
