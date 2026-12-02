@@ -910,6 +910,18 @@ def _cleanup_local_proc() -> None:
 atexit.register(_cleanup_local_proc)
 
 
+def _opencode_bin() -> str:
+    explicit = os.environ.get("ASSIMILIS_CODE_BIN", "").strip()
+    if explicit and Path(explicit).is_file():
+        return explicit
+    repo_root = Path(__file__).resolve().parents[2]
+    exe = "opencode.exe" if os.name == "nt" else "opencode"
+    bundled = repo_root / "components" / "opencode" / "bin" / exe
+    if bundled.is_file():
+        return str(bundled)
+    return shutil.which("opencode") or ""
+
+
 def ensure_local_server() -> bool:
     """On Desktop (no systemd socket), lazily launch local `opencode serve` if the binary is installed."""
     global _LOCAL_PROC
@@ -917,7 +929,7 @@ def ensure_local_server() -> bool:
         return True
     if os.environ.get("ASSIMILIS_CODE_NO_AUTOSPAWN") == "1":
         return False
-    bin_path = os.environ.get("ASSIMILIS_CODE_BIN") or shutil.which("opencode") or ""
+    bin_path = _opencode_bin()
     if not bin_path or not Path(bin_path).is_file():
         return False
     with _LOCAL_PROC_LOCK:
@@ -935,13 +947,19 @@ def ensure_local_server() -> bool:
                     pass
             elif (Path(__file__).resolve().parents[1] / "deployment" / "assimilis-code" / "opencode.json").is_file():
                 env.setdefault("OPENCODE_CONFIG", str(Path(__file__).resolve().parents[1] / "deployment" / "assimilis-code" / "opencode.json"))
+            popen_kwargs: dict[str, Any] = {
+                "cwd": default_workspace_dir(),
+                "env": env,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+            }
+            if os.name == "nt":
+                popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            else:
+                popen_kwargs["start_new_session"] = True
             _LOCAL_PROC = subprocess.Popen(
                 [bin_path, "serve", "--hostname", HOST, "--port", str(PORT)],
-                cwd=default_workspace_dir(),
-                env=env,
-                start_new_session=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                **popen_kwargs,
             )
     deadline = time.time() + 10.0
     while time.time() < deadline:

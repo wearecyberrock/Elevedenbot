@@ -86,8 +86,40 @@ def _base_dir() -> Path:
     return Path.home() / ".local" / "state" / "assimilis-t3code"
 
 
+def _t3_entry() -> str:
+    explicit = os.environ.get("ASSIMILIS_T3CODE_ENTRY", "").strip()
+    if explicit and Path(explicit).is_file():
+        return explicit
+    repo_root = Path(__file__).resolve().parents[2]
+    bundled = repo_root / "components" / "t3code" / "apps" / "server" / "dist" / "bin.mjs"
+    if bundled.is_file():
+        return str(bundled)
+    return ""
+
+
 def _t3_bin() -> str:
     return os.environ.get("ASSIMILIS_T3CODE_BIN", "").strip() or shutil.which("t3") or ""
+
+
+def _t3_command() -> list[str]:
+    entry = _t3_entry()
+    if entry:
+        node = os.environ.get("ASSIMILIS_NODE_BIN", "").strip() or shutil.which("node") or ""
+        if node:
+            return [node, entry]
+    bin_path = _t3_bin()
+    if bin_path and Path(bin_path).is_file():
+        return [bin_path]
+    return []
+
+
+def _t3_env(base_dir: Path) -> dict[str, str]:
+    env = dict(os.environ)
+    env["T3CODE_HOME"] = str(base_dir)
+    if os.environ.get("ASSIMILIS_NODE_IS_ELECTRON", "").strip() == "1":
+        env["ELECTRON_RUN_AS_NODE"] = "1"
+        env.pop("NODE_OPTIONS", None)
+    return env
 
 
 def _tcp_listening(host: str = HOST, port: int = PORT, timeout: float = 0.25) -> bool:
@@ -127,9 +159,9 @@ def ensure_local_server() -> tuple[bool, str]:
         return True, "running"
     if os.environ.get("ASSIMILIS_T3CODE_NO_AUTOSPAWN") == "1":
         return False, "T3 Code is not running on this machine yet."
-    bin_path = _t3_bin()
-    if not bin_path or not Path(bin_path).is_file():
-        return False, "T3 Code CLI (`t3`) is not installed yet. Run `npm install -g t3`."
+    base_cmd = _t3_command()
+    if not base_cmd:
+        return False, "T3 Code is not built or installed yet."
     with _SPAWN_LOCK:
         if _tcp_listening(HOST, PORT):
             return True, "running"
@@ -137,17 +169,22 @@ def ensure_local_server() -> tuple[bool, str]:
             bdir = _base_dir()
             bdir.mkdir(parents=True, exist_ok=True)
             cwd = os.environ.get("ASSIMILIS_T3CODE_CWD", "").strip() or str(Path(__file__).resolve().parents[2])
-            env = dict(os.environ)
-            env["T3CODE_HOME"] = str(bdir)
+            env = _t3_env(bdir)
+            popen_kwargs: dict[str, Any] = {
+                "cwd": cwd,
+                "env": env,
+                "stdout": subprocess.DEVNULL,
+                "stderr": subprocess.DEVNULL,
+            }
+            if os.name == "nt":
+                popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            else:
+                popen_kwargs["start_new_session"] = True
             try:
                 _SPAWNED_PROC = subprocess.Popen(
-                    [bin_path, "serve", "--mode", "desktop", "--host", HOST, "--port", str(PORT),
+                    [*base_cmd, "serve", "--mode", "desktop", "--host", HOST, "--port", str(PORT),
                      "--base-dir", str(bdir), cwd],
-                    cwd=cwd,
-                    env=env,
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    start_new_session=True,
+                    **popen_kwargs,
                 )
             except OSError as exc:
                 return False, f"Could not launch T3 Code: {exc}"
@@ -166,16 +203,16 @@ def _bearer_token(force_refresh: bool = False) -> str:
     with _TOKEN_LOCK:
         if not force_refresh and _CACHED_TOKEN and (now - _CACHED_TOKEN_AT) < _TOKEN_TTL_REFRESH:
             return _CACHED_TOKEN
-        bin_path = _t3_bin()
-        if not bin_path:
+        base_cmd = _t3_command()
+        if not base_cmd:
             return _CACHED_TOKEN
         bdir = _base_dir()
         bdir.mkdir(parents=True, exist_ok=True)
         try:
             res = subprocess.run(
-                [bin_path, "auth", "session", "issue", "--base-dir", str(bdir),
+                [*base_cmd, "auth", "session", "issue", "--base-dir", str(bdir),
                  "--ttl", "30d", "--label", "assimilis-proxy", "--token-only"],
-                capture_output=True, text=True, timeout=10, check=False,
+                capture_output=True, text=True, timeout=10, check=False, env=_t3_env(bdir),
             )
             tok = (res.stdout or "").strip().splitlines()[-1].strip() if (res.stdout or "").strip() else ""
             if res.returncode == 0 and len(tok) >= 24:
@@ -190,7 +227,7 @@ def status() -> dict[str, Any]:
     up = _tcp_listening(HOST, PORT, timeout=0.2)
     return {
         "ok": True,
-        "installed": bool(_t3_bin()),
+        "installed": bool(_t3_command()),
         "up": up,
         "host": HOST,
         "port": PORT,

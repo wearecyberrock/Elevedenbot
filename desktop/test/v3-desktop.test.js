@@ -58,10 +58,34 @@ test('localserver.serverEnv wires desktop version, Electron Node, and bundled Op
   }
 });
 
-test('build-runtime.sh bundles Bot Kit GUI, Hermes WebUI, and OpenMausBot for desktop parity', () => {
+test('build-runtime.sh bundles Bot Kit GUI, Hermes WebUI, OpenMausBot, OpenCode, Open Design, and T3 Code', () => {
   const sh = read('scripts/build-runtime.sh');
   assert.match(sh, /components\/botkit\/build\.sh/);
   assert.match(sh, /deploy\/vps\/build-hermes-web\.sh/);
   assert.match(sh, /components\/openmausbot\/build\.sh/);
   assert.match(sh, /\$OUT\/components\/openmausbot\/dist-server/);
+  assert.match(sh, /deploy\/vps\/build-opencode\.sh/);
+  assert.match(sh, /deploy\/vps\/build-opendesign\.sh/);
+  assert.match(sh, /deploy\/vps\/build-t3code\.sh/);
+});
+
+test('localserver.serverEnv wires bundled OpenCode, Open Design, and T3 Code when present', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-v3-s3-'));
+  try {
+    const ocBin = path.join(tmp, 'components', 'opencode', 'bin', 'opencode.exe');
+    const odCli = path.join(tmp, 'components', 'opendesign', 'apps', 'daemon', 'dist', 'cli.js');
+    const t3Entry = path.join(tmp, 'components', 't3code', 'apps', 'server', 'dist', 'bin.mjs');
+    for (const p of [ocBin, odCli, t3Entry]) {
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, '// bundled');
+    }
+    const env = localServer.serverEnv({}, tmp, path.join(tmp, 'data'), 18790, 'win32', 0, 18793, '0.2.301', 'C:\\Assimilis\\Assimilis.exe');
+    assert.equal(env.ASSIMILIS_CODE_BIN, ocBin);
+    assert.equal(env.ASSIMILIS_OPENDESIGN_HOME, path.join(tmp, 'components', 'opendesign'));
+    assert.equal(env.ASSIMILIS_T3CODE_ENTRY, t3Entry);
+    assert.equal(env.ASSIMILIS_NODE_BIN, 'C:\\Assimilis\\Assimilis.exe');
+    assert.equal(env.ASSIMILIS_NODE_IS_ELECTRON, '1');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });

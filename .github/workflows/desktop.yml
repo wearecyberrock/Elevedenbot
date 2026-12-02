@@ -16,6 +16,8 @@ on:
       - "controlplane/**"
       - "organelle/**"
       - "hermes-agent/**"
+      - "components/**"
+      - ".gitmodules"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
@@ -55,12 +57,18 @@ jobs:
           - os: macos-15-intel     # Intel
             target: --mac --x64
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
       - name: Install
         working-directory: desktop
         run: npm ci --no-audit --no-fund

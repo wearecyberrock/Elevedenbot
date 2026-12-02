@@ -64,22 +64,19 @@ Standalone products, creative studios, and business apps live in their own repos
 ### Slice 3 — Bring OpenCode, Open Design & T3 Code into Code (`components/`)
 *Implements the V3 rule: all 8 real agents live in code, login removed, built into BOTH Desktop and VPS.*
 
-- [ ] **OpenCode (`components/opencode/`):**
-  - Import full source + `LICENSE`/`NOTICE` from `wearecyberrock/opencode` and record commit SHA in `docs/SOURCES.md`.
-  - Add build step to `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
-  - Update `server/api/opencode_proxy.py` to prefer the bundled binary/runtime inside Assimilis before falling back to `PATH`.
-  - Verify `/opencode/` behind Assimilis's one login, unified model sync, `assimilis-hub` MCP wiring, and real hub delegation.
-- [ ] **Open Design (`components/open-design/`):**
-  - Import full source + `LICENSE`/`NOTICE` from `wearecyberrock/open-design` and record commit SHA in `docs/SOURCES.md`.
-  - Add build step to `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
-  - Update `server/api/opendesign_proxy.py` to auto-spawn the bundled daemon on loopback using Electron's Node on Desktop (and systemd/loopback on VPS), with zero second login and `/design/api/*` isolation preserved.
-  - Verify `/design/` renders cleanly and real delegated design runs complete on Desktop & VPS.
-- [ ] **T3 Code (`components/t3code/`):**
-  - Import full source + `LICENSE`/`NOTICE` from `wearecyberrock/t3code` and record commit SHA in `docs/SOURCES.md`.
-  - Add build step to `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
-  - Update `server/api/t3code_proxy.py` to auto-spawn the bundled `t3` runtime on loopback using Electron's Node on Desktop (with server-side bearer token minting and no pairing screen).
-  - Keep optional external sign-in hooks for proprietary `claude` (Claude Code) and `codex` (OpenAI Codex) CLIs, plus local Ollama/OpenCode/Hermes providers inside T3 Code so it works even without paid CLI plans.
-  - Verify `/t3code/` renders cleanly and delegation works on Desktop & VPS.
+- [x] **OpenCode (`components/opencode/`):**
+  - Pinned shallow git submodule (`wearecyberrock/opencode`, `dev`, commit `77b26fdebd1a`, MIT `LICENSE` untouched) recorded in `docs/SOURCES.md`.
+  - Added `deploy/vps/build-opencode.sh`, wired into `deploy/vps/deploy.sh`, `desktop/scripts/build-runtime.sh`, and `.github/workflows/desktop.yml` (`submodules: true` + Bun 1.4.4).
+  - Updated `server/api/opencode_proxy.py` + `desktop/lib/localserver.js` to prefer bundled `components/opencode/bin/opencode[.exe]` and use Windows-safe subprocess flags.
+- [x] **Open Design (`components/opendesign/`):**
+  - Pinned shallow git submodule (`wearecyberrock/open-design`, `main`, commit `59e4f2ae85de`, Apache-2.0 `LICENSE` untouched) recorded in `docs/SOURCES.md`.
+  - Added `deploy/vps/build-opendesign.sh`, wired into `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
+  - Updated `server/api/opendesign_proxy.py` + `desktop/lib/localserver.js` to launch bundled `apps/daemon/dist/cli.js` via Electron's bundled Node (`ELECTRON_RUN_AS_NODE=1`) with Windows-safe subprocess flags.
+- [x] **T3 Code (`components/t3code/`):**
+  - Pinned shallow git submodule (`wearecyberrock/t3code`, `main`, commit `23057ddd0d6e`, MIT `LICENSE` untouched) recorded in `docs/SOURCES.md`.
+  - Added `deploy/vps/build-t3code.sh`, wired into `deploy/vps/deploy.sh` and `desktop/scripts/build-runtime.sh`.
+  - Updated `server/api/t3code_proxy.py` + `desktop/lib/localserver.js` to run bundled `apps/server/dist/bin.mjs` via Electron's bundled Node (`ELECTRON_RUN_AS_NODE=1`) for both `serve` and `auth session issue` with Windows-safe subprocess flags.
+- [ ] **Verify on Windows & Mac CI installers + VPS deploy:** confirm all 8 real agents build and complete end-to-end delegated runs on both Desktop CI installers and VPS.
 
 ### Slice 4 — Externalize Non-Agent Studios (`Carmic` & `Open Higgsfield`)
 *Removes the last non-agent apps from `Elevedenbot` once safely moved to their own repos.*

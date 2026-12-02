@@ -211,7 +211,7 @@ def ensure_running(wait_seconds: float = 12.0) -> bool:
             return False
 
         inst = _install_dir()
-        node = shutil.which("node")
+        node = os.environ.get("ASSIMILIS_NODE_BIN", "").strip() or shutil.which("node") or ""
         if not inst or not node:
             return False
 
@@ -219,6 +219,9 @@ def ensure_running(wait_seconds: float = 12.0) -> bool:
         env.setdefault("OD_BIND_HOST", h)
         env["OD_PORT"] = str(p)
         env["OD_WEB_PORT"] = str(p)
+        if os.environ.get("ASSIMILIS_NODE_IS_ELECTRON", "").strip() == "1":
+            env["ELECTRON_RUN_AS_NODE"] = "1"
+            env.pop("NODE_OPTIONS", None)
         try:
             from api import assimilis_provider
             env.setdefault("ASSIMILIS_PROVIDER_BASE_URL", assimilis_provider.base_url())
@@ -231,14 +234,18 @@ def ensure_running(wait_seconds: float = 12.0) -> bool:
             "daemon", "start", "--serve-web", "--no-open",
             "--host", h, "--port", str(p),
         ]
+        popen_kwargs: dict[str, Any] = {
+            "cwd": str(inst),
+            "env": env,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
         try:
-            _SPAWNED_PROC = subprocess.Popen(
-                cmd,
-                cwd=str(inst),
-                env=env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
+            _SPAWNED_PROC = subprocess.Popen(cmd, **popen_kwargs)
             _SPAWNED_PORT = p
         except OSError as exc:
             logger.warning("Could not spawn Open Design daemon: %s", exc)
