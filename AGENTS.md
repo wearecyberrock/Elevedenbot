@@ -14,8 +14,8 @@ The owner, Shakir, decided: **Assimilis V2 is `main` and the only Assimilis on t
 * **The server switch** is in `docs/SWITCH-TO-V2.md`: one script (`deploy/vps/switch-to-v2.sh`), run once as root on the
   server. It backs everything up and rolls back by itself if V2 is unhealthy. Agents never SSH, SCP or tar to the server
   on their own; the owner runs it or tells the agent on the server to.
-* **What to work on:** `docs/PLAN.md`. Stage 1 is built; stage 2 (OpenCode, Open Design, Higgsfield, Bot HQ in full,
-  Antigravity for every agent) is next.
+* **What to work on:** `docs/PLAN.md` (V2) and `docs/ASSIMILIS-V3-PLAN.md` (upcoming V3 architecture: all agents in code,
+  all non-agent studios/apps external via MCP/plugins).
 * **Where things are:** `docs/SOURCES.md` lists what came from V1 and from where.
 
 ## What Assimilis V2 is
@@ -31,16 +31,21 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
 
 ## The rules
 
-1. **Assimilis is an agent OS, not an app collection.** Never copy a business app (ERPNext, Chatwoot, OpenProject,
-   Superset, Cal.com, AppFlowy...) into this repo. That was V1's mistake. It made the repo 2.4 GB and 116k files.
-2. **Keep the repo small and readable.** Every file must earn its place. No vendored apps "for reference", no build
-   output, no binaries (`.exe`, `.zip`, `.docx`), no generated graphs committed.
+1. **Assimilis is an agent OS, not an app collection.** Business apps and standalone products (ERPNext, Chatwoot,
+   OpenProject, Superset, Cal.com, AppFlowy, Chappa, Quantgent, Carmic, Open Higgsfield...) are **external** — connect
+   them via MCP, plugins, or External Objects, never copy them into this repo. That was V1's mistake (2.4 GB and 116k
+   files).
+2. **All agents live in code (and ship in both Desktop & VPS).** Do not commit build output (`node_modules/`, `dist/`,
+   `.next/`), installer archives, or generated graphs — **but every real Assimilis agent's full source code belongs in
+   this repo (`components/` / `hermes-agent/` / `roamies/`) and must be built and bundled into both `deploy/vps/deploy.sh`
+   and `desktop/scripts/build-runtime.sh`** so Desktop and VPS are equally complete and independent.
 3. **Copy from V1 on purpose, never in bulk.** V1 lives on branch `assimilis-v1`.
    `docs/SOURCES.md` lists what is taken from V1 and from where. Add to that list when you copy something.
 4. **Minimum change to what we import.** Roamies (`wearecyberrock/clean-r-2`) and `jarvis_ai` come in whole;
    only names, icons and colours change to Assimilis. Keep their structure so upstream fixes can be pulled.
-5. **Agents keep their full ability.** When an agent (OpenCode, Open Design, Open Higgsfield, Bot HQ) is added, it
-   comes in with its full code and its own login removed: the Assimilis login covers it.
+5. **Agents keep their full ability.** Every agent (Hermes, OpenCode, Open Design, T3 Code, OpenMausBot, Bot HQ,
+   Bot Kit, Companion/Roamies) comes in with its full source code in this repo, its own login removed (the Assimilis
+   login covers it), and runs locally on both Desktop and VPS without requiring separate manual installs.
 6. **Hermes is the engine.** Every agent, panel and canvas action goes through the Hermes engine (from V1), including
    the Antigravity model hookup. One model list, grouped by type, used by every model picker.
 7. **One memory.** Assimilis Memory (facts), the Obsidian vault, Graphify and Supermemory are one system. It lives in
