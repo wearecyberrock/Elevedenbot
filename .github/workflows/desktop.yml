@@ -61,8 +61,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: true
           fetch-depth: 1
+      - name: Checkout agent submodules (shallow, non-recursive)
+        shell: bash
+        run: git submodule update --init --depth 1
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -78,8 +80,6 @@ jobs:
       - name: Build the Assimilis runtime (private Python, the World server, the Hermes agent)
         working-directory: desktop
         shell: bash
-        env:
-          ASSIMILIS_SKIP_OPEN_HIGGSFIELD: "1"   # Open Higgsfield's own app comes in stage 2
         run: bash scripts/build-runtime.sh
       - name: Build the installer
         working-directory: desktop

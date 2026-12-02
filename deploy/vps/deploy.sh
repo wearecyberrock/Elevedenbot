@@ -42,9 +42,7 @@ sync_plugins() {
     done
   fi
 }
-# Carmic's editor is built on the server from its source (not in git). A build that fails never stops a deployment:
-# Carmic's screen then says the editor is not built, and deploy/vps/build-carmic.sh can be run again by hand.
-carmic() { [ ! -f deploy/vps/build-carmic.sh ] || timeout 1200 bash deploy/vps/build-carmic.sh || log "note: Carmic's editor was not built (run deploy/vps/build-carmic.sh)"; }
+# In-repo agents built from source on the server (built files stay out of git; external studios like Carmic/Open Higgsfield live in their own repos).
 botkit_real() { [ ! -f deploy/vps/build-botkit.sh ] || timeout 1200 bash deploy/vps/build-botkit.sh || log "note: Bot Kit real GUI was not built (run deploy/vps/build-botkit.sh)"; }
 hermes_web() { [ ! -f deploy/vps/build-hermes-web.sh ] || timeout 1200 bash deploy/vps/build-hermes-web.sh || log "note: Hermes WebUI was not built (run deploy/vps/build-hermes-web.sh)"; }
 openmausbot() { [ ! -f deploy/vps/build-openmausbot.sh ] || timeout 1200 bash deploy/vps/build-openmausbot.sh || log "note: OpenMausBot was not built (run deploy/vps/build-openmausbot.sh)"; }
@@ -61,7 +59,7 @@ sync_opencode_unit() {
     systemctl try-restart assimilis-code.service || true
   fi
 }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_submodules || true; } && { sync_plugins || true; } && { sync_opencode_unit || true; } && { carmic || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opencode_build || true; } && { opendesign_build || true; } && { t3code_build || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_submodules || true; } && { sync_plugins || true; } && { sync_opencode_unit || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opencode_build || true; } && { opendesign_build || true; } && { t3code_build || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

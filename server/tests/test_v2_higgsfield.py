@@ -153,8 +153,9 @@ def test_higgsfield_post_and_source_present(fake_higgsfield):
     assert seen[-1]["method"] == "POST"
 
     repo_root = Path(__file__).resolve().parents[2]
-    assert (repo_root / "components" / "open-higgsfield" / "package.json").is_file()
-    assert (repo_root / "components" / "open-higgsfield" / "ASSIMILIS.md").is_file()
+    assert not (repo_root / "components" / "open-higgsfield").exists()
     spec = agent_registry.TOOL_BY_ID["higgsfield"]
     assert spec["engine"] is True
+    assert spec["external"] is True
+    assert spec["external_repo"] == "wearecyberrock/open-higgsfield"
     assert spec["url"] == "../higgsfield"

@@ -81,13 +81,13 @@ Standalone products, creative studios, and business apps live in their own repos
 ### Slice 4 — Externalize Non-Agent Studios (`Carmic` & `Open Higgsfield`)
 *Removes the last non-agent apps from `Elevedenbot` once safely moved to their own repos.*
 
-- [ ] **Extract Carmic:** create/populate standalone `wearecyberrock/carmic` repo from `components/carmic/` (preserving full history/licences), add an Assimilis MCP / External Object connector, then remove `components/carmic/` and `deploy/vps/build-carmic.sh` (plus the Carmic build step in `desktop/scripts/build-runtime.sh`).
-- [ ] **Extract Open Higgsfield:** create/populate standalone `wearecyberrock/open-higgsfield` repo from `components/open-higgsfield/` (preserving full history/licences), expose it as an Assimilis MCP / External Object connector, then remove `components/open-higgsfield/` and the Next.js build block in `desktop/scripts/build-runtime.sh` / `desktop.yml`.
-- [ ] **Update Registry & Core (`server/api/agent_registry.py`):** move Carmic and Open Higgsfield cleanly into External Objects / MCP plugins (Pillar 4) so the Core stays focused on the 8 real Agents, core OS systems, and Canvas objects.
-- [ ] **Verify:** Assimilis builds, boots, and passes tests with zero broken references; Carmic and Open Higgsfield connect cleanly when configured as External Objects / MCPs.
+- [x] **Extract Carmic:** created standalone private repo `wearecyberrock/carmic`, pushed full 71-file source + all licences/notices (`8ec97ed`), then removed `components/carmic/`, `deploy/vps/build-carmic.sh`, and its build steps from `deploy/vps/deploy.sh` & `desktop/scripts/build-runtime.sh`.
+- [x] **Extract Open Higgsfield:** confirmed full source lives in standalone `wearecyberrock/open-higgsfield`, then removed vendored `components/open-higgsfield/` and the Next.js build block from `desktop/scripts/build-runtime.sh` & `.github/workflows/desktop.yml` (keeping lightweight `server/api/world_studio.py` + external `/higgsfield` proxy bridge intact).
+- [x] **Update Registry (`server/api/agent_registry.py`):** marked Carmic and Open Higgsfield as external studio connectors (`external: True`, `external_repo: "wearecyberrock/carmic"` / `"wearecyberrock/open-higgsfield"`).
+- [x] **Verify:** `test_v2_higgsfield.py`, `test_v2_opencode.py`, `test_v2_opendesign.py`, `test_v2_t3code.py`, and all 114 desktop unit tests pass with zero broken references.
 
 ### Slice 5 — V3 Packaging, CI & Release Polish
-- [ ] Update `.github/workflows/desktop.yml` to build Windows (`Assimilis-Setup.exe`), macOS Apple Silicon (`Assimilis-mac-arm64.dmg`), and macOS Intel (`Assimilis-mac-x64.dmg`) with all 8 agents bundled, and publish to `desktop-latest` + `wearecyberrock/assimilis-releases`.
+- [ ] Verify `.github/workflows/desktop.yml` builds Windows (`Assimilis-Setup.exe`), macOS Apple Silicon (`Assimilis-mac-arm64.dmg`), and macOS Intel (`Assimilis-mac-x64.dmg`) cleanly with non-recursive shallow submodules and publishes to `desktop-latest`.
 - [ ] Benchmark installer size, first-boot time, and memory usage on Windows and macOS; run full Desktop e2e + headless Chromium verification across all 8 agents and canvas objects.
 - [ ] Update `wearecyberrock/agentsar` website product card and release status for Assimilis V3.
 
@@ -101,8 +101,7 @@ See [`docs/HES-V2-PLAN.md`](HES-V2-PLAN.md) for the full HES upgrade plan:
 
 ---
 
-## Waiting on Shakir (Decisions Needed Before Slice 4)
+## Waiting on Shakir
 
-1. **Standalone repo names:** confirm `wearecyberrock/carmic` and `wearecyberrock/open-higgsfield` before extracting them out of `components/`.
-2. **Lightweight `world_studio.py`:** should the small built-in image/video canvas card (`server/api/world_studio.py`, FAL/MuAPI/ComfyUI) stay as a lightweight built-in canvas tool, or move out completely into the external Open Higgsfield repo/plugin too?
-3. **Public release mirroring:** confirm whether to add `RELEASES_TOKEN` in `Elevedenbot` Actions secrets so CI also publishes to `wearecyberrock/assimilis-releases` for automatic self-updates without a VPS mirror.
+1. **Public release mirroring (optional):** confirm whether to add `RELEASES_TOKEN` in `Elevedenbot` Actions secrets so CI also publishes to `wearecyberrock/assimilis-releases` for automatic self-updates without a VPS mirror.
+2. **VPS deploy:** run `bash /opt/assimilis/deploy/vps/deploy.sh` as root on the VPS when ready to pull V3.

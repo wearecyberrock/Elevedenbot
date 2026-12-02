@@ -1,2 +1,0 @@
-Copyright (c) 2026 Shakir Russell. All rights reserved.
-Carmic and this private Assimilis integration are proprietary. Owner-authorized private use only. No license to redistribute, sublicense or publish private projects is granted. This notice is outside the immutable upstream archive. Third-party fonts remain under their bundled SIL Open Font Licenses; dependencies retain their own licenses, copied into THIRD_PARTY_NOTICES. Nothing here restricts those licenses.
