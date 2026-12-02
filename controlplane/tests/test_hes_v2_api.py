@@ -133,11 +133,25 @@ class HesV2ApiTest(unittest.TestCase):
         self.assertTrue(sess['authenticated'])
         self.assertTrue(any(k.lower() == 'set-cookie' for k, _ in hdrs))
 
-        # 7. Connection info and alert health work cleanly
+        # 7. Connection info, voice status, and popup talk-back work via paired device Bearer auth
         st, _, health = call_wsgi(self.app, 'GET', '/v1/hes/alert-health', origin=self.origin, cookie=self.cookie)
         self.assertEqual(st, 200)
         self.assertTrue(health['health']['local_first'])
         self.assertEqual(health['health']['channels']['android']['paired'], 1)
+        self.assertEqual(health['health']['voice']['default_persona'], 'jarvis')
+
+        st, _, vstat = call_wsgi(self.app, 'GET', '/v1/hes/voice/status', host='192.168.1.42:8765', auth=auth)
+        self.assertEqual(st, 200)
+        self.assertEqual(vstat['voice']['default_persona'], 'jarvis')
+
+        st, _, vrep = call_wsgi(
+            self.app, 'POST', '/v1/hes/voice/reply',
+            host='192.168.1.42:8765', auth=auth,
+            body={'text': 'Finished Push day at the gym', 'speak': False},
+        )
+        self.assertEqual(st, 200)
+        self.assertTrue(vrep['ok'])
+        self.assertTrue(vrep['reply'])
 
 
 if __name__ == '__main__':

@@ -168,24 +168,34 @@ body{{min-height:100vh;display:flex;align-items:center;justify-content:center;pa
 .badge{{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:{accent_safe};font-weight:700;display:flex;justify-content:space-between;margin-bottom:10px}}
 .cls{{color:#9bb6d4;font-weight:600}}
 h1{{font-size:22px;line-height:1.25;margin-bottom:10px;color:#fff}}
-p{{font-size:15px;line-height:1.5;color:#cfe2f5;margin-bottom:16px}}
-.timer{{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#ffb84d;margin-bottom:14px}}
+p{{font-size:15px;line-height:1.5;color:#cfe2f5;margin-bottom:14px}}
+.timer{{font-family:ui-monospace,Consolas,monospace;font-size:13px;color:#ffb84d;margin-bottom:12px}}
+.jarvis-box{{display:none;margin-bottom:12px;padding:10px 12px;border-radius:10px;background:rgba(56,214,255,.09);border:1px solid rgba(56,214,255,.35);font-size:13.5px;line-height:1.45;color:#dff6ff}}
+.talk-row{{display:flex;gap:6px;margin-bottom:10px}}
+.talk-row input{{flex:1;padding:10px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.35);color:#eaf6ff;font-size:13.5px}}
 .actions{{display:flex;flex-direction:column;gap:9px}}
-.btn{{width:100%;padding:12px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#eaf6ff;font-size:14px;font-weight:600;cursor:pointer}}
+.btn{{width:100%;padding:11px 14px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#eaf6ff;font-size:14px;font-weight:600;cursor:pointer}}
 .btn.primary{{background:{accent_safe};color:#03060d;border-color:{accent_safe}}}
+.btn.jarvis{{border-color:{accent_safe};color:{accent_safe};background:rgba(56,214,255,.10)}}
 .btn.danger{{border-color:#ff5a7a;color:#ff9ab0}}
 .btn:disabled{{opacity:.45;cursor:not-allowed}}
 .row{{display:flex;gap:8px}}
 .row .btn{{flex:1}}
 </style></head><body>
 <div class="panel">
-  <div class="badge"><span>{b}</span><span class="cls">CLASS: {c}</span></div>
-  <h1>{t}</h1>
-  <p>{m}</p>
+  <div class="badge" id="badge"><span>{b}</span><span class="cls">CLASS: {c}</span></div>
+  <h1 id="ptitle">{t}</h1>
+  <p id="pmsg">{m}</p>
+  <div id="jarvisBox" class="jarvis-box"></div>
   <div id="timer" class="timer"></div>
+  <div class="talk-row">
+    <input id="talkInput" placeholder="Reply to JARVIS (or tap Mic)..." autocomplete="off">
+    <button class="btn jarvis" style="width:auto;padding:10px 12px" onclick="sendTypedReply()">Send</button>
+  </div>
   <div class="actions">
+    <button id="micBtn" class="btn jarvis" onclick="talkBack()">🎙 Talk to JARVIS</button>
     {quest_btn}
-    <button class="btn" onclick="act('journal', {{note: 'Triggered: ' + document.querySelector('h1').textContent}})">Log trigger to Journal</button>
+    <button class="btn" onclick="act('journal', {{note: 'Triggered: ' + document.getElementById('ptitle').textContent}})">Log trigger to Journal</button>
     <div class="row">
       <button id="snooze" class="btn" onclick="act('snooze', {{minutes: 10}})">Snooze 10m</button>
       <button id="dismiss" class="btn danger" onclick="act('dismiss', {{}})">{'Cooldown...' if is_hard and lock > 0 else 'Acknowledge'}</button>
@@ -198,6 +208,9 @@ const isHard = {str(is_hard).lower()};
 const dBtn = document.getElementById('dismiss');
 const sBtn = document.getElementById('snooze');
 const tEl = document.getElementById('timer');
+const jBox = document.getElementById('jarvisBox');
+let escapeTaps = 0;
+document.getElementById('badge').addEventListener('click', () => {{ if (++escapeTaps >= 5) {{ left = 0; tick(); }} }});
 function tick() {{
   if (isHard && left > 0) {{
     dBtn.disabled = true; sBtn.disabled = true;
@@ -211,10 +224,57 @@ function tick() {{
   }}
 }}
 tick();
+window.__hesJarvisReply = function(replyText, heardText) {{
+  jBox.style.display = 'block';
+  jBox.textContent = (heardText ? ('You: "' + heardText + '" · ') : '') + 'JARVIS: ' + String(replyText || '');
+  const mb = document.getElementById('micBtn');
+  if (mb) {{ mb.disabled = false; mb.textContent = '🎙 Talk to JARVIS'; }}
+}};
+function talkBack() {{
+  const mb = document.getElementById('micBtn');
+  try {{
+    if (window.HES && typeof window.HES.startVoiceReply === 'function') {{
+      mb.disabled = true; mb.textContent = '🎙 Listening...';
+      window.HES.startVoiceReply();
+      return;
+    }}
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR) {{
+      const rec = new SR(); rec.lang = 'en-US';
+      mb.disabled = true; mb.textContent = '🎙 Listening...';
+      rec.onresult = (ev) => {{
+        const said = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+        if (said) sendReplyText(said); else window.__hesJarvisReply('I did not catch that, sir. Try again.');
+      }};
+      rec.onerror = () => window.__hesJarvisReply('Microphone unavailable — type your reply above.');
+      rec.start();
+      return;
+    }}
+  }} catch (e) {{}}
+  document.getElementById('talkInput').focus();
+}}
+function sendTypedReply() {{
+  const inp = document.getElementById('talkInput');
+  const txt = (inp.value || '').trim();
+  if (!txt) return;
+  inp.value = '';
+  sendReplyText(txt);
+}}
+function sendReplyText(txt) {{
+  jBox.style.display = 'block';
+  jBox.textContent = 'You: "' + txt + '" · JARVIS is thinking...';
+  try {{
+    if (window.HES && typeof window.HES.sendVoiceReply === 'function') {{
+      window.HES.sendVoiceReply(txt);
+    }} else if (window.HES && typeof window.HES.sendAction === 'function') {{
+      window.HES.sendAction('journal', JSON.stringify({{note: txt}}));
+    }}
+  }} catch (e) {{}}
+}}
 function act(kind, payload) {{
   try {{
     if (window.HES && typeof window.HES.sendAction === 'function') {{
-      window.HES.sendAction(kind, payload || {{}});
+      window.HES.sendAction(kind, typeof payload === 'string' ? payload : JSON.stringify(payload || {{}}));
     }} else if (window.HES && kind === 'dismiss' && typeof window.HES.dismiss === 'function') {{
       window.HES.dismiss();
     }} else if (window.parent && window.parent !== window) {{
@@ -222,6 +282,14 @@ function act(kind, payload) {{
     }}
   }} catch (e) {{}}
 }}
+// Auto-speak naturally in JARVIS voice on popup open when native bridge supports it
+setTimeout(() => {{
+  try {{
+    if (window.HES && typeof window.HES.speak === 'function') {{
+      window.HES.speak(document.getElementById('ptitle').textContent + '. ' + document.getElementById('pmsg').textContent);
+    }}
+  }} catch (e) {{}}
+}}, 250);
 </script></body></html>"""
 
 

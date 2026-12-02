@@ -81,6 +81,8 @@ function accountsEnv(base, dataDir, port, worldPort) {
     ASSIMILIS_WAHGWAN_HUB: '1',
     ASSIMILIS_DESKTOP: '1',
     ASSIMILIS_LINK_RUN: linkRun(dataDir),
+    HERMES_HOME: path.join(dataDir, 'home'),
+    HERMES_WEBUI_STATE_DIR: path.join(dataDir, 'home', 'webui'),
     HOME: dataDir,
     PYTHONUNBUFFERED: '1',
     PYTHONDONTWRITEBYTECODE: '1'

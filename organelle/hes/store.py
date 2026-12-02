@@ -14,7 +14,7 @@ import stat
 import time
 import uuid
 
-from . import adaptive, engine, evolution as EV, journal as JRN, library, mirror as MIR, missions as M, money as MO, onboarding, parse, popups as POP, telemetry as TEL
+from . import adaptive, engine, evolution as EV, journal as JRN, library, mirror as MIR, missions as M, money as MO, onboarding, parse, popups as POP, telemetry as TEL, voice as VOI
 from .agent import HES_MARK
 from .engine import day_of, day_start, local, stamp
 from .schema import (CapacityError, ConflictError, MAX_ACTIVE, MAX_AGENT_MODULES_PER_DAY, check_event, ops_list,
@@ -3609,6 +3609,98 @@ class HesStore:
                     whatsapp=dict(enabled='whatsapp' in channels),
                     email=dict(enabled='email' in channels, configured=bool(settings.get('alarm_email') or os.environ.get('ASSIMILIS_HES_ALERT_EMAIL'))),
                 ),
+                voice=VOI.voice_status(),
                 devices=devices,
             )
+
+    # ---- JARVIS Voice (Fish Audio first) & Popup Talk-Back ----
+    def voice_status(self, actor):
+        self._identity(actor)
+        return VOI.voice_status()
+
+    def voice_speak(self, actor, text, *, persona='jarvis', voice_id=''):
+        self._identity(actor)
+        return VOI.synthesize_jarvis(text, persona=persona, voice_id=voice_id)
+
+    def voice_reply(self, actor, text, *, popup_id='', popup_title='', mode='soft', speak=True, persona='jarvis', voice_id=''):
+        uid = self._identity(actor)
+        clean_text = str(text or '').strip()
+        if not clean_text:
+            raise ValueError('Reply text is required')
+        now = self.clock()
+        with self._tx() as db:
+            subj = self._subject_or_default(db, uid)
+            tz = self._tz(subj)
+            dyn = subj.get('dynamic_class') or {}
+            evos = self._list_evolutions(db, uid, tz, now)
+            tel_summ = self._telemetry_summary(db, uid, days=3, now=now, tz=tz)
+            totals = tel_summ.get('totals') or {}
+            ctx = {
+                'class': dyn.get('name') or 'Unproven',
+                'evolved_domains': [e['domain'] for e in evos[:6]],
+                'productive_min': float(totals.get('productive_min') or 0.0),
+                'distraction_min': float(totals.get('distraction_min') or 0.0),
+            }
+
+        reply_text, ops, model_used = VOI.generate_jarvis_reply(
+            clean_text, hes_context=ctx, popup_title=popup_title, popup_mode=mode,
+        )
+
+        ops_applied = []
+        journal_saved = False
+        popup_action_res = None
+        if ops:
+            try:
+                res = self.apply_ops(actor, ops, 'agent')
+                ops_applied = res.get('applied') or []
+            except Exception:
+                ops_applied = []
+        else:
+            # Try deterministic quick_log for activities/sleep/money
+            try:
+                ql = self.quick_log(actor, clean_text, 'web')
+                if ql.get('parsed'):
+                    ops_applied.append(ql)
+            except Exception:
+                pass
+
+        # Save substantive spoken replies to the Living Journal if not already logged via ops
+        already_journaled = any(isinstance(a, dict) and a.get('op') == 'journal' for a in ops_applied)
+        if not already_journaled and len(clean_text.split()) >= 3:
+            try:
+                self.add_journal(actor, clean_text, source='voice')
+                journal_saved = True
+            except ValueError:
+                pass
+
+        # If talking back to an active popup, handle natural snooze/dismiss intents
+        if popup_id and not str(popup_id).startswith(('offline-', 'test-', 'local-test-')):
+            low = clean_text.lower()
+            act_kind = 'snooze' if any(w in low for w in ('snooze', '10 min', '5 min', 'give me')) else (
+                'dismiss' if any(w in low for w in ('done', 'closed', 'finished', 'ok', 'got it', 'acknowledged')) else None
+            )
+            if act_kind:
+                try:
+                    popup_action_res = self.popup_action(actor, popup_id, act_kind, {'note': clean_text})
+                except Exception:
+                    pass
+
+        voice_payload = None
+        if speak:
+            try:
+                voice_payload = VOI.synthesize_jarvis(reply_text, persona=persona, voice_id=voice_id)
+            except Exception:
+                voice_payload = {'ok': True, 'engine': 'device_tts', 'audio_b64': '', 'mime': '', 'text': reply_text}
+
+        return {
+            'ok': True,
+            'heard': clean_text,
+            'reply': reply_text,
+            'model': model_used,
+            'ops_applied': ops_applied,
+            'journal_saved': journal_saved,
+            'popup_action': popup_action_res,
+            'voice': voice_payload,
+        }
+
 

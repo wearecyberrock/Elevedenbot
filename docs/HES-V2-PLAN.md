@@ -1,7 +1,7 @@
 # HES V2 Plan — Real-Life Self-Maxing System & Android Sensor/Popup App
 
-**Status:** Planned (2026-12-01) — ready for implementation.  
-**Owner (Shakir):** Rebuild HES into a real-life **self-mastery, life-automation, and accountability OS** (looksmaxing, personality/social maxing, mind & body mastery, wealth, living journal + self-mirror) backed by a fresh **React Native + Kotlin Android app** (`wearecyberrock/hes-mobile`) that mines real phone data for Assimilis and delivers **dynamic, Assimilis-built over-app System popups**.
+**Status:** Implemented & Verified (2026-12-02) — Phase 1 (`Elevedenbot`), Phase 1G (Fish Audio JARVIS Voice & Popup Talk-Back), and Phase 2 (`wearecyberrock/hes-mobile`) complete; real-device checklist ready for Shakir.  
+**Owner (Shakir):** Rebuild HES into a real-life **self-mastery, life-automation, and accountability OS** (looksmaxing, personality/social maxing, mind & body mastery, wealth, living journal + self-mirror, Auto-Evolution, Fish Audio JARVIS voice + Popup Talk-Back) backed by a fresh native **Kotlin Android app** (`wearecyberrock/hes-mobile`) that mines real phone data for Assimilis (100% local-first Desktop or optional VPS) and delivers **dynamic, Assimilis-built over-app System popups**.
 
 ---
 
@@ -55,55 +55,51 @@
 - [x] Upgrade `/hes` (`server/deployment/hes.html`, `hes.js`, `hes.css`) with dynamic class + reason, **Journal & Mirror**, **Telemetry & Reality**, **Auto-Evolution** (skills, gym/domain logger, recommendations, layout ordering), **Rules & Live Popups**, and **Connect HES** (1-click local LAN/Tailscale + VPS pairing, device management, alert-health).
 - [x] Add **Desktop PC Telemetry Sensor & Local Electron Popup Overlay** (`desktop/lib/hes_sensor.js`, `desktop/main.js`) + **HES Connection** section in Desktop Settings (`desktop/app/setup.html`, `setup.js`, `preload.js`) so everything works 100% locally with no VPS.
 
+### 1G. Fish Audio JARVIS Voice & Popup Talk-Back (`organelle/hes/voice.py`, `popups.py`, `controlplane/hes_api.py`, `hes.js`, `desktop/main.js`)
+- [x] Add Fish Audio **JARVIS-first** TTS (`e13fa398a7f445a685316a3de6089ce7`), Edge `en-GB-RyanNeural` fallback, and offline device TTS fallback (`GET /v1/hes/voice/status`, `POST /v1/hes/voice/speak`).
+- [x] Add **Popup Talk-Back** (`POST /v1/hes/voice/reply`) routing spoken or typed replies directly to the connected local Desktop or VPS Assimilis AI model with live HES context, automatically snoozing/resolving popups or logging to Living Journal, and speaking JARVIS's reply aloud.
+- [x] Sync Desktop Fish Audio key into the local server vault (`syncDesktopFishKeyToLocalVault`), wire `window.HES.speak` + `window.HES.sendVoiceReply` in Electron popups, and add the lightweight **Talk to JARVIS (Fish Audio)** bar in `/hes`.
+
 ---
 
-## Phase 2 — Thin Native React Native + Kotlin Android App (`wearecyberrock/hes-mobile`)
+## Phase 2 — Native Kotlin Android App (`wearecyberrock/hes-mobile`) — DONE
 
-**Architecture decision:** Do **not** duplicate the full HES dashboard UI in React Native. The Android app is a **lean native sensor, alarm, and live-popup engine** that displays your live VPS/Desktop `/hes` dashboard inside an authenticated WebView whenever online (with a tiny offline summary + journal queue when offline).
+**Architecture decision:** Do **not** duplicate the full HES dashboard UI in the Android shell. The Android app is a **lean native Kotlin sensor, alarm, voice, and live-popup engine** (`com.assimilis.hes`) that displays your live Desktop or VPS `/hes` dashboard inside an authenticated WebView whenever online (with an offline journal + JARVIS voice/rules tab when offline).
 
 ### 2A. Clean Slate & Project Setup
-- [ ] Remove legacy Flutter code (`lib/`, `pubspec.yaml`, old `android/`, old workflows) from `wearecyberrock/hes-mobile`.
-- [ ] Initialize a clean **React Native (bare / Expo Prebuild) + TypeScript + Kotlin** Android project (`com.assimilis.hes`), built into a sideloadable **ARM64 APK** via GitHub Actions (auto-served through `wearecyberrock/agentsar`).
-- [ ] Implement **Connection & Pairing Layer** supporting **both** VPS (`https://elevedenbot.tech`) and Desktop Assimilis (LAN / Tailscale / relay) with device token / QR pairing, HMAC payload verification, and offline queue retry.
+- [x] Remove legacy Flutter code (`lib/`, `pubspec.yaml`, old `android/`, old workflows) from `wearecyberrock/hes-mobile`.
+- [x] Initialize a clean native Kotlin Android project (`com.assimilis.hes`) with bold **`HES`** launcher icons, built into a signed sideloadable **ARM64 APK** via GitHub Actions (auto-served through `wearecyberrock/agentsar`).
+- [x] Implement **Connection & Pairing Layer** supporting **both** local Desktop Assimilis (LAN / Tailscale) and optional VPS (`https://elevedenbot.tech`) with 1-paste Pairing Bundle JSON, primary->fallback failover, HMAC-SHA256 payload verification, and offline queue retry.
 
 ### 2B. Native Kotlin Sensor & Daemon Modules (`android/app/src/main/java/com/assimilis/hes/`)
-- [ ] **`HesForegroundService.kt`:** persistent low-power foreground daemon maintaining WebSocket connection to Assimilis, 5–15 min telemetry batch sync, exact alarm scheduling (`SCHEDULE_EXACT_ALARM`), and boot auto-restart (`RECEIVE_BOOT_COMPLETED`).
-- [ ] **`HesAccessibilityService.kt`:**
-  - Watches active foreground app package & browser URL bar across Chrome, Brave, Edge, Firefox, Samsung Internet, and Opera.
-  - Enforces a built-in **sensitive-app exclusion list** (password managers, banking login/PIN screens) so credentials are never read or transmitted.
-  - Evaluates synced reflex rules locally in **<1 second** (even offline).
-  - In **hard mode**, executes `GLOBAL_ACTION_HOME` / `GLOBAL_ACTION_BACK` to immediately exit the offending app or tab and launches `HesOverlayService`.
-- [ ] **`HesUsageStatsModule.kt`:** `UsageStatsManager` collector for per-app screen time, launch frequency, screen unlock/lock timestamps, and late-night phone usage.
-- [ ] **`HesNotificationListener.kt`:** `NotificationListenerService` capturing notification metadata and routing bank/spending alert text directly to HES money tracking (works even when Gmail/WhatsApp fail).
-- [ ] **`HesHealthLocationModule.kt`:** Health Connect (steps, sleep sessions, workouts), hardware step counter, geofences for saved places (Home, Gym, Campus, Work), and Wi-Fi/battery context.
+- [x] **`HesForegroundService.kt`:** persistent low-power foreground daemon syncing UsageStats, Accessibility URLs, bank notifications, offline journals, polling signed live-coded popups, and auto-restarting on boot (`HesBootReceiver.kt`).
+- [x] **`HesAccessibilityService.kt`:** watches active foreground app package & browser URL bar across major browsers, enforces built-in **sensitive-app exclusion** (password managers, bank logins), evaluates synced reflex rules locally in **<1 second** offline, and executes `GLOBAL_ACTION_HOME` hard exit in hard mode.
+- [x] **`HesUsageCollector.kt`:** `UsageStatsManager` collector for per-app screen time and late-night usage.
+- [x] **`HesNotificationListener.kt`:** `NotificationListenerService` capturing bank/spending alerts directly into HES Money while skipping OTP/2FA codes.
+- [x] **`HesVoicePlayer.kt`:** Fish Audio JARVIS MP3 playback (`MediaPlayer`) with automatic Android `Locale.UK` offline `TextToSpeech` fallback.
 
 ### 2C. Dynamic Assimilis WebView Overlay (`HesOverlayService.kt`)
-- [ ] Draws a frameless, transparent Android `SYSTEM_ALERT_WINDOW` overlay above all apps and over the lock screen (`FLAG_SHOW_WHEN_LOCKED` / full-screen alarm intent when critical).
-- [ ] Hosts a sandboxed Android `WebView` rendering **live-coded Assimilis HTML/CSS/JS** (verified via paired HMAC signature; zero hardcoded popup UI required, plus a fast built-in offline reflex fallback for instant <1s catches).
-- [ ] Exposes a clean native JS bridge (`window.HES`):
-  - `acceptQuest(id)`, `completeQuest(id)`, `logEvent(module, qty, note)`, `saveJournal(text, mood)`
-  - `closeTargetApp()`, `snooze(minutes)`, `dismiss()`, `playAlarm(kind)`, `vibrate(pattern)`, `getContext()`
-- [ ] Supports both modes per popup:
-  - **Soft mode:** interrupts over the current app with alarm/chime + custom Assimilis screen; user taps Acknowledge / Accept / Dismiss.
-  - **Hard mode:** force-exits the offending app/tab and holds a System cooldown/quest screen for `lock_seconds` (with a deliberate emergency escape hatch so the phone is never bricked).
+- [x] Draws a frameless, transparent Android `SYSTEM_ALERT_WINDOW` overlay above all apps hosting a sandboxed WebView rendering HMAC-verified live-coded Assimilis HTML/CSS/JS (plus instant `<1s` offline reflex fallback).
+- [x] Exposes native `window.HES` bridge: `speak`, `sendVoiceReply`, `startVoiceReply`, `sendAction`, `saveJournal`, `dismiss`.
+- [x] Supports both **soft** (confront + talk back) and **hard** (force-exit + cooldown timer + 5-tap emergency escape) modes.
 
-### 2D. 3 Minimal React Native Tabs (Zero Duplicated Dashboard Code)
-- [ ] **Tab 1 — HES Live (Server-Driven WebView):** opens your paired VPS or Desktop `/hes` dashboard directly (showing all stats, dynamic class, mined phone telemetry, journal, Self-Mirror, money, and quests in one always-up-to-date UI), with a lightweight cached offline card when there is no connection.
-- [ ] **Tab 2 — Quick Journal & Rules (Offline-Capable):** 1-tap voice or text journal (queues offline and syncs automatically) + view/toggle synced local reflex rules + **Test Popup** button.
-- [ ] **Tab 3 — Sensors & Link:** guided Android permissions wizard (Draw Over Apps, Accessibility, Usage Access, Notification Access, Unrestricted Battery, Health Connect, Location), live sensor heartbeat, and VPS / Desktop Assimilis pairing switcher.
+### 2D. 3 Minimal Tabs (Zero Duplicated Dashboard Code)
+- [x] **Tab 1 — HES Live (Server-Driven WebView):** authenticated `/hes` dashboard from paired Desktop or VPS.
+- [x] **Tab 2 — Journal & Rules (Offline-Capable):** **Talk to JARVIS (Fish Audio)** mic/text card + offline quick journal queue + synced local reflex rules + Soft/Hard Test Popup triggers.
+- [x] **Tab 3 — Sensors & Link:** guided Android permissions wizard (Draw Over Apps, Accessibility, Usage Access, Notification Access, Unrestricted Battery, Microphone/Notifications/Steps/Location) + 1-paste Pairing JSON.
 
 ---
 
 ## Phase 3 — Verification & Rollout
 
-- [ ] **Backend tests (`organelle/hes/tests/` & `controlplane/tests/`):**
-  - Journal extraction & auto-adaptation ops, Mirror correlation outputs, telemetry ingestion, 60-day raw telemetry pruner, signed dynamic popup dispatch/action loop, WhatsApp & Gmail fallback health checks.
-- [ ] **Android CI & Device Verification (`wearecyberrock/hes-mobile`):**
-  - Green GitHub Actions ARM64 APK build published to releases and downloadable from Agentsar.
-  - Real-device checklist:
-    1. Permissions wizard grants all Android capabilities cleanly.
-    2. Opening a watched domain in Chrome triggers the System overlay in **<1s** (soft mode confronts; hard mode force-exits Chrome and holds cooldown).
-    3. Assimilis sends a custom HTML/CSS/JS popup via `hes_push_popup` and button taps inside the WebView update HES state.
-    4. Bank notification on phone logs spending in HES automatically with Gmail off.
-    5. Works cleanly paired to **VPS (`elevedenbot.tech`)** AND paired to **Desktop Assimilis**.
-    6. WhatsApp and Gmail fallbacks fire when Android app is offline/unreachable.
+- [x] **Backend & Desktop tests (`organelle/hes/tests/`, `controlplane/tests/`, `desktop/test/`):**
+  - Journal extraction, Mirror correlation, Auto-Evolution (Hermes skill + trackers + gym workout + layout), telemetry ingestion & 60-day raw pruner, bank parser, signed popup dispatch/action loop, Fish Audio JARVIS voice & Popup Talk-Back, WhatsApp/Gmail alert health.
+- [x] **Android CI & Release (`wearecyberrock/hes-mobile` + `wearecyberrock/agentsar`):**
+  - Green GitHub Actions unit tests + signed ARM64 APK published to GitHub Releases and listed in Agentsar.
+- [ ] **Real-device checklist (Waiting on Shakir — requires physical Android phone & optional Fish Audio key):**
+  1. Paste Fish Audio API key in Assimilis Desktop Settings (or Voice Studio) to enable live JARVIS Fish Audio voice (Edge/offline TTS works out of the box without a key).
+  2. Install latest `hes-mobile` ARM64 APK from Agentsar/GitHub Releases, complete Tab 3 permissions wizard, and paste Pairing JSON from Desktop `/hes#connect` (or VPS).
+  3. Confirm watched URL/app triggers live-coded System overlay in `<1s`, JARVIS speaks aloud, and Talk to JARVIS replies & updates HES.
+  4. Confirm bank notification logs spending automatically and Desktop PC sensor logs active window locally.
+  5. If also using VPS, run `deploy/vps/deploy.sh` on the server to pull `main`.
+

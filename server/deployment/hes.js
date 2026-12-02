@@ -441,6 +441,61 @@
   }
   slot.append(hero);
 
+  // Quick Talk-to-JARVIS bar (Fish Audio JARVIS first -> Edge -> browser speechSynthesis)
+  const jarvisBar = el('section', undefined, 'win pad');
+  jarvisBar.append(el('h3', 'Talk to JARVIS (Fish Audio · Voice & Quick Command)'));
+  const jRow = el('div', undefined, 'row');
+  const jIn = document.createElement('input'); jIn.placeholder = 'Talk or type to JARVIS (e.g., "Just finished Push day at the gym", "How is my focus today?")'; jIn.style.flex = '1';
+  const jMic = button('🎙 Speak', 'small');
+  const jSend = button('Send', 'small primary');
+  const jOut = el('p', 'JARVIS responds aloud in Fish Audio (JARVIS voice first) and updates HES automatically.', 'muted');
+  jOut.style.marginTop = '8px';
+  function playJarvisAudio(voiceObj, fallbackText) {
+   try {
+    if (isObj(voiceObj) && voiceObj.audio_b64) {
+     const a = new Audio('data:' + str(voiceObj.mime, 'audio/mpeg') + ';base64,' + voiceObj.audio_b64);
+     a.play().catch(() => {});
+     return;
+    }
+    if (fallbackText && 'speechSynthesis' in window) {
+     const u = new SpeechSynthesisUtterance(fallbackText);
+     u.lang = 'en-GB'; u.rate = 0.96;
+     window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+    }
+   } catch {}
+  }
+  async function sendToJarvis(txt) {
+   const clean = str(txt).trim(); if (!clean) return;
+   jSend.disabled = true; jMic.disabled = true;
+   jOut.textContent = 'You: "' + clean + '" · JARVIS is responding…';
+   try {
+    const res = await api('hes/voice/reply', 'POST', {text: clean, speak: true, persona: 'jarvis'});
+    const eng = res.voice?.engine ? (' [' + res.voice.engine + ']') : '';
+    jOut.textContent = 'JARVIS' + eng + ': ' + str(res.reply, 'Received, sir.');
+    playJarvisAudio(res.voice, res.reply);
+    if (arr(res.ops_applied).length || res.journal_saved) await refreshProfile().catch(() => {});
+   } catch (err) {report(err); jOut.textContent = 'Could not reach JARVIS voice endpoint.';}
+   finally {jSend.disabled = false; jMic.disabled = false;}
+  }
+  jSend.addEventListener('click', () => {const v = jIn.value; jIn.value = ''; sendToJarvis(v);});
+  jIn.addEventListener('keydown', e => {if (e.key === 'Enter') {e.preventDefault(); const v = jIn.value; jIn.value = ''; sendToJarvis(v);}});
+  jMic.addEventListener('click', () => {
+   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+   if (!SR) {toast('Voice input is not supported in this browser; type above instead.', 'error'); jIn.focus(); return;}
+   const rec = new SR(); rec.lang = 'en-US';
+   jMic.disabled = true; jMic.textContent = '🎙 Listening…';
+   rec.onresult = ev => {
+    const said = ev.results?.[0]?.[0]?.transcript || '';
+    jMic.textContent = '🎙 Speak'; jMic.disabled = false;
+    if (said) sendToJarvis(said);
+   };
+   rec.onerror = () => {jMic.textContent = '🎙 Speak'; jMic.disabled = false; toast('Could not hear microphone.', 'error');};
+   rec.start();
+  });
+  jRow.append(jIn, jMic, jSend);
+  jarvisBar.append(jRow, jOut);
+  slot.append(jarvisBar);
+
   const evolved = arr(p.evolved_domains).filter(isObj);
   if (evolved.length) {
    const evoSec = el('section', undefined, 'win pad');
@@ -1367,6 +1422,7 @@
    hCard.append(el('h2', 'All Alert Channels Health'));
    const ch = health.channels;
    hCard.append(
+    el('p', 'JARVIS Voice (Fish Audio first): ' + (health.voice?.fish_configured ? 'Fish Audio JARVIS active' : 'Edge / Offline TTS fallback (add Fish Audio key in Desktop Settings or Voice Studio)')),
     el('p', 'Android HES App: ' + (ch.android?.paired ? (ch.android.paired + ' paired (' + ch.android.online + ' active)') : 'not paired yet')),
     el('p', 'Desktop PC Overlay: ' + (ch.desktop?.paired ? (ch.desktop.paired + ' paired (' + ch.desktop.online + ' active)') : 'runs locally via Desktop Settings')),
     el('p', 'WhatsApp Fallback: ' + (ch.whatsapp?.enabled ? 'enabled' : 'off')),

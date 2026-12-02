@@ -2257,8 +2257,19 @@ async function hesFetchJson(subPath, method, body) {
   if (!r.ok) return null;
   try { return await r.json(); } catch (_) { return null; }
 }
+function syncDesktopFishKeyToLocalVault() {
+  try {
+    const fk = (keys().fish || '').trim();
+    const dir = path.join(app.getPath('userData'), 'local-server', 'home', 'webui', 'assimilis-voice');
+    const file = path.join(dir, '.fish-key');
+    if (!fk) return;
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(file, fk + '\n', { mode: 0o600 });
+  } catch (_) {}
+}
 function showHesPopupWindow(popup) {
   if (!popup || !popup.html) return false;
+  syncDesktopFishKeyToLocalVault();
   const secret = keys().hesHmacSecret;
   if (popup.hmac_sig && secret && !hesSensor.verifyPopupSignature(popup, secret)) {
     logAction({ hesPopupRejected: 'invalid_hmac', id: popup.id });
@@ -2267,23 +2278,74 @@ function showHesPopupWindow(popup) {
   if (hesPopupWin && !hesPopupWin.isDestroyed()) { try { hesPopupWin.close(); } catch (_) {} }
   const area = screen.getPrimaryDisplay().workArea;
   hesPopupWin = new BrowserWindow({
-    width: Math.min(540, area.width - 40), height: Math.min(520, area.height - 40),
+    width: Math.min(540, area.width - 40), height: Math.min(580, area.height - 40),
     x: Math.round(area.x + (area.width - Math.min(540, area.width - 40)) / 2),
-    y: Math.round(area.y + (area.height - Math.min(520, area.height - 40)) / 2),
+    y: Math.round(area.y + (area.height - Math.min(580, area.height - 40)) / 2),
     frame: false, transparent: true, alwaysOnTop: true, resizable: false, skipTaskbar: false,
     title: popup.title || 'HES System Intervention',
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
   });
   hesPopupWin.setAlwaysOnTop(true, 'screen-saver');
   const htmlWithBridge = String(popup.html).replace('</body>', `<script>
+    window.__hesPlayAudio = function(b64, mime, fallbackText) {
+      try {
+        if (b64) {
+          const a = new Audio('data:' + (mime || 'audio/mpeg') + ';base64,' + b64);
+          a.play().catch(() => {});
+          return;
+        }
+        if (fallbackText && window.speechSynthesis) {
+          const u = new SpeechSynthesisUtterance(fallbackText);
+          u.lang = 'en-GB'; u.rate = 0.96;
+          window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+        }
+      } catch (_) {}
+    };
     window.HES = {
       sendAction: function(action, payload) {
-        try { window.location.hash = 'hes-action:' + encodeURIComponent(JSON.stringify({action: action, payload: payload || {}})); } catch (_) {}
+        try {
+          const p = typeof payload === 'string' ? JSON.parse(payload || '{}') : (payload || {});
+          window.location.hash = 'hes-action:' + encodeURIComponent(JSON.stringify({action: action, payload: p}));
+        } catch (_) {}
+      },
+      speak: function(text) {
+        try { window.location.hash = 'hes-speak:' + encodeURIComponent(String(text || '').slice(0, 600)); } catch (_) {}
+      },
+      sendVoiceReply: function(text) {
+        try { window.location.hash = 'hes-reply:' + encodeURIComponent(String(text || '').slice(0, 1200)); } catch (_) {}
       },
       dismiss: function() { window.HES.sendAction('dismiss', {}); }
     };
   </script></body>`);
-  hesPopupWin.webContents.on('did-navigate-in-page', (_ev, navUrl) => {
+  hesPopupWin.webContents.on('did-navigate-in-page', async (_ev, navUrl) => {
+    const winRef = hesPopupWin;
+    const spIdx = navUrl.indexOf('#hes-speak:');
+    if (spIdx >= 0) {
+      const sayText = decodeURIComponent(navUrl.slice(spIdx + 11));
+      const res = await hesFetchJson('voice/speak', 'POST', { text: sayText, persona: 'jarvis' });
+      const b64 = (res && res.audio_b64) || '';
+      const mime = (res && res.mime) || 'audio/mpeg';
+      if (winRef && !winRef.isDestroyed()) {
+        winRef.webContents.executeJavaScript(`window.__hesPlayAudio(${JSON.stringify(b64)}, ${JSON.stringify(mime)}, ${JSON.stringify(sayText)})`).catch(() => {});
+      }
+      return;
+    }
+    const rpIdx = navUrl.indexOf('#hes-reply:');
+    if (rpIdx >= 0) {
+      const userSaid = decodeURIComponent(navUrl.slice(rpIdx + 11));
+      const res = await hesFetchJson('voice/reply', 'POST', {
+        text: userSaid, popup_id: popup.id || '', popup_title: popup.title || '', mode: popup.mode || 'soft', speak: true, persona: 'jarvis'
+      });
+      const replyText = (res && res.reply) || 'Noted, sir. Logged locally to your HES journal.';
+      const b64 = (res && res.voice && res.voice.audio_b64) || '';
+      const mime = (res && res.voice && res.voice.mime) || 'audio/mpeg';
+      if (winRef && !winRef.isDestroyed()) {
+        winRef.webContents.executeJavaScript(
+          `window.__hesJarvisReply && window.__hesJarvisReply(${JSON.stringify(replyText)}, ${JSON.stringify(userSaid)}); window.__hesPlayAudio(${JSON.stringify(b64)}, ${JSON.stringify(mime)}, ${JSON.stringify(replyText)});`
+        ).catch(() => {});
+      }
+      return;
+    }
     const idx = navUrl.indexOf('#hes-action:');
     if (idx < 0) return;
     try {
@@ -2291,7 +2353,7 @@ function showHesPopupWindow(popup) {
       if (popup.id && !String(popup.id).startsWith('local-test-')) {
         hesFetchJson('popups/' + encodeURIComponent(popup.id) + '/action', 'POST', { action: msg.action || 'dismiss', payload: msg.payload || {} }).catch(() => {});
       }
-      if (hesPopupWin && !hesPopupWin.isDestroyed()) hesPopupWin.close();
+      if (winRef && !winRef.isDestroyed()) winRef.close();
     } catch (_) {}
   });
   hesPopupWin.on('closed', () => { hesPopupWin = null; });
@@ -2406,6 +2468,7 @@ ipcMain.handle('assimilis:save-brain', (e, v) => {
   const k = Object.assign({}, keys());
   for (const name of KEY_NAMES) { const val = v.keys && typeof v.keys[name] === 'string' ? v.keys[name].trim() : ''; if (val) { if (!/^[\x21-\x7e]{8,400}$/.test(val)) return { ok: false, error: 'That key does not look right.' }; k[name] = val; } }
   saveKeys(k);
+  syncDesktopFishKeyToLocalVault();
   chatHistory.clear();
   if (!brainIsLocal()) createWorld();
   if (!settings.welcomed && localUsable() && !welcomeWin) setTimeout(showWelcome, 800);

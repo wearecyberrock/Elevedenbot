@@ -40,7 +40,7 @@ PAGES = {
 }
 # The account pages' own strict policy from the nginx site (no inline script, nothing from elsewhere). frame-ancestors
 # is 'self' here (nginx has 'none') so the Core can open HES and Wha Gwan as a hologram panel.
-CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; "
+CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; "
        "frame-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'")
 
 

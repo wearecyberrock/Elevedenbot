@@ -187,6 +187,40 @@ class HesV2Test(unittest.TestCase):
         self.store.delete_all(self.actor)
         self.assertEqual(self.store.list_journal(self.actor), [])
 
+    def test_jarvis_voice_fish_first_and_popup_talkback(self):
+        from unittest import mock
+        from organelle.hes import voice as VOI
+
+        # Verify Fish Audio JARVIS voice ID is used first when a Fish key is present
+        with mock.patch.object(VOI, 'resolve_fish_key', return_value='fish-test-key'), \
+             mock.patch.object(VOI, '_fish_tts_bytes', return_value=(b'ID3' + b'\x00' * 400, 's2.1-pro-free')) as m_fish:
+            sp = self.store.voice_speak(self.actor, 'Time to lock in, sir.')
+            self.assertEqual(sp['engine'], 'fish')
+            self.assertEqual(sp['voice'], VOI.JARVIS_VOICE_ID)
+            self.assertTrue(len(sp['audio_b64']) > 20)
+            m_fish.assert_called_once()
+
+        # Verify popup talk-back snoozes active popup, logs journal, and replies in JARVIS persona
+        pop = self.store.push_popup(self.actor, {'title': 'Scroll Cap', 'mode': 'soft', 'message': 'Stop scrolling'})
+        with mock.patch.object(VOI, '_resolve_llm_provider', return_value=None), \
+             mock.patch.object(VOI, 'resolve_fish_key', return_value=''), \
+             mock.patch.object(VOI, '_edge_tts_bytes', return_value=None):
+            rep = self.store.voice_reply(
+                self.actor,
+                'Give me 10 minutes to finish this assignment then I am done',
+                popup_id=pop['id'],
+                popup_title='Scroll Cap',
+                mode='soft',
+            )
+            self.assertTrue(rep['ok'])
+            self.assertIn('ten minutes', rep['reply'].lower())
+            self.assertTrue(rep['journal_saved'])
+            self.assertEqual(rep['popup_action']['status'], 'snoozed')
+            self.assertEqual(rep['voice']['engine'], 'device_tts')
+            # Popup HTML includes JARVIS talk-back UI and auto-speak hook
+            self.assertIn('Talk to JARVIS', pop['html'])
+            self.assertIn('window.HES.speak', pop['html'])
+
 
 if __name__ == '__main__':
     unittest.main()

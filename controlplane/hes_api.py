@@ -151,6 +151,23 @@ class HesRoutes:
                 return 200, {head: readers[head](actor)}
         if method == 'GET' and len(parts) == 2 and head == 'evolution':
             return 200, {'domain': hes.get_domain_detail(actor, _id(parts[1]))}
+        if method == 'GET' and parts == ['voice', 'status']:
+            return 200, {'voice': hes.voice_status(actor)}
+        if method == 'POST' and parts == ['voice', 'speak']:
+            _only(body, {'text', 'persona', 'voice_id'}, {'text'})
+            return 200, hes.voice_speak(actor, body['text'], persona=body.get('persona') or 'jarvis', voice_id=body.get('voice_id') or '')
+        if method == 'POST' and parts == ['voice', 'reply']:
+            _only(body, {'text', 'popup_id', 'popup_title', 'mode', 'speak', 'persona', 'voice_id'}, {'text'})
+            return 200, hes.voice_reply(
+                actor,
+                body['text'],
+                popup_id=body.get('popup_id') or '',
+                popup_title=body.get('popup_title') or '',
+                mode=body.get('mode') or 'soft',
+                speak=body.get('speak', True) is not False,
+                persona=body.get('persona') or 'jarvis',
+                voice_id=body.get('voice_id') or '',
+            )
         if method == 'GET' and parts == ['push', 'key']:
             # The VAPID public key a device needs to subscribe for alarm popups.
             if self.link is None:
