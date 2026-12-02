@@ -43,6 +43,12 @@
   - **Personality & Social Maxing:** daily social reps (initiate a conversation, eye contact, voice call > texting), writing & articulation clarity (existing `writing`/`vocabulary` sensors), emotional composure from journal logs, kept promises.
   - **Mind & Focus Maxing:** verified deep-work blocks (phone locked/untouched or productive apps only), study/coding/reading hours, doomscroll caps, anti-AI-dependency (`teach_mode`).
   - **Wealth & Life Automation:** auto-captured spending from **Android bank notifications** + Gmail + manual, budgets, class/appointment prep, daily briefing.
+- [ ] **Realistic Real-Life Class System (`organelle/hes/classes.json`, `engine.py`):**
+  - Replace fantasy RPG classes (`Battle Mage`, `Paladin`, `Spellblade`, `Shadow Duelist`, `Mystic`, `Bard`, `Artificer`, `Awakened`) with brutally honest, **real-life dynamic classes** that move **up or down** based on your actual habits, discipline, money, physique, focus, and recent behavior:
+    - **Low / Slipping tiers** (when slacking, doomscrolling, broke/overspending, missing dailies, relapsing): `Trash`, `Bum`, `Poor Man`, `Drifter`, `NPC`
+    - **Rising / Mid tiers** (building consistency): `Average Man`, `Broke Grinder`, `Working Man`, `Disciplined Man`, `Scholar`, `Builder`, `Athlete`, `Smooth Talker`
+    - **High / Mastery tiers** (high stats across body, mind, social & wealth): `Rich Man`, `High-Value Man`, `Polymath`, `Apex Man`
+  - Class is **never permanent**: slack off for days or relapse repeatedly and the System demotes your class (e.g., back down to `Bum` / `Trash`) with a clear breakdown of *why* and what restores it.
 - [ ] Replace generic RPG flavor with **Real-Life Trials & Sudden Quests**:
   - **Trials:** multi-day lock-in challenges (e.g., *7-Day Clean / Zero-Porn Lock-In*, *Exam Week Sprint*, *30-Day Skincare + Sleep Stack*, *Social Confidence 14-Day Streak*).
   - **Sudden / Emergency Quests:** triggered in real time by phone reflexes (e.g., adult site opened, binge cap hit, missed bedtime) with live countdowns and real stat/streak consequences.
