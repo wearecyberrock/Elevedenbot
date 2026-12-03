@@ -381,13 +381,44 @@ def generate_jarvis_reply(
             f"spent={money.get('spent', 0)}, saved={money.get('saved', 0)}"
         )
     level_line = f"; Level={hes_context.get('level')} Rank={hes_context.get('rank')} XP={hes_context.get('xp')} Coins={hes_context.get('coins')}" if hes_context.get("level") is not None else ""
+    tz_name = str(hes_context.get("timezone") or "America/Jamaica").strip() or "America/Jamaica"
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        now_local = datetime.now(ZoneInfo(tz_name))
+    except Exception:
+        from datetime import datetime, timezone
+        now_local = datetime.now(timezone.utc)
+        tz_name = "UTC"
+    now_str = now_local.strftime("%I:%M %p, %A %b %d, %Y").lstrip("0")
+    def _fmt12(hhmm_val: str) -> str:
+        s = str(hhmm_val or "").strip()
+        if ":" not in s:
+            return ""
+        try:
+            h, m = (int(x) for x in s.split(":", 1))
+            return f"{(h % 12) or 12}:{m:02d} {'am' if h < 12 else 'pm'}"
+        except ValueError:
+            return s
+    wake_s = _fmt12(hes_context.get("wake_time") or "")
+    sleep_s = _fmt12(hes_context.get("sleep_time") or "")
+    bed_target_s = _fmt12(((hes_context.get("targets") or {}).get("default") or {}).get("bed") or "")
+    sched_bits = [f"Current local time={now_str} ({tz_name})"]
+    if sleep_s:
+        sched_bits.append(f"User bedtime={sleep_s}")
+    if bed_target_s and bed_target_s != sleep_s:
+        sched_bits.append(f"Recommended sleep target={bed_target_s}")
+    if wake_s:
+        sched_bits.append(f"Wake target={wake_s}")
+    sched_line = "; " + ", ".join(sched_bits)
     popup_ctx = f"Active popup: '{popup_title}' ({popup_mode or 'soft'} mode)." if popup_title else "Direct HES voice check-in."
 
     sys_prompt = (
         "You are JARVIS inside Assimilis HES (Human Efficiency System). Speak like a calm, sharp, "
         "loyal British AI butler and accountability partner — concise, direct, zero fluff, maximum 2-4 short sentences "
-        "(under 450 characters) so voice playback is instant and natural. Address the owner naturally (occasionally 'sir' when fitting).\n"
-        f"Live HES context: Class={user_class}{level_line}; Active evolved domains={evolved}; Recent telemetry={focus_line}{money_line}. {popup_ctx}\n"
+        "(under 450 characters) so voice playback is instant and natural. Address the owner naturally (occasionally 'sir' when fitting). "
+        "Always use 12-hour time with am/pm.\n"
+        f"Live HES context: Class={user_class}{level_line}; Active evolved domains={evolved}; Recent telemetry={focus_line}{money_line}{sched_line}. {popup_ctx}\n"
         "If the owner reports a workout, journal reflection, habit, spending, or goal, append ONE ```hes {\"ops\":[...]} ``` block "
         "using valid HES ops (`journal`, `log_event`, `evolve_domain`, `domain_record`, `set_class`, `propose_mission`, `money`). "
         "Never mention JSON or ops in your spoken text."

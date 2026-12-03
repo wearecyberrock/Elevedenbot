@@ -254,6 +254,7 @@ def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
         prod_min, dist_min = 0.0, 0.0
         money_summary: dict = {}
         prof_data: dict = {}
+        settings_data: dict = {}
         try:
             st_e, _, raw_e = _accounts_request(handler, "GET", "/v1/hes/evolution")
             if st_e == 200:
@@ -281,6 +282,12 @@ def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
                 prof_data = (json.loads(raw_pr.decode("utf-8")) or {}).get("profile") or {}
         except Exception:
             pass
+        try:
+            st_s, _, raw_s = _accounts_request(handler, "GET", "/v1/hes/settings")
+            if st_s == 200:
+                settings_data = (json.loads(raw_s.decode("utf-8")) or {}).get("settings") or {}
+        except Exception:
+            pass
 
         ctx = {
             "class": ((subj.get("dynamic_class") or {}).get("name")) or "Unproven",
@@ -292,6 +299,12 @@ def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
             "rank": prof_data.get("rank"),
             "xp": prof_data.get("xp"),
             "coins": prof_data.get("coins"),
+            "timezone": settings_data.get("timezone") or "America/Jamaica",
+            "wake_time": settings_data.get("wake_time") or "",
+            "sleep_time": settings_data.get("sleep_time") or "",
+            "quiet_start": settings_data.get("quiet_start") or "",
+            "quiet_end": settings_data.get("quiet_end") or "",
+            "targets": settings_data.get("targets") or {},
         }
         reply_text, ops, model_used = hes_voice.generate_jarvis_reply(
             text,
