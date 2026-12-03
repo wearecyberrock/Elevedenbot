@@ -252,6 +252,8 @@ def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
             subj = {}
         evolved_domains: list[str] = []
         prod_min, dist_min = 0.0, 0.0
+        money_summary: dict = {}
+        prof_data: dict = {}
         try:
             st_e, _, raw_e = _accounts_request(handler, "GET", "/v1/hes/evolution")
             if st_e == 200:
@@ -267,12 +269,29 @@ def _handle_hes_voice(handler, method: str, path_only: str) -> bool:
                 dist_min = float(totals.get("distraction_min") or 0.0)
         except Exception:
             pass
+        try:
+            st_m, _, raw_m = _accounts_request(handler, "GET", "/v1/hes/money")
+            if st_m == 200:
+                money_summary = ((json.loads(raw_m.decode("utf-8")) or {}).get("money") or {}).get("summary") or {}
+        except Exception:
+            pass
+        try:
+            st_pr, _, raw_pr = _accounts_request(handler, "GET", "/v1/hes/profile")
+            if st_pr == 200:
+                prof_data = (json.loads(raw_pr.decode("utf-8")) or {}).get("profile") or {}
+        except Exception:
+            pass
 
         ctx = {
             "class": ((subj.get("dynamic_class") or {}).get("name")) or "Unproven",
             "evolved_domains": evolved_domains,
             "productive_min": prod_min,
             "distraction_min": dist_min,
+            "money": money_summary,
+            "level": prof_data.get("level"),
+            "rank": prof_data.get("rank"),
+            "xp": prof_data.get("xp"),
+            "coins": prof_data.get("coins"),
         }
         reply_text, ops, model_used = hes_voice.generate_jarvis_reply(
             text,

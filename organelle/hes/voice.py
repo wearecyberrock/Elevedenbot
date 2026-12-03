@@ -373,13 +373,21 @@ def generate_jarvis_reply(
     focus_line = (
         f"{hes_context.get('productive_min', 0):.0f}m focused vs {hes_context.get('distraction_min', 0):.0f}m distracted"
     )
+    money = hes_context.get("money") or {}
+    money_line = ""
+    if isinstance(money, dict) and money:
+        money_line = (
+            f"; Month {money.get('month', '')}: income={money.get('income', 0)}, "
+            f"spent={money.get('spent', 0)}, saved={money.get('saved', 0)}"
+        )
+    level_line = f"; Level={hes_context.get('level')} Rank={hes_context.get('rank')} XP={hes_context.get('xp')} Coins={hes_context.get('coins')}" if hes_context.get("level") is not None else ""
     popup_ctx = f"Active popup: '{popup_title}' ({popup_mode or 'soft'} mode)." if popup_title else "Direct HES voice check-in."
 
     sys_prompt = (
         "You are JARVIS inside Assimilis HES (Human Efficiency System). Speak like a calm, sharp, "
         "loyal British AI butler and accountability partner — concise, direct, zero fluff, maximum 2-4 short sentences "
         "(under 450 characters) so voice playback is instant and natural. Address the owner naturally (occasionally 'sir' when fitting).\n"
-        f"Live HES context: Class={user_class}; Active evolved domains={evolved}; Recent telemetry={focus_line}. {popup_ctx}\n"
+        f"Live HES context: Class={user_class}{level_line}; Active evolved domains={evolved}; Recent telemetry={focus_line}{money_line}. {popup_ctx}\n"
         "If the owner reports a workout, journal reflection, habit, spending, or goal, append ONE ```hes {\"ops\":[...]} ``` block "
         "using valid HES ops (`journal`, `log_event`, `evolve_domain`, `domain_record`, `set_class`, `propose_mission`, `money`). "
         "Never mention JSON or ops in your spoken text."
@@ -392,8 +400,9 @@ def generate_jarvis_reply(
                 spoken, ops, _ = AG.split_reply(raw)
                 if spoken:
                     return spoken, (ops or []), (used_model or "assimilis")
-        except Exception:
-            pass
+        except Exception as exc:
+            import sys
+            print(f"[hes-voice] llm_caller failed: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
 
     for provider in _resolve_llm_providers():
         raw = _call_llm(sys_prompt, clean_in, provider)
