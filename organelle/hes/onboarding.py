@@ -105,13 +105,14 @@ def starting_stats(a):
     s['flesh.agility'] = 2 + freq * 2.5
     s['flesh.flexibility'] = 2 + freq * 1.5
     s['flesh.vitality'] = sleep_q * 2.5 + (3 if 7 * 60 <= (minutes(a['wake_time']) - minutes(a['sleep_time'])) % 1440 <= 10 * 60 else 0)
-    s['flesh.presence'] = 5 + (2 if freq >= 2 else 0)
+    s['flesh.presence'] = 5 + (2 if freq >= 2 else 0) + (1.5 if a.get('grooming_routine') == 'Structured AM/PM routine' else (0.5 if a.get('grooming_routine') == 'Basic' else 0))
     s['mind.intellect'] = 4 + min(8, (a.get('study_hours') or 0) * 1.5) + {'never': 0, 'monthly': 1, 'weekly': 3, 'daily': 5}[a['reading']]
     focus, scroll = a.get('focus') or 3, a.get('doomscroll') or 3
     s['mind.focus'] = 5 + focus * 2.5 - scroll * 1.5
-    s['mind.communication'] = 8
+    soc_conf = a.get('social_confidence') or 3
+    s['mind.communication'] = 5 + soc_conf * 1.5
     s['mind.emotional_balance'] = 6 + sleep_q * 1.5
-    s['mind.social_bond'] = 8
+    s['mind.social_bond'] = 5 + soc_conf * 1.5
     s['spirit.willpower'] = 5 + freq * 1.5 + (2 if minutes(a['wake_time']) <= 6 * 60 else 0) + min(3, len(a.get('habits_to_start') or ()))
     s['spirit.integrity'] = 10
     s['spirit.faith'] = 8 if a['faith_matters'] else 6
@@ -206,11 +207,21 @@ def onboard(answers):
         commute_min=a.get('commute_min') or 0, wake_time=a['wake_time'], sleep_time=a['sleep_time'],
         classes=a.get('classes') or [], work_blocks=a.get('work_blocks') or [],
         injuries=a.get('injuries') or '', physical_cap=0.5 if injured else 1.0, targets=targets(a),
+        physique_goal=a.get('physique_goal') or 'Body recomposition',
+        grooming_routine=a.get('grooming_routine') or 'Basic',
+        screen_time_limit_h=a.get('screen_time_limit_h') or 3,
+        phone_enforcement=a.get('phone_enforcement') or 'Soft JARVIS confront',
+        social_goal=a.get('social_goal') or '',
+        monthly_income_target=a.get('monthly_income_target'),
+        wealth_focus=a.get('wealth_focus') or [],
+        auto_evolve_domains=a.get('auto_evolve_domains') or [],
         shop=[dict(x) for x in DEFAULT_SHOP], dictionary=[], title='Novice', teach_mode=False,
         preclass_checkins=bool(a['student']), daily=daily)
     goals = []
     if a.get('why'):
         goals.append(dict(key='why', title=a['why'][:80]))
+    if a.get('social_goal'):
+        goals.append(dict(key='social-goal', title=a['social_goal'][:80]))
     for habit in a.get('habits_to_start') or ():
         goals.append(dict(key='start-' + slug(habit), title=('Make %s a habit (21 days)' % habit)[:80]))
     return dict(answers=a, settings=settings, consent=consent,

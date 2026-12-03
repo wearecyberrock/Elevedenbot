@@ -329,7 +329,12 @@ class HesStore:
             self._put_subject(db, uid, subj)
             self._sync(db, uid, subj, now)
             self._put_subject(db, uid, subj)
-            return self._profile(db, uid, subj, now)
+        for dom in result['settings'].get('auto_evolve_domains') or ():
+            try:
+                self.evolve_domain(actor, dom)
+            except Exception:
+                pass
+        return self.profile(actor)
 
     def reassess(self, actor, answers):
         uid = self._identity(actor)
@@ -1850,10 +1855,12 @@ class HesStore:
                 out[table] = rows
             return out
 
-    def delete_all(self, actor):
+    def delete_all(self, actor, *, keep_devices=False):
         uid = self._identity(actor)
         with self._tx() as db:
             for table in TABLES:
+                if keep_devices and table in ('hes_devices', 'hes_rules'):
+                    continue
                 db.execute('DELETE FROM %s WHERE user_id=?' % table, (uid,))
         return dict(deleted=True)
 
