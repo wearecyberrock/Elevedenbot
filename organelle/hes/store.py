@@ -315,6 +315,8 @@ class HesStore:
             if self._subject(db, uid) and self._subject(db, uid).get('onboarded'):
                 raise ConflictError('Already onboarded; use reassess')
             for table in TABLES:
+                if table in ('hes_devices', 'hes_rules'):
+                    continue
                 db.execute('DELETE FROM %s WHERE user_id=?' % table, (uid,))
             subj = dict(enabled=True, onboarded=True, consent=result['consent'], settings=result['settings'],
                         created_at=now, answers=result['answers'], overload=result['overload'],
