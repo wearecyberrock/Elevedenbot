@@ -209,13 +209,71 @@
     return data;
   }
 
-  // ── Assimilis Voice / TTS Integration (AssimilisJarvis -> /api/tts -> Web Speech)
+  // ── Assimilis Advanced Voice / Fish Audio TTS Integration ─────────────────
+  // Uses AssimilisJarvis.createSpeechEngine -> POST /api/world/voice (Fish Audio s2.1-pro / Edge JARVIS)
+  // with properly wired apiRoot + X-Hermes-CSRF-Token so Fish Audio never drops to browser speechSynthesis.
   const voice = {
     autoSpeak: false,
     speaking: false,
     engine: null,
     audioEl: null,
     lastSpokenRunId: '',
+    activeEngineLabel: 'Fish',
+    serverFish: null, // populated from POST /api/world/voice { op: 'state' }
+    getPersona() {
+      try {
+        const p = String(localStorage.getItem('assimilis-jarvis-persona') || '').toLowerCase();
+        if (p === 'jarvis' || p === 'ultron' || p === 'roamie') return p;
+      } catch (_) {}
+      return (this.serverFish && this.serverFish.persona) || 'jarvis';
+    },
+    setPersona(p) {
+      const clean = (p === 'ultron' || p === 'roamie') ? p : 'jarvis';
+      try { localStorage.setItem('assimilis-jarvis-persona', clean); } catch (_) {}
+      syncAllChrome();
+    },
+    async loadServerConfig() {
+      if (this.serverFish) return this.serverFish;
+      try {
+        const st = await apiFetch('/api/world/voice', { op: 'state' });
+        if (st && st.fish) this.serverFish = st.fish;
+      } catch (_) {}
+      return this.serverFish;
+    },
+    resolveCfg() {
+      const J = window.AssimilisJarvis || null;
+      const persona = this.getPersona();
+      const def = (J && J.PERSONAS && J.PERSONAS[persona]) || (J && J.JARVIS_DEFAULTS) || {
+        profileId: 'vp-jarvis',
+        edgeVoice: 'en-GB-RyanNeural',
+        rate: -6,
+        pitch: -3,
+        fishVoice: 'e13fa398a7f445a685316a3de6089ce7',
+        fishModel: 's2.1-pro-free'
+      };
+      let savedEngine = 'auto';
+      let savedModel = '';
+      try {
+        savedEngine = String(localStorage.getItem('assimilis-jarvis-engine') || 'auto').toLowerCase() || 'auto';
+        savedModel = String(localStorage.getItem('assimilis-jarvis-model') || '').trim();
+      } catch (_) {}
+      const sf = this.serverFish || {};
+      const srvVoice = (sf.voice && String(sf.persona || '').toLowerCase() === persona) ? sf.voice : '';
+      const fishVoice = srvVoice || def.fishVoice || '';
+      const fishModel = savedModel || sf.model || def.fishModel || 's2.1-pro-free';
+      const preferFish = !!fishVoice && (savedEngine === 'fish' || savedEngine === 'auto');
+      return {
+        persona,
+        engine: savedEngine,
+        preferFish,
+        profile: def.profileId,
+        voice: def.edgeVoice,
+        rate: def.rate,
+        pitch: def.pitch,
+        fishVoice,
+        fishModel
+      };
+    },
     cleanText(raw) {
       let s = String(raw || '');
       if (window.AssimilisJarvis && typeof window.AssimilisJarvis.speakable === 'function') {
@@ -230,9 +288,15 @@
       if (window.AssimilisJarvis && typeof window.AssimilisJarvis.createSpeechEngine === 'function') {
         try {
           this.engine = window.AssimilisJarvis.createSpeechEngine({
-            apiBase: apiOrigin(),
-            onStart: () => { this.speaking = true; syncAllChrome(); },
-            onEnd: () => { this.speaking = false; syncAllChrome(); }
+            apiRoot: () => apiOrigin() + '/',
+            getCsrfToken: () => cachedCsrf || readWindowCsrf() || '',
+            onStart: (meta) => {
+              this.speaking = true;
+              if (meta && meta.engine) this.activeEngineLabel = String(meta.engine);
+              syncAllChrome();
+            },
+            onEnd: () => { this.speaking = false; syncAllChrome(); },
+            onError: () => { this.speaking = false; syncAllChrome(); }
           });
         } catch (_) { this.engine = null; }
       }
@@ -249,33 +313,48 @@
       const text = this.cleanText(rawText);
       if (!text) return;
       this.stop();
+      // Ensure CSRF token + server Fish Audio config are loaded BEFORE calling /api/world/voice!
+      await ensureCsrfToken(false);
+      await this.loadServerConfig();
+      const cfg = this.resolveCfg();
+
       const eng = this.ensureEngine();
       if (eng && typeof eng.speak === 'function') {
         try {
+          if (eng.unlock) eng.unlock();
           this.speaking = true;
           syncAllChrome();
-          await eng.speak(text);
+          await eng.speak(text, cfg);
           return;
         } catch (_) {
           this.speaking = false;
         }
       }
-      // Direct Assimilis /api/tts endpoint fallback
+      // Direct Assimilis /api/world/voice (Fish Audio -> Edge JARVIS) fallback
       try {
-        const tok = await ensureCsrfToken(false);
-        const headers = { 'Content-Type': 'application/json' };
-        if (tok) { headers['X-Hermes-CSRF-Token'] = tok; headers['X-CSRF-Token'] = tok; }
-        const res = await fetch(apiUrl('/api/tts'), {
-          method: 'POST',
-          credentials: 'include',
-          headers,
-          body: JSON.stringify({ text })
+        const res = await apiFetch('/api/world/voice', {
+          op: 'speak',
+          text,
+          engine: cfg.engine,
+          persona: cfg.persona,
+          profile: cfg.profile,
+          voice: cfg.voice,
+          fish_voice: cfg.fishVoice,
+          fish_model: cfg.fishModel,
+          rate: cfg.rate,
+          pitch: cfg.pitch,
+          prefer_fish: cfg.preferFish,
+          format: 'mp3'
         });
-        if (res.ok) {
-          const blob = await res.blob();
+        if (res && res.audio_b64) {
+          const bin = atob(res.audio_b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const blob = new Blob([bytes], { type: res.mime || 'audio/mpeg' });
           const url = URL.createObjectURL(blob);
           const a = new Audio(url);
           this.audioEl = a;
+          this.activeEngineLabel = String(res.engine || 'fish');
           this.speaking = true;
           syncAllChrome();
           a.onended = () => { this.speaking = false; URL.revokeObjectURL(url); syncAllChrome(); };
@@ -288,6 +367,7 @@
       if (window.speechSynthesis) {
         try {
           const u = new SpeechSynthesisUtterance(text);
+          this.activeEngineLabel = 'browser';
           this.speaking = true;
           syncAllChrome();
           u.onend = () => { this.speaking = false; syncAllChrome(); };
@@ -1684,7 +1764,12 @@
     const voiceBtn = root.querySelector('[data-hco-voice-btn]');
     if (voiceBtn) {
       voiceBtn.classList.toggle('is-active', voice.autoSpeak || voice.speaking);
-      voiceBtn.textContent = voice.speaking ? 'Stop Voice' : (voice.autoSpeak ? 'Voice: On' : 'Voice: Off');
+      const pName = voice.getPersona().toUpperCase();
+      voiceBtn.textContent = voice.speaking ? `Stop (${voice.activeEngineLabel})` : (voice.autoSpeak ? `Voice: ${pName}` : 'Voice: Off');
+    }
+    const personaSel = root.querySelector('[data-hco-voice-persona]');
+    if (personaSel && personaSel.value !== voice.getPersona()) {
+      personaSel.value = voice.getPersona();
     }
 
     // Emergency Banner
@@ -1893,7 +1978,12 @@
           <span class="hco-pill" data-hco-mgr>Mgr: Hermes</span>
           <span class="hco-spacer"></span>
           <button type="button" class="hco-btn is-active" data-hco-chat-btn data-hco-act="toggle-chat" title="Toggle Live Chat, Reasoning &amp; Agent GUI Side Panel">Panel</button>
-          <button type="button" class="hco-btn" data-hco-voice-btn data-hco-act="voice" title="Auto-speak replies using Assimilis Voice (TTS)">Voice: Off</button>
+          <button type="button" class="hco-btn" data-hco-voice-btn data-hco-act="voice" title="Auto-speak replies using Assimilis Fish Audio / Advanced Voice">Voice: Off</button>
+          <select class="hco-select" style="padding:3px 6px;font-size:11px" data-hco-voice-persona aria-label="Assimilis Fish Voice persona" title="Select Fish Audio / Advanced Voice persona">
+            <option value="jarvis">JARVIS</option>
+            <option value="ultron">Ultron</option>
+            <option value="roamie">Roamie</option>
+          </select>
           <button type="button" class="hco-btn" data-hco-act="standup" title="Manager Standup Briefing (Alt+B)">Standup</button>
           <button type="button" class="hco-btn" data-hco-act="handoff" title="Direct Agent-to-Agent Peer Handoff">Handoff</button>
           <button type="button" class="hco-btn" data-hco-act="airlock" data-hco-airlock-btn title="Human-in-the-Loop Approval Airlock">Airlock</button>
@@ -2333,6 +2423,12 @@
         inst.routeAgent = routeSel.value || 'auto';
         inst.selectedAgentId = inst.routeAgent === 'auto' ? 'all' : inst.routeAgent;
         syncChrome(inst);
+      });
+    }
+    const personaSelEl = root.querySelector('[data-hco-voice-persona]');
+    if (personaSelEl) {
+      personaSelEl.addEventListener('change', () => {
+        voice.setPersona(personaSelEl.value);
       });
     }
     if (form) {

@@ -227,7 +227,10 @@ class TestHolographicCommandOffice(unittest.TestCase):
         self.assertIn("data-hco-side-tab", co_js)
         self.assertIn("data-hco-spawn-canvas", co_js)
         self.assertIn("createSpeechEngine", co_js)
-        self.assertIn("/api/tts", co_js)
+        self.assertIn("/api/world/voice", co_js)
+        self.assertIn("preferFish", co_js)
+        self.assertIn("getCsrfToken", co_js)
+        self.assertIn("data-hco-voice-persona", co_js)
         self.assertIn("X-Hermes-CSRF-Token", deleg_js)
         self.assertIn("ensureCsrf", deleg_js)
 
