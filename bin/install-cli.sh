@@ -14,6 +14,11 @@ ln -sfn "$BIN_DIR/assimilis-tui-pane" "${HOME}/.local/share/assimilis/tui-pane"
 
 if [ -x "$REPO_ROOT/hermes-agent/.hermes/bin/hermes" ]; then
   ln -sfn "$REPO_ROOT/hermes-agent/.hermes/bin/hermes" "${HOME}/.local/bin/hermes"
+  # Keep user systemd hermes-gateway.service pointed at this repo's bundled Hermes binary so the TUI always attaches.
+  if [ -f "${HOME}/.config/systemd/user/hermes-gateway.service" ] && command -v systemctl >/dev/null 2>&1; then
+    "$REPO_ROOT/hermes-agent/.hermes/bin/hermes" gateway restart >/dev/null 2>&1 || true
+    systemctl --user enable hermes-gateway.service >/dev/null 2>&1 || true
+  fi
 fi
 if [ -x "$REPO_ROOT/hermes-agent/.hermes/bin/hermes-acp" ]; then
   ln -sfn "$REPO_ROOT/hermes-agent/.hermes/bin/hermes-acp" "${HOME}/.local/bin/hermes-acp"

@@ -627,6 +627,7 @@ def _run_hermes_inprocess(
     *,
     stream_delta_callback=None,
     reasoning_callback=None,
+    oauth_account: str = "",
 ) -> dict:
     """Execute one completion turn per-request using Assimilis's in-process AIAgent runtime bundle.
 
@@ -665,6 +666,7 @@ def _run_hermes_inprocess(
 
         main_api_key = None
         rt = None
+        selected_oauth_pub = None
         try:
             from api.oauth import resolve_runtime_provider_with_anthropic_env_lock
             from hermes_cli.runtime_provider import resolve_runtime_provider
@@ -680,6 +682,21 @@ def _run_hermes_inprocess(
                 main_base_url = rt.get("base_url")
         except Exception as exc:
             logger.debug("Assimilis provider runtime resolution failed: %s", exc)
+
+        # Multi-OAuth Pool account routing (pinned or pooled across Claude / ChatGPT / Antigravity)
+        try:
+            from api import oauth_pool
+            norm_p = oauth_pool.normalize_provider(str(main_provider or ""))
+            if norm_p in oauth_pool.SUPPORTED_PROVIDERS:
+                raw_entry, selected_oauth_pub = oauth_pool.select_account(
+                    norm_p, preferred_account_id=oauth_account
+                )
+                if raw_entry:
+                    tok = str(raw_entry.get("access_token") or raw_entry.get("api_key") or "").strip()
+                    if tok:
+                        main_api_key = tok
+        except Exception as exc:
+            logger.debug("Multi-OAuth pool lookup skipped: %s", exc)
 
         bundle = routes_api._resolve_agent_connection_bundle(
             main_provider, main_api_key, main_base_url, rt
@@ -814,14 +831,16 @@ def _run_antigravity_cli_turn(
     on_reasoning=None,
     on_text=None,
     abort_event: threading.Event | None = None,
+    env_overrides: dict[str, str] | None = None,
 ) -> dict:
     """Run one `agy --output-format stream-json` turn, emitting live reasoning + text deltas."""
     import subprocess
-    try:
-        from api.oauth import refresh_antigravity_token_if_needed
-        refresh_antigravity_token_if_needed()
-    except Exception:
-        pass
+    if not env_overrides:
+        try:
+            from api.oauth import refresh_antigravity_token_if_needed
+            refresh_antigravity_token_if_needed()
+        except Exception:
+            pass
 
     cwd_path = None
     try:
@@ -829,6 +848,11 @@ def _run_antigravity_cli_turn(
         cwd_path = opencode_proxy.default_workspace_dir()
     except Exception:
         cwd_path = None
+
+    proc_env = None
+    if env_overrides:
+        proc_env = os.environ.copy()
+        proc_env.update(env_overrides)
 
     cmd = [
         agy_bin,
@@ -844,6 +868,7 @@ def _run_antigravity_cli_turn(
         stderr=subprocess.PIPE,
         text=True,
         cwd=cwd_path if cwd_path and os.path.isdir(cwd_path) else None,
+        env=proc_env,
         bufsize=1,
     )
     assert proc.stdin is not None and proc.stdout is not None
@@ -1051,26 +1076,55 @@ def _run_antigravity_cli_turn(
     }
 
 
-def _run_antigravity_inprocess(model_ref: str, messages: list[dict], system_prompt: str = "") -> dict:
+def _run_antigravity_inprocess(
+    model_ref: str,
+    messages: list[dict],
+    system_prompt: str = "",
+    *,
+    oauth_account: str = "",
+) -> dict:
     """Execute an Antigravity model turn via the Antigravity CLI (`agy`) so EVERY agent
-    (OpenMausBot, OpenCode, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity."""
-    from api import provider_health
+    (OpenMausBot, OpenCode, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity
+    — including multiple Antigravity OAuth accounts simultaneously."""
+    from api import oauth_pool, provider_health
     formatted = _format_antigravity_prompt(messages, system_prompt=system_prompt)
     target_model, agy_bin, token_file = _antigravity_cli_ready(model_ref)
-    if agy_bin and token_file.exists():
+    env_overrides, acct_pub = oauth_pool.prepare_antigravity_env(oauth_account)
+    acct_id = str((acct_pub or {}).get("id") or "")
+    has_token = bool(env_overrides.get("HOME")) or token_file.exists()
+    if agy_bin and has_token:
+        oauth_pool.record_account_usage(acct_id, delta_inflight=1)
         try:
-            res = _run_antigravity_cli_turn(target_model, agy_bin, formatted)
+            res = _run_antigravity_cli_turn(target_model, agy_bin, formatted, env_overrides=env_overrides or None)
             if res.get("text") or res.get("reasoning"):
                 provider_health.record_success("antigravity", model=f"@antigravity:{target_model}")
+                oauth_pool.record_account_usage(acct_id, delta_inflight=-1, completed=True)
+                if acct_pub:
+                    res["oauth_account"] = {
+                        "id": acct_pub["id"],
+                        "label": acct_pub["label"],
+                        "email": acct_pub.get("email") or "",
+                        "provider": "antigravity",
+                    }
                 return res
+            oauth_pool.record_account_usage(acct_id, delta_inflight=-1)
         except Exception as exc:
+            oauth_pool.record_account_usage(acct_id, delta_inflight=-1, error=str(exc))
             logger.debug("Direct Antigravity CLI turn failed (%s); falling back to Hermes runtime", exc)
 
     # Fallback through Hermes runtime (supports ACP / OAuth credential pool too)
-    return _run_hermes_inprocess(model_ref, messages, system_prompt=system_prompt)
+    return _run_hermes_inprocess(model_ref, messages, system_prompt=system_prompt, oauth_account=oauth_account)
 
 
-def _execute_single_target(target: dict, messages: list[dict], user_msg: str, sys_msg: str, system_prompt: str = "") -> dict:
+def _execute_single_target(
+    target: dict,
+    messages: list[dict],
+    user_msg: str,
+    sys_msg: str,
+    system_prompt: str = "",
+    *,
+    oauth_account: str = "",
+) -> dict:
     if target["kind"] == "studio":
         return _run_studio(target["studio_model"], target["type"], user_msg)
     if target["kind"] == "speech":
@@ -1081,8 +1135,12 @@ def _execute_single_target(target: dict, messages: list[dict], user_msg: str, sy
     if target["kind"] == "openmausbot":
         return _run_openmausbot(target["openmausbot_ref"], user_msg, system_prompt=sys_msg)
     if target["kind"] == "antigravity":
-        return _run_antigravity_inprocess(target["model"], messages, system_prompt=system_prompt)
-    return _run_hermes_inprocess(target["model"], messages, system_prompt=system_prompt)
+        return _run_antigravity_inprocess(
+            target["model"], messages, system_prompt=system_prompt, oauth_account=oauth_account
+        )
+    return _run_hermes_inprocess(
+        target["model"], messages, system_prompt=system_prompt, oauth_account=oauth_account
+    )
 
 
 def _collect_fallback_targets(
@@ -1117,7 +1175,7 @@ def _collect_fallback_targets(
 
     # Always offer live local Antigravity OAuth CLI as a resilient fallback if ready and not already tried.
     if "antigravity" not in tried_providers and not provider_health.is_unhealthy("antigravity"):
-        target_model, agy_bin, token_file = _antigravity_cli_ready("@antigravity:gemini-3.8-flash-high")
+        target_model, agy_bin, token_file = _antigravity_cli_ready("@antigravity:gemini-4-hydrogen-low")
         ag_ref = f"@antigravity:{target_model}"
         if agy_bin and token_file.exists() and ag_ref.lower() not in seen_ids:
             seen_ids.add(ag_ref.lower())
@@ -1138,19 +1196,30 @@ def _collect_fallback_targets(
     return out[:3]
 
 
-def complete_text(model_id: str, messages: list[dict], system_prompt: str = "") -> dict:
+def complete_text(
+    model_id: str,
+    messages: list[dict],
+    system_prompt: str = "",
+    *,
+    oauth_account: str = "",
+) -> dict:
     """Run any model from GET /api/models/all and return {text, model, ...}.
 
+    Supports account-qualified models (`@provider#account_id:model`) or explicit
+    `oauth_account` so multiple agents can run different OAuth accounts simultaneously.
     Automatically records provider failures on 401/429/503 and falls back to healthy
-    configured providers (starting with the active default / Google Antigravity OAuth)
-    instead of returning error strings as HTTP 200.
+    configured providers instead of returning error strings as HTTP 200.
     """
-    from api import provider_health
+    from api import oauth_pool, provider_health
 
+    clean_model, _, qualified_acct = oauth_pool.parse_account_qualified_model(model_id)
+    effective_acct = str(oauth_account or qualified_acct or "").strip()
     sys_msg, _, user_msg = _split_messages(messages, system_prompt=system_prompt)
-    target = resolve_target(model_id, prompt=user_msg, has_image=_has_image(messages))
+    target = resolve_target(clean_model, prompt=user_msg, has_image=_has_image(messages))
     try:
-        res = _execute_single_target(target, messages, user_msg, sys_msg, system_prompt=system_prompt)
+        res = _execute_single_target(
+            target, messages, user_msg, sys_msg, system_prompt=system_prompt, oauth_account=effective_acct
+        )
         if target.get("routed"):
             res["routed"] = target["routed"]
         return res

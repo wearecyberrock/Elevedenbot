@@ -78,6 +78,7 @@ _ROOT_EXACT = frozenset({
     "/projects",
     "/app-icon.png",
     "/app-icon.svg",
+    "/auth-symbol.svg",
     "/avatar.png",
     "/brand-icon.svg",
     "/community-empty-mark.svg",
@@ -222,6 +223,11 @@ def ensure_running(wait_seconds: float = 12.0) -> bool:
         if os.environ.get("ASSIMILIS_NODE_IS_ELECTRON", "").strip() == "1":
             env["ELECTRON_RUN_AS_NODE"] = "1"
             env.pop("NODE_OPTIONS", None)
+        # Default to Assimilis's owner wrappers for Hermes & OpenCode on Desktop too
+        dep_dir = Path(__file__).resolve().parents[1] / "deployment" / "assimilis-opendesign"
+        oc_wrap = dep_dir / "opencode-owner.py"
+        if oc_wrap.is_file():
+            env.setdefault("OPENCODE_BIN", str(oc_wrap))
         try:
             from api import assimilis_provider
             env.setdefault("ASSIMILIS_PROVIDER_BASE_URL", assimilis_provider.base_url())
@@ -293,6 +299,40 @@ def call(method: str, path: str, body: Any = None, timeout: float = 15.0) -> tup
         conn.close()
 
 
+_LOCAL_SEED_LOCK = threading.Lock()
+_LOCAL_SEED_DONE = False
+
+
+def ensure_local_default_config(force: bool = False) -> None:
+    """Ensure OpenDesign defaults to Assimilis's local Hermes workspace (never the cloud Sign up / Log in gate)."""
+    global _LOCAL_SEED_DONE
+    if _LOCAL_SEED_DONE and not force:
+        return
+    with _LOCAL_SEED_LOCK:
+        if _LOCAL_SEED_DONE and not force:
+            return
+        try:
+            st, data = call("GET", "/api/app-config", timeout=3.0)
+            if st != 200 or not isinstance(data, dict):
+                return
+            cfg = data.get("config") if isinstance(data.get("config"), dict) else data
+            if not isinstance(cfg, dict):
+                return
+            patch: dict[str, Any] = {}
+            if cfg.get("onboardingCompleted") is not True:
+                patch["onboardingCompleted"] = True
+            if not cfg.get("agentId"):
+                patch["agentId"] = "hermes"
+            if patch:
+                pst, _ = call("PUT", "/api/app-config", patch, timeout=4.0)
+                if 200 <= pst < 300:
+                    _LOCAL_SEED_DONE = True
+            else:
+                _LOCAL_SEED_DONE = True
+        except Exception as exc:
+            logger.debug("OpenDesign local config seed skipped: %s", exc)
+
+
 def apply_core_model(model: str = "", provider: str = "") -> dict[str, Any]:
     """Best-effort sync of a Core model pick into OpenDesign's app-config."""
     m = str(model or "").strip()
@@ -310,7 +350,8 @@ def apply_core_model(model: str = "", provider: str = "") -> dict[str, Any]:
             pass
     agent_id = "antigravity" if is_ag else "hermes"
     clean_model = m.split(":", 1)[1] if m.startswith("@antigravity:") else m
-    st, data = call("PATCH", "/api/app-config", {
+    st, data = call("PUT", "/api/app-config", {
+        "onboardingCompleted": True,
         "agentId": agent_id,
         "agentModels": {agent_id: {"model": clean_model}},
     }, timeout=4.0)
@@ -341,10 +382,12 @@ def status() -> dict[str, Any]:
 
 def _csrf_token_for_handler(handler) -> str:
     try:
-        from api import auth
-        tok = auth.csrf_token_for_request(handler)
-        if tok:
-            return str(tok)
+        from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
+        if not is_auth_enabled():
+            return ""
+        cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
+        if cookie_val and verify_session(cookie_val):
+            return csrf_token_for_session(cookie_val) or ""
     except Exception:
         pass
     return ""
@@ -596,6 +639,8 @@ def proxy_http(handler, method: str, parsed) -> bool:
         return True
 
     target = _upstream_target(parsed)
+    if method == "GET" and target in ("/", "/index.html"):
+        ensure_local_default_config()
 
     # WebSocket upgrade tunneling
     if method == "GET" and str(handler.headers.get("Upgrade") or "").lower() == "websocket":
@@ -661,6 +706,30 @@ def proxy_http(handler, method: str, parsed) -> bool:
             return True
 
         data = resp.read()
+        # Vela/AMR is an optional OpenDesign cloud runtime. When it is not installed locally,
+        # the daemon returns 503 on /api/integrations/vela/status on every page load; return a
+        # clean 200 signed-out payload so the browser has zero 503 console noise.
+        if (
+            method == "GET"
+            and resp.status == 503
+            and target.split("?", 1)[0] == "/api/integrations/vela/status"
+        ):
+            data = json.dumps({
+                "available": False,
+                "loggedIn": False,
+                "loginInFlight": False,
+                "reason": "amr-runtime-unavailable",
+            }).encode("utf-8")
+            out_headers = [("Content-Type", "application/json; charset=utf-8")]
+            handler.send_response(200)
+            for k, v in out_headers:
+                handler.send_header(k, v)
+            handler.send_header("Content-Length", str(len(data)))
+            handler.send_header("X-Frame-Options", "SAMEORIGIN")
+            handler.end_headers()
+            handler.wfile.write(data)
+            return True
+
         out_headers: list[tuple[str, str]] = []
         for k, v in resp.getheaders():
             kl = k.lower()
@@ -678,6 +747,11 @@ def proxy_http(handler, method: str, parsed) -> bool:
         handler.send_response(resp.status)
         for k, v in out_headers:
             handler.send_header(k, v)
+        try:
+            from api.helpers import flush_pending_auth_cookies
+            flush_pending_auth_cookies(handler)
+        except Exception:
+            pass
         handler.send_header("Content-Length", str(len(data)))
         handler.send_header("X-Frame-Options", "SAMEORIGIN")
         handler.end_headers()

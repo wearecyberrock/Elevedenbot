@@ -330,7 +330,13 @@ def build() -> dict:
 
     order = {t["id"]: i for i, t in enumerate(TYPES)}
     models.sort(key=lambda m: (order.get(m["type"], 99), m["provider"].lower(), m["label"].lower()))
-    return {"types": TYPES, "models": models, "sources": sources}
+    oauth_pool_summary = {}
+    try:
+        from api import oauth_pool
+        oauth_pool_summary = oauth_pool.list_pool()
+    except Exception:
+        oauth_pool_summary = {}
+    return {"types": TYPES, "models": models, "sources": sources, "oauth_pool": oauth_pool_summary}
 
 
 def invalidate() -> None:

@@ -317,6 +317,9 @@ def call(method: str, path: str, body: Any = None, query: dict[str, str] | None 
     connection = http.client.HTTPConnection(HOST, PORT, timeout=TIMEOUT)
     try:
         headers = {"Accept": "application/json", "x-opencode-directory": effective_dir}
+        basic_auth = _opencode_basic_auth_header()
+        if basic_auth:
+            headers["Authorization"] = basic_auth
         if payload:
             headers["Content-Type"] = "application/json"
         connection.request(method, target, body=payload or None, headers=headers)
@@ -346,10 +349,14 @@ def stream_events(write, *, flush=None) -> None:
     ``write(bytes)`` raises when the browser goes away; the stream also ends after ``EVENT_SECONDS``."""
     connection = http.client.HTTPConnection(HOST, PORT, timeout=EVENT_SECONDS)
     try:
+        sse_headers = {"Accept": "text/event-stream", "x-opencode-directory": default_workspace_dir()}
+        basic_auth = _opencode_basic_auth_header()
+        if basic_auth:
+            sse_headers["Authorization"] = basic_auth
         connection.request(
             "GET",
             "/event",
-            headers={"Accept": "text/event-stream", "x-opencode-directory": default_workspace_dir()},
+            headers=sse_headers,
         )
         resp = connection.getresponse()
         if resp.status != 200:
@@ -402,6 +409,9 @@ def _internal_call(method: str, path: str, body: Any = None) -> tuple[int, Any]:
     connection = http.client.HTTPConnection(HOST, PORT, timeout=TIMEOUT)
     try:
         headers = {"Accept": "application/json"}
+        basic_auth = _opencode_basic_auth_header()
+        if basic_auth:
+            headers["Authorization"] = basic_auth
         if payload:
             headers["Content-Type"] = "application/json"
         connection.request(method, path, body=payload or None, headers=headers)
@@ -868,11 +878,14 @@ _HOP_HEADERS = frozenset({
 })
 _DROP_IN = _HOP_HEADERS | {"cookie", "authorization", "accept-encoding", "content-length", "host"}
 _DROP_OUT = _HOP_HEADERS | {"set-cookie", "content-length", "content-encoding", "content-security-policy", "x-frame-options"}
-_HTML_ASSET_RE = re.compile(r'((?:src|href)=["\'])(/(?:assets/|favicon[^"\']*|apple-touch-icon[^"\']*|site\.webmanifest|social-share\.png))')
+_HTML_ASSET_RE = re.compile(r'((?:src|href)=["\'])(/(?:_?assets/|icons/|favicon[^"\']*|apple-touch-icon[^"\']*|site\.webmanifest|social-share\.png))')
 _MANIFEST_LINK_RE = re.compile(r'(<link\b[^>]*rel=["\']manifest["\'][^>]*?)(\s*/?>)', re.IGNORECASE)
-_CSS_ASSET_RE = re.compile(r'(url\(\s*["\']?)(/assets/)')
+_CSS_ASSET_RE = re.compile(r'(url\(\s*["\']?)(/_?assets/|/icons/)')
 _JS_ROUTER_PATH_RE = re.compile(r'window\.location\.pathname\.replace\(/\^\\/\+/\s*,\s*"/"\)')
-_JS_ASSET_RE = re.compile(r'(["\'`])(/assets/)')
+_JS_ROUTER_PATH_V2_RE = re.compile(r'window\.location\.pathname(?=\+window\.location\.search)')
+_JS_PRELOAD_BASE_RE = re.compile(r'(function\(\s*([a-zA-Z_$][\w$]*)\s*\)\s*\{\s*return\s*)["\'`]/["\'`](\s*\+\s*\2\s*\})')
+_JS_SW_RE = re.compile(r'navigator\.serviceWorker\.register\((["\'`])/sw\.js\1\)')
+_JS_ASSET_RE = re.compile(r'(["\'`])(/_?assets/|/icons/)')
 
 _SYNC_LOCK = threading.Lock()
 _SYNC_LAST_AT = 0.0
@@ -922,6 +935,45 @@ def _opencode_bin() -> str:
     return shutil.which("opencode") or ""
 
 
+def _opencode_server_password() -> str:
+    """Server-local loopback password shared between `opencode serve` and `opencode_proxy` (never sent to browser)."""
+    env_pw = os.environ.get("OPENCODE_PASSWORD") or os.environ.get("OPENCODE_SERVER_PASSWORD") or ""
+    if env_pw.strip():
+        return env_pw.strip()
+    for cand in (
+        Path("/var/lib/assimilis-code/server-password.env"),
+        Path(os.environ.get("HERMES_WEBUI_STATE_DIR") or (Path.home() / ".local" / "state" / "assimilis-webui")) / "opencode-server-password.env",
+    ):
+        try:
+            if cand.is_file():
+                for line in cand.read_text(encoding="utf-8").splitlines():
+                    if line.startswith("OPENCODE_PASSWORD="):
+                        val = line.split("=", 1)[1].strip()
+                        if val:
+                            return val
+        except OSError:
+            pass
+    try:
+        import secrets
+        dest = Path(os.environ.get("HERMES_WEBUI_STATE_DIR") or (Path.home() / ".local" / "state" / "assimilis-webui")) / "opencode-server-password.env"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        pw = "asim_oc_" + secrets.token_hex(20)
+        fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(f"OPENCODE_PASSWORD={pw}\n")
+        return pw
+    except OSError:
+        return ""
+
+
+def _opencode_basic_auth_header() -> str:
+    pw = _opencode_server_password()
+    if not pw:
+        return ""
+    tok = base64.b64encode(f"opencode:{pw}".encode("utf-8")).decode("ascii")
+    return f"Basic {tok}"
+
+
 def ensure_local_server() -> bool:
     """On Desktop (no systemd socket), lazily launch local `opencode serve` if the binary is installed."""
     global _LOCAL_PROC
@@ -937,6 +989,9 @@ def ensure_local_server() -> bool:
             return True
         if _LOCAL_PROC is None or _LOCAL_PROC.poll() is not None:
             env = dict(os.environ)
+            pw = _opencode_server_password()
+            if pw:
+                env["OPENCODE_PASSWORD"] = pw
             cfg_path = _runtime_config_path()
             if cfg_path:
                 try:
@@ -1008,10 +1063,12 @@ def _rewrite_opencode_css(raw: bytes) -> bytes:
 
 def _rewrite_opencode_js(raw: bytes) -> bytes:
     """Strip /opencode (and /assimilis/opencode) mount prefix when OpenCode's Solid Router reads
-    window.location.pathname, and rewrite hardcoded /assets/ strings (workers, sprites, icons)."""
-    has_router = b"window.location.pathname.replace(" in raw
-    has_assets = b"/assets/" in raw
-    if not has_router and not has_assets:
+    window.location.pathname, and rewrite hardcoded /_assets/, /assets/, /icons/, /sw.js, and
+    Vite/Rolldown preload-helper base paths."""
+    has_router = b"window.location.pathname" in raw
+    has_preload = b"vite:preloadError" in raw
+    has_assets = b"/assets/" in raw or b"/_assets/" in raw or b"/icons/" in raw or b"/sw.js" in raw
+    if not has_router and not has_preload and not has_assets:
         return raw
     text = raw.decode("utf-8", errors="replace")
     if has_router:
@@ -1023,9 +1080,37 @@ def _rewrite_opencode_js(raw: bytes) -> bytes:
             f'.replace(/^\\/+/,"/")||"/")'
         )
         text = _JS_ROUTER_PATH_RE.sub(lambda _m: replacement, text)
+        text = _JS_ROUTER_PATH_V2_RE.sub(lambda _m: replacement, text)
+    if has_preload:
+        text = _JS_PRELOAD_BASE_RE.sub(rf'\1"{OPENCODE_PREFIX}/"\3', text)
     if has_assets:
         text = _JS_ASSET_RE.sub(rf"\1{OPENCODE_PREFIX}\2", text)
+        text = _JS_SW_RE.sub(
+            rf'navigator.serviceWorker.register(\1{OPENCODE_PREFIX}/sw.js\1).catch(function(){{}})',
+            text,
+        )
     return text.encode("utf-8")
+
+
+def _rewrite_opencode_manifest(raw: bytes) -> bytes:
+    """Scope OpenCode's web manifest under /opencode/ so manifest icons and start_url do not 404 at root."""
+    try:
+        doc = json.loads(raw.decode("utf-8", errors="replace"))
+        if isinstance(doc, dict):
+            for key in ("id", "start_url", "scope"):
+                if doc.get(key) == "/":
+                    doc[key] = OPENCODE_PREFIX + "/"
+            icons = doc.get("icons")
+            if isinstance(icons, list):
+                for icon in icons:
+                    if isinstance(icon, dict):
+                        src = str(icon.get("src") or "")
+                        if src.startswith("/") and not src.startswith(OPENCODE_PREFIX + "/"):
+                            icon["src"] = OPENCODE_PREFIX + src
+            return json.dumps(doc).encode("utf-8")
+    except Exception:
+        pass
+    return raw
 
 
 def _rewrite_opencode_html(raw: bytes, csrf_token: str) -> bytes:
@@ -1063,10 +1148,11 @@ def _rewrite_opencode_html(raw: bytes, csrf_token: str) -> bytes:
         'history[k]=function(st,ti,url){return arguments.length>=3&&url!==undefined&&url!==null?fn.call(this,st,ti,pxHist(url)):fn.apply(this,arguments);};'
         '});}'
         'try{'
+        'function pxAsset(v){if(typeof v!=="string")return v;if(v.startsWith("/assets/")||v.startsWith("/_assets/")||v.startsWith("/icons/"))return P+v;try{var x=new URL(v,location.href);if(x.origin===location.origin&&(x.pathname.startsWith("/assets/")||x.pathname.startsWith("/_assets/")||x.pathname.startsWith("/icons/")))return x.origin+P+x.pathname+x.search+x.hash;}catch(_){}return v;}'
         'var ld=Object.getOwnPropertyDescriptor(HTMLLinkElement.prototype,"href");'
-        'if(ld&&ld.set){Object.defineProperty(HTMLLinkElement.prototype,"href",{configurable:true,enumerable:ld.enumerable,get:ld.get,set:function(v){return ld.set.call(this,typeof v==="string"&&v.startsWith("/assets/")?P+v:v);}});}'
+        'if(ld&&ld.set){Object.defineProperty(HTMLLinkElement.prototype,"href",{configurable:true,enumerable:ld.enumerable,get:ld.get,set:function(v){return ld.set.call(this,pxAsset(v));}});}'
         'var lsa=HTMLLinkElement.prototype.setAttribute;'
-        'HTMLLinkElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="href"&&typeof v==="string"&&v.startsWith("/assets/"))v=P+v;return lsa.call(this,n,v);};'
+        'HTMLLinkElement.prototype.setAttribute=function(n,v){if(String(n).toLowerCase()==="href")v=pxAsset(v);return lsa.call(this,n,v);};'
         '}catch(_){}'
         'var _f=window.fetch;'
         'window.fetch=function(i,n){'
@@ -1186,6 +1272,9 @@ def proxy_http(handler, method: str, parsed) -> bool:
     in_headers = {k: v for k, v in handler.headers.items() if k.lower() not in _DROP_IN}
     in_headers["Host"] = f"{HOST}:{PORT}"
     in_headers["Accept-Encoding"] = "identity"
+    basic_auth = _opencode_basic_auth_header()
+    if basic_auth:
+        in_headers["Authorization"] = basic_auth
     existing_dir_key = next((k for k in in_headers if k.lower() == "x-opencode-directory"), None)
     if existing_dir_key is not None:
         in_headers[existing_dir_key] = _sanitize_directory_value(in_headers[existing_dir_key])
@@ -1242,6 +1331,8 @@ def proxy_http(handler, method: str, parsed) -> bool:
                 data = _rewrite_opencode_css(data)
             elif "javascript" in ctype_l or "ecmascript" in ctype_l:
                 data = _rewrite_opencode_js(data)
+            elif subpath == "/site.webmanifest" or "manifest" in ctype_l:
+                data = _rewrite_opencode_manifest(data)
             elif "application/json" in ctype_l and method == "GET" and res.status < 300 and (
                 subpath in ("/provider", "/config/providers") or subpath.endswith("/message")
             ):

@@ -34,13 +34,17 @@ def load() -> dict:
 
 
 def model_for(agent: str) -> dict:
-    """{"model", "provider"} for this agent; empty strings mean "same as the Assimilis chat"."""
+    """{"model", "provider", "oauth_account"} for this agent; empty strings mean "same as the Assimilis chat"."""
     got = load()["agents"].get(agent) or {}
-    return {"model": str(got.get("model") or ""), "provider": str(got.get("provider") or "")}
+    return {
+        "model": str(got.get("model") or ""),
+        "provider": str(got.get("provider") or ""),
+        "oauth_account": str(got.get("oauth_account") or ""),
+    }
 
 
 def handle(body: dict) -> tuple[dict, int]:
-    """POST {"agent", "model", "provider"}: set one agent's model ("" model clears it)."""
+    """POST {"agent", "model", "provider", "oauth_account"}: set one agent's model & optional OAuth account."""
     if not isinstance(body, dict):
         return {"error": "body must be an object"}, 400
     agent = str(body.get("agent") or "")
@@ -48,10 +52,27 @@ def handle(body: dict) -> tuple[dict, int]:
         return {"error": "bad agent id"}, 400
     model = str(body.get("model") or "")[:200]
     provider = str(body.get("provider") or "")[:80]
+    oauth_account = str(body.get("oauth_account") or body.get("account_id") or "")[:80]
+    # Also parse @provider#account_id:model if supplied directly
+    if model and "#" in model and model.startswith("@"):
+        try:
+            from api.oauth_pool import parse_account_qualified_model
+            clean_m, q_prov, q_acct = parse_account_qualified_model(model)
+            if q_acct:
+                model = clean_m
+                if not provider and q_prov:
+                    provider = q_prov
+                if not oauth_account:
+                    oauth_account = q_acct
+        except Exception:
+            pass
     with _LOCK:
         data = load()
-        if model:
-            data["agents"][agent] = {"model": model, "provider": provider}
+        if model or oauth_account:
+            entry = {"model": model, "provider": provider}
+            if oauth_account and oauth_account != "auto":
+                entry["oauth_account"] = oauth_account
+            data["agents"][agent] = entry
         else:
             data["agents"].pop(agent, None)
         path = _path()

@@ -78,7 +78,8 @@ sync_agent_units() {
     systemctl try-restart assimilis-code.service assimilis-opendesign.service assimilis-t3code.service || true
   fi
 }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { cli_install || true; } && { sync_plugins || true; } && { sync_agent_units || true; } && { hermes_tui || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opencode_build || true; } && { opendesign_build || true; } && { t3code_build || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+cli_check() { [ ! -x bin/install-agent-clis.sh ] || bash bin/install-agent-clis.sh --check || true; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { cli_install || true; } && { sync_plugins || true; } && { sync_agent_units || true; } && { hermes_tui || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opencode_build || true; } && { opendesign_build || true; } && { t3code_build || true; } && { cli_check || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

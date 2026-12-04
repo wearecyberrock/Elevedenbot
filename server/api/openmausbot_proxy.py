@@ -643,17 +643,45 @@ def delegate_to_bot(
         chosen = {"id": str(b["id"]), "name": str(b.get("name") or "MausBot")}
 
     bid = chosen["id"]
+
+    # Always resolve the live Assimilis OpenAI-compatible instance ID (never leave stale 'openai-compat-assimilis')
+    eff_instance = str(instance_id or "").strip()
+    eff_model = str(model_id or "").strip()
+    if not eff_instance or eff_instance == ASSIMILIS_INSTANCE_ID:
+        try:
+            synced = sync_assimilis_models(default_model=eff_model) or {}
+            live_id = str(synced.get("instance_id") or "").strip()
+            if live_id:
+                eff_instance = live_id
+        except Exception:
+            pass
+    if eff_instance == ASSIMILIS_INSTANCE_ID or not eff_instance:
+        # Fallback: scan live /api/instances for our Assimilis endpoint URL
+        try:
+            st_i, idata = internal_call("GET", "/api/instances", timeout=8.0)
+            if st_i == 200 and isinstance(idata, dict):
+                for inst in idata.get("instances") or []:
+                    if isinstance(inst, dict) and "/api/public/assimilis/v1" in str(inst.get("url") or ""):
+                        eff_instance = str(inst.get("instanceId") or eff_instance)
+                        break
+        except Exception:
+            pass
+
+    # Patch the bot's modelSelection BEFORE creating the new task thread so the task inherits the valid instance!
+    if eff_instance and eff_model:
+        internal_call("PATCH", f"/api/bots/{bid}", {
+            "modelSelection": {"instanceId": eff_instance, "model": eff_model}
+        }, timeout=8.0)
+
     # Create an isolated task thread for clean delegation tracking
     thread_id = ""
-    st_t, t_res = internal_call("POST", f"/api/bots/{bid}/tasks", {"title": task[:64] or "Assimilis task"}, timeout=10.0)
+    task_body: dict[str, Any] = {"title": task[:64] or "Assimilis task"}
+    if eff_instance and eff_model:
+        task_body["modelSelection"] = {"instanceId": eff_instance, "model": eff_model}
+    st_t, t_res = internal_call("POST", f"/api/bots/{bid}/tasks", task_body, timeout=10.0)
     if st_t in (200, 201) and isinstance(t_res, dict):
         task_obj = t_res.get("task") if isinstance(t_res.get("task"), dict) else t_res
         thread_id = str(task_obj.get("threadId") or task_obj.get("id") or "")
-
-    if instance_id and model_id:
-        internal_call("PATCH", f"/api/bots/{bid}", {
-            "modelSelection": {"instanceId": instance_id, "model": model_id}
-        }, timeout=8.0)
 
     send_body: dict[str, Any] = {"text": task}
     if thread_id:

@@ -133,7 +133,14 @@
             disc(ex, cy, ew, h, 0);
             put(ex - 1, cy - Math.max(1, h - 1), L);
             if (ew > 2) put(ex - 1, cy - Math.max(1, h - 1) + 1, L);
+            // Subtle Assimilis pixel-visor glint (keeps Roamies pixels & all expressions intact)
+            if (o.faceStyle === 'assimilis') {
+              put(ex + s, cy, L - 1);
+            }
           }
+        }
+        if (o.faceStyle === 'assimilis' && !sm) {
+          put(cx, cy - eh - 1, L);
         }
         return cy + eh + Math.max(2, Math.round((R * 0.12) / P));
       };

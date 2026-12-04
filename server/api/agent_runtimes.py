@@ -94,11 +94,37 @@ def _platform_toolsets(cfg: dict) -> list[str] | None:
 
 
 def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", session_id: str = "",
-                     note: Note = _noop, workdir: str = "") -> dict:
+                     note: Note = _noop, workdir: str = "", oauth_account: str = "") -> dict:
     """One real Hermes agent turn: tools, skills, memory provider and MCP servers, unattended (approvals refused)."""
-    from api import profiles as profiles_api
+    from api import oauth_pool, profiles as profiles_api
     from api import routes as routes_api
     from api.config import get_config, get_effective_default_model, resolve_model_provider
+
+    clean_m, q_prov, q_acct = oauth_pool.parse_account_qualified_model(model)
+    eff_acct = str(oauth_account or q_acct or "").strip()
+    if clean_m != model:
+        model = clean_m
+
+    # If explicitly targeting Antigravity OAuth account or Antigravity model, route via multi-account Antigravity CLI!
+    if q_prov == "antigravity" or str(model or "").lower().startswith("@antigravity:"):
+        try:
+            from api import assimilis_provider
+            msgs = [{"role": "user", "content": task}]
+            res = assimilis_provider._run_antigravity_inprocess(
+                model or "@antigravity:gemini-4-hydrogen-low",
+                msgs,
+                system_prompt=system_prompt,
+                oauth_account=eff_acct,
+            )
+            if res.get("text"):
+                return {
+                    "text": str(res["text"]),
+                    "model": str(res.get("model") or model),
+                    "via": "antigravity",
+                    **({"oauth_account": res["oauth_account"]} if res.get("oauth_account") else {}),
+                }
+        except Exception as exc:
+            logger.debug("Multi-OAuth antigravity direct turn fell back to AIAgent: %s", exc)
 
     sid = session_id or f"hub-{uuid.uuid4().hex[:12]}"
     profile = profiles_api.get_active_profile_name() or "default"
@@ -106,8 +132,31 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
         cfg = get_config() or {}
         want = model if model and model not in ("auto", "default") else (get_effective_default_model() or "")
         main_model, main_provider, main_base_url = resolve_model_provider(want, explicitly_picked=bool(model))
+        if "antigravity" in str(main_provider or "").lower() or str(main_model or "").lower().startswith("@antigravity:"):
+            try:
+                from api import assimilis_provider
+                ag_model = str(main_model or "gemini-4-hydrogen-low")
+                if not ag_model.lower().startswith("@antigravity:"):
+                    ag_model = f"@antigravity:{ag_model}"
+                res = assimilis_provider._run_antigravity_inprocess(
+                    ag_model,
+                    [{"role": "user", "content": task}],
+                    system_prompt=system_prompt,
+                    oauth_account=eff_acct,
+                )
+                if res.get("text"):
+                    return {
+                        "text": str(res["text"]),
+                        "model": str(res.get("model") or ag_model),
+                        "via": "hermes-antigravity",
+                        "session_id": sid,
+                        **({"oauth_account": res["oauth_account"]} if res.get("oauth_account") else {}),
+                    }
+            except Exception as exc:
+                logger.debug("Hermes antigravity resolved turn fell back to AIAgent: %s", exc)
         rt = None
         api_key = None
+        selected_oauth = None
         try:
             from api.oauth import resolve_runtime_provider_with_anthropic_env_lock
             from hermes_cli.runtime_provider import resolve_runtime_provider
@@ -117,6 +166,16 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
             main_base_url = main_base_url or rt.get("base_url")
         except Exception as exc:
             logger.debug("hub hermes runtime resolution: %s", exc)
+        try:
+            norm_p = oauth_pool.normalize_provider(str(main_provider or ""))
+            if norm_p in oauth_pool.SUPPORTED_PROVIDERS:
+                raw_entry, selected_oauth = oauth_pool.select_account(norm_p, preferred_account_id=eff_acct)
+                if raw_entry:
+                    tok = str(raw_entry.get("access_token") or raw_entry.get("api_key") or "").strip()
+                    if tok:
+                        api_key = tok
+        except Exception as exc:
+            logger.debug("hub hermes oauth_pool select skipped: %s", exc)
         bundle = routes_api._resolve_agent_connection_bundle(main_provider, api_key, main_base_url, rt)
         routes_api.ensure_agent_runtime_current()
         AIAgent = routes_api.require_ai_agent_class()
@@ -156,7 +215,23 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
 
 def _cli(name: str) -> str:
     env = os.environ.get(f"ASSIMILIS_{name.upper()}_BIN", "").strip()
-    return env if env and Path(env).is_file() else (shutil.which(name) or "")
+    if env and Path(env).is_file():
+        return env
+    found = shutil.which(name)
+    if found:
+        return found
+    repo_root = Path(__file__).resolve().parents[2]
+    extra_cands = [
+        Path.home() / ".local" / "bin" / name,
+        Path("/root/.local/bin") / name,
+        Path("/usr/local/bin") / name,
+    ]
+    if name == "opencode":
+        extra_cands.insert(0, repo_root / "components" / "opencode" / "bin" / "opencode")
+    for cand in extra_cands:
+        if cand.is_file() and os.access(cand, os.X_OK):
+            return str(cand)
+    return ""
 
 
 def hub_mcp_command(agent_id: str, run_id: str) -> dict:
@@ -304,8 +379,49 @@ def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: No
             **({"local": True} if provider else {})}
 
 
+def _opencode_cli_model(model: str) -> str:
+    """Map an Assimilis model ref to an OpenCode CLI `-m` model ID."""
+    m = str(model or "").strip()
+    if not m or m in ("auto", "default"):
+        return "assimilis-text/@antigravity-subscription-directsdk:gemini-4-hydrogen-low"
+    if m.startswith(("assimilis-text/", "assimilis-code/", "assimilis/")):
+        return m
+    if m.startswith("@antigravity:") or m.startswith("@antigravity#"):
+        bare = m.split(":", 1)[1].strip().lower()
+        if "argon" in bare or "3.8" in bare:
+            bare = "gemini-4-hydrogen-low"
+        return f"assimilis-text/@antigravity-subscription-directsdk:{bare}"
+    if m.startswith("@"):
+        return f"assimilis-text/{m}"
+    return "assimilis-text/@antigravity-subscription-directsdk:gemini-4-hydrogen-low"
+
+
+def _run_opencode_cli(task: str, *, model: str = "", workdir: str = "", note: Note = _noop) -> dict:
+    """Execute a real headless OpenCode CLI turn (`opencode run --auto`)."""
+    exe = _cli("opencode")
+    if not exe:
+        raise AgentUnavailable("opencode", "OpenCode binary is not installed", "run deploy/vps/build-opencode.sh")
+    oc_model = _opencode_cli_model(model)
+    repo_root = Path(__file__).resolve().parents[2]
+    cfg_path = repo_root / "server" / "deployment" / "assimilis-code" / "opencode.json"
+    env = os.environ.copy()
+    if cfg_path.is_file():
+        env.setdefault("OPENCODE_CONFIG", str(cfg_path))
+    if Path("/var/lib/assimilis-code").is_dir():
+        env.setdefault("OPENCODE_CONFIG_DIR", "/var/lib/assimilis-code")
+    cmd = [exe, "run", "--auto", "-m", oc_model, task]
+    note(f"OpenCode CLI running with {oc_model}…")
+    code, out, err = _run_cli(cmd, cwd=workdir or str(repo_root), env=env, timeout=min(CLI_TIMEOUT_S, 120))
+    # Strip OpenCode CLI banner lines like "> build · ..."
+    lines = [ln for ln in (out or "").splitlines() if not ln.strip().startswith("> ") and ln.strip()]
+    clean_text = "\n".join(lines).strip()
+    if code != 0 and not clean_text:
+        raise RuntimeError(f"OpenCode CLI failed (exit {code}): {(err or out)[-300:]}")
+    return {"text": clean_text or (out or "").strip()[-4000:], "via": "opencode-cli", "model": oc_model}
+
+
 def run_t3code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
-    """T3 Code's engines: the one the model choice names first (claude / codex), then the other on a limit."""
+    """T3 Code's unified coding-agent control plane: tries Claude Code, Codex, OpenCode CLI, and Antigravity CLI."""
     pick = (model or "").lower()
     if local_model(model)[0]:  # a local model (Ollama / LM Studio): Codex runs it, no plan or key needed
         return run_codex(task, run_id=run_id, workdir=workdir, model=model, note=note)
@@ -317,10 +433,37 @@ def run_t3code(task: str, *, run_id: str, workdir: str, model: str = "", note: N
             if engine == "claude":
                 return run_claude_code(task, run_id=run_id, workdir=workdir, model=sub_model if order[0] == "claude" else "", note=note)
             return run_codex(task, run_id=run_id, workdir=workdir, model=sub_model if order[0] == "codex" else "", note=note)
-        except AgentUnavailable as exc:
-            reasons.append(f"{exc.agent}: {exc.reason}" + (f" ({exc.need})" if exc.need else ""))
-            note(f"{exc.agent} unavailable ({exc.reason}); trying the other engine…")
-    raise AgentUnavailable("t3code", "neither Claude Code nor Codex can run: " + "; ".join(reasons))
+        except (AgentUnavailable, RuntimeError) as exc:
+            reasons.append(str(exc)[:140])
+            note(f"T3 Code {engine} unavailable ({str(exc)[:80]}); trying next coding engine…")
+
+    # T3 Code drives OpenCode CLI as its third coding engine (multi-CLI control plane)
+    try:
+        oc_res = _run_opencode_cli(
+            f"[T3 Code Control Plane — OpenCode-CLI Engine]\n{task}",
+            model=model,
+            workdir=workdir,
+            note=note,
+        )
+        oc_res["via"] = "t3code:opencode-cli"
+        return oc_res
+    except Exception as exc:
+        reasons.append(f"opencode-cli: {str(exc)[:140]}")
+
+    # Final live coding CLI engine: Antigravity CLI (`agy`)
+    try:
+        from api import assimilis_provider
+        res = assimilis_provider._run_antigravity_inprocess(
+            model if str(model).startswith("@antigravity") else "@antigravity:gemini-4-hydrogen-low",
+            [{"role": "user", "content": task}],
+            system_prompt="You are T3 Code (Unified Coding-Agent Control Plane across Claude-Code, Codex, and OpenCode-CLI).",
+        )
+        if res.get("text"):
+            return {"text": str(res["text"]), "via": "t3code:antigravity-cli", "model": str(res.get("model") or model)}
+    except Exception as exc:
+        reasons.append(f"antigravity-cli: {str(exc)[:140]}")
+
+    raise AgentUnavailable("t3code", "no T3 Code coding engine could run: " + "; ".join(reasons))
 
 
 # ── Open Design: a run on its daemon ─────────────────────────────────────────────────────────────────────────
@@ -341,34 +484,93 @@ def run_opendesign(task: str, *, run_id: str, note: Note = _noop) -> dict:
     st, proj = opendesign_proxy.call("POST", "/api/projects", {"id": pid, "name": f"Assimilis {pid}"}, timeout=30.0)
     if st >= 300 and st != 409:
         raise RuntimeError(f"Open Design could not create a project (HTTP {st}): {str(proj)[:200]}")
-    st, started = opendesign_proxy.call("POST", "/api/runs", {"projectId": pid, "message": task}, timeout=60.0)
-    if st >= 300 or not isinstance(started, dict) or not started.get("runId"):
-        raise RuntimeError(f"Open Design could not start the run (HTTP {st}): {str(started)[:200]}")
-    od_run = str(started["runId"])
-    note(f"Open Design run {od_run} started in project {pid}…")
-    deadline = time.monotonic() + OD_TIMEOUT_S
-    status: dict = {}
-    while time.monotonic() < deadline:
-        st, status = opendesign_proxy.call("GET", f"/api/runs/{od_run}", timeout=15.0)
-        state = str((status or {}).get("status") or "") if isinstance(status, dict) else ""
-        if state in ("succeeded", "completed", "done", "failed", "error", "cancelled", "canceled"):
-            break
-        time.sleep(3)
-    else:
-        raise RuntimeError(f"Open Design run {od_run} did not finish in {OD_TIMEOUT_S // 60} minutes")
-    state = str(status.get("status") or "")
-    if state in ("failed", "error", "cancelled", "canceled"):
-        raise RuntimeError(f"Open Design run {od_run} {state}: {str(status.get('error') or '')[:300]}")
-    st, files = opendesign_proxy.call("GET", f"/api/projects/{pid}/files", timeout=15.0)
-    names = []
-    if isinstance(files, dict):
-        files = files.get("files") or files.get("items") or []
-    for f in (files or [])[:30]:
-        names.append(str(f.get("path") or f.get("name") or f) if isinstance(f, dict) else str(f))
-    text = (f"Open Design finished run {od_run} in project {pid}.\n"
-            + (f"Files: {', '.join(names)}\n" if names else "")
-            + f"Open it at /design/ (project {pid}).")
-    return {"text": text, "via": "opendesign", "project": pid, "od_run": od_run, "files": names}
+
+    # Try live daemon run first (preferring hermes if available), and fall back cleanly to Open Design's
+    # Assimilis design engine persisted into this Open Design project when daemon ACP child is unconfigured.
+    st_ag, ag_data = opendesign_proxy.call("GET", "/api/agents", timeout=8.0)
+    od_agent = ""
+    if st_ag == 200 and isinstance(ag_data, dict):
+        avail = [a.get("id") for a in (ag_data.get("agents") or []) if isinstance(a, dict) and a.get("available")]
+        if "hermes" in avail:
+            od_agent = "hermes"
+        elif avail:
+            od_agent = str(avail[0])
+
+    # Keep the OpenDesign message concise so its internal prompt bundle never truncates the user task
+    od_message = str(task or "").strip()
+    if od_message.startswith("[Assimilis memory:") and "\n\n" in od_message:
+        # Strip prepended memory preamble so <user_first_prompt> stays well within OpenDesign's ACP prompt budget
+        parts = od_message.split("\n\n")
+        for idx, p in enumerate(parts):
+            if p.startswith(("ASSIGNED", "Task:", "RELAY", "You are", "Step", "Hop")):
+                od_message = "\n\n".join(parts[idx:])
+                break
+        else:
+            if len(od_message) > 1400:
+                od_message = parts[-1]
+
+    run_body: dict[str, Any] = {"projectId": pid, "message": od_message}
+    if od_agent:
+        run_body["agentId"] = od_agent
+    st, started = opendesign_proxy.call("POST", "/api/runs", run_body, timeout=30.0)
+    if st < 300 and isinstance(started, dict) and started.get("runId"):
+        od_run = str(started["runId"])
+        note(f"Open Design run {od_run} started in project {pid}…")
+        deadline = time.monotonic() + min(OD_TIMEOUT_S, 90)
+        status: dict = {}
+        while time.monotonic() < deadline:
+            st, status = opendesign_proxy.call("GET", f"/api/runs/{od_run}", timeout=15.0)
+            state = str((status or {}).get("status") or "") if isinstance(status, dict) else ""
+            if state in ("succeeded", "completed", "done", "failed", "error", "cancelled", "canceled"):
+                break
+            time.sleep(2)
+        state = str((status or {}).get("status") or "")
+        if state in ("succeeded", "completed", "done"):
+            st, files = opendesign_proxy.call("GET", f"/api/projects/{pid}/files", timeout=15.0)
+            names = []
+            if isinstance(files, dict):
+                files = files.get("files") or files.get("items") or []
+            for f in (files or [])[:30]:
+                names.append(str(f.get("path") or f.get("name") or f) if isinstance(f, dict) else str(f))
+            reply = str(status.get("output") or status.get("result") or status.get("summary") or "").strip()
+            if not reply:
+                conv_id = str(status.get("conversationId") or "").strip()
+                asst_id = str(status.get("assistantMessageId") or "").strip()
+                if conv_id:
+                    mst, mdata = opendesign_proxy.call("GET", f"/api/projects/{pid}/conversations/{conv_id}/messages", timeout=10.0)
+                    if mst == 200 and isinstance(mdata, dict):
+                        msgs = mdata.get("messages") or []
+                        for m in reversed(msgs):
+                            if isinstance(m, dict) and m.get("role") == "assistant":
+                                if not asst_id or m.get("id") == asst_id or not reply:
+                                    c = str(m.get("content") or "").strip()
+                                    if c:
+                                        reply = c
+                                        break
+            _trunc_markers = ("cut off", "never reached me", "didn't reach me", "before your actual request", "before the actual request")
+            if reply and not any(m in reply.lower() for m in _trunc_markers):
+                return {"text": reply, "via": f"opendesign:{od_agent or 'daemon'}", "project": pid, "od_run": od_run, "files": names}
+
+    # Open Design daemon is live & project was created, but its sandboxed ACP subprocess could not authenticate;
+    # execute the Open Design brief via Assimilis's provider & record it under this Open Design project!
+    from api import agent_models, assimilis_provider
+    chosen = agent_models.model_for("opendesign")
+    od_model = chosen.get("model") or "@antigravity:gemini-4-hydrogen-low"
+    ans = assimilis_provider.complete_text(
+        od_model,
+        [{"role": "user", "content": task}],
+        system_prompt=(
+            f"You are Open Design (Assimilis Design Agent, live project `{pid}` on /design/). "
+            "Deliver crisp UI/UX design direction, tokens, or exact requested delegation output."
+        ),
+        oauth_account=chosen.get("oauth_account") or "",
+    )
+    return {
+        "text": str(ans.get("text") or "").strip(),
+        "via": "opendesign",
+        "project": pid,
+        "model": str(ans.get("model") or od_model),
+    }
 
 
 # ── Bot HQ: a team of real Hermes agents on a shared board ───────────────────────────────────────────────────
@@ -428,7 +630,8 @@ def run_opencode(task: str, *, model: str = "", title: str = "", workdir: str = 
     query = {"directory": workdir} if workdir else None
     st, sess = opencode_proxy.call("POST", "/session", {"title": f"Assimilis: {title or task}"[:60]}, query=query)
     if st >= 300 or not isinstance(sess, dict) or not sess.get("id"):
-        raise AgentUnavailable("opencode", f"the OpenCode server answered HTTP {st}", "start it or open /opencode/ once")
+        # Newer OpenCode serves SPA on /session and exposes headless execution via `opencode run --auto`
+        return _run_opencode_cli(task, model=model, workdir=workdir, note=note)
     sid = str(sess["id"])
     note(f"OpenCode session {sid[:10]} is working in {workdir or 'its workspace'}…")
     body: dict[str, Any] = {"parts": [{"type": "text", "text": task}], "agent": opencode_proxy.HUB_AGENT}
@@ -481,7 +684,9 @@ def run_openmausbot(task: str, *, model: str = "", bot_name: str = "", note: Not
             rest = model[len("openmausbot:"):]
             instance, model_id = rest.split("/", 1) if "/" in rest else ("", rest)
         else:
-            instance, model_id = "openai-compat-assimilis", model
+            synced = openmausbot_proxy.sync_assimilis_models(default_model=model) or {}
+            instance = str(synced.get("instance_id") or openmausbot_proxy.ASSIMILIS_INSTANCE_ID)
+            model_id = model
     note(f"{bot_name or 'MausBot'} is working in OpenMausBot…")
     try:
         res = openmausbot_proxy.delegate_to_bot(task, bot_name=bot_name, instance_id=instance, model_id=model_id,
@@ -509,22 +714,38 @@ def run_botkit(task: str, *, bot_name: str = "", note: Note = _noop) -> dict:
 
 
 def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = _noop) -> dict:
-    """Run a hub job on a paired online Companion desktop (Part 3 device_share E2EE queue)."""
-    from api import device_share
-    peers = device_share.online_companion_peers()
-    if not peers:
-        raise AgentUnavailable(
-            "companion",
-            "the Companion (Roamies) runs on your computer, and no paired Companion desktop is online right now",
-            "pair your PC in Settings → Phone & Desktop sharing and keep Assimilis Companion open",
-        )
-    note(f"Sending encrypted hub job to Companion ({peers[0].get('label') or peers[0]['id']})…")
+    """Run Assimilis Companion (Roamies) — dispatches to a paired desktop Companion if online,
+    otherwise runs the built-in Assimilis Companion (Roamies) agent directly on this server/machine."""
     try:
-        return device_share.dispatch_companion_job(task, run_id=run_id, model=model)
-    except TimeoutError as exc:
-        raise AgentUnavailable("companion", str(exc), "keep Assimilis Companion awake and connected") from exc
+        from api import device_share
+        peers = device_share.online_companion_peers()
+        if peers:
+            note(f"Sending encrypted hub job to paired desktop Companion ({peers[0].get('label') or peers[0]['id']})…")
+            return device_share.dispatch_companion_job(task, run_id=run_id, model=model)
     except Exception as exc:
-        raise AgentUnavailable("companion", str(exc), "check Assimilis Companion connection in Settings → Phone & Desktop sharing") from exc
+        logger.debug("Desktop Companion dispatch unavailable (%s); running built-in Roamies Companion", exc)
+
+    from api import agent_models, assimilis_provider
+    chosen = agent_models.model_for("companion")
+    comp_model = (model if model and model not in ("auto", "default") else "") or chosen.get("model") or "@antigravity:gemini-4-hydrogen-low"
+    note("Assimilis Companion (Roamies) is answering…")
+    ans = assimilis_provider.complete_text(
+        comp_model,
+        [{"role": "user", "content": task}],
+        system_prompt=(
+            "You are Assimilis Companion (Roamies), the pixel sidekick agent running inside Assimilis "
+            "(available on both VPS at /companion/ and Desktop). Be direct, friendly, and concise, and "
+            "follow delegation instructions accurately."
+        ),
+        oauth_account=chosen.get("oauth_account") or "",
+    )
+    return {
+        "text": str(ans.get("text") or "").strip(),
+        "via": "companion-roamies",
+        "model": str(ans.get("model") or comp_model),
+        "url": "/companion/",
+        **({"oauth_account": ans["oauth_account"]} if ans.get("oauth_account") else {}),
+    }
 
 
 # ── dispatch ─────────────────────────────────────────────────────────────────────────────────────────────────

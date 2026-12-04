@@ -582,17 +582,35 @@ def _synthesize_with_manager(
 
 # ── Helpers for Single-Agent Execution ───────────────────────────────────────
 
-def _effective_model_for(agent_id: str, override: str = "") -> str:
-    if override and override.strip():
-        return override.strip()
+def _effective_model_for(agent_id: str, override: str = "", oauth_account: str = "") -> str:
+    chosen_m = override.strip() if override and override.strip() else ""
+    chosen_acct = oauth_account.strip() if oauth_account and oauth_account.strip() else ""
+    chosen_prov = ""
     try:
         from api import agent_models
         saved = agent_models.model_for(agent_id)
-        if saved and saved.get("model"):
-            return str(saved["model"])
+        if saved:
+            if not chosen_m and saved.get("model"):
+                chosen_m = str(saved["model"])
+            if not chosen_prov and saved.get("provider"):
+                chosen_prov = str(saved["provider"])
+            if not chosen_acct and saved.get("oauth_account"):
+                chosen_acct = str(saved["oauth_account"])
     except Exception:
         pass
-    return "auto"
+    if not chosen_m:
+        chosen_m = "auto"
+    if chosen_acct and chosen_acct != "auto" and chosen_m != "auto" and "#" not in chosen_m:
+        try:
+            from api import oauth_pool
+            if chosen_m.startswith("@") and ":" in chosen_m:
+                p_part, bare = chosen_m[1:].split(":", 1)
+                return oauth_pool.format_account_qualified_model(p_part, chosen_acct, bare)
+            if chosen_prov:
+                return oauth_pool.format_account_qualified_model(chosen_prov, chosen_acct, chosen_m)
+        except Exception:
+            pass
+    return chosen_m
 
 
 def _save_opendesign_brief(task: str, content: str, model_used: str) -> str:
@@ -943,6 +961,7 @@ def delegate(
     bots: list[str] | None = None,
     mode: str = "handoff",
     model: str = "",
+    oauth_account: str = "",
     context: str = "",
     show_panel: bool = False,
     delegated_by: str = "assimilis",
@@ -964,7 +983,7 @@ def delegate(
         agent_id = resolved
 
     spec = agent_registry.AGENT_BY_ID[agent_id]
-    chosen_model = _effective_model_for(agent_id, override=model)
+    chosen_model = _effective_model_for(agent_id, override=model, oauth_account=oauth_account)
     full_prompt = f"{clean_task}\n\nAdditional context:\n{context.strip()}" if context and context.strip() else clean_task
     started = time.monotonic()
     delegation_id = "del_" + uuid.uuid4().hex[:12]
@@ -1301,3 +1320,227 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
             _emit("run.completed", _copy_run(run_obj))
 
     return {"ok": True, "run_id": run_id, "step_id": step_id, "run": _copy_run(run_obj)}, 200
+
+
+# ── Sequential Multi-Agent Relay Delegation & Manager Verification Audit ─────
+
+MULTI_BOT_ROLES: dict[str, list[str]] = {
+    "bothq": ["Lead", "Coder", "Researcher", "Reviewer"],
+    "openmausbot": ["Personal-Bot", "Research-Bot", "Routine-Bot"],
+    "botkit": ["Bot-Mode", "Email-Drafts", "Remote-CUA"],
+    "t3code": ["Claude-Code", "Codex", "OpenCode-CLI"],
+}
+
+
+def build_relay_prompt(manager_id: str, chain: list[str]) -> str:
+    """Build the human-readable test prompt given to the selected Manager agent."""
+    mgr_lbl = agent_registry.AGENT_BY_ID.get(manager_id, {}).get("label", manager_id)
+    lines = [
+        f"ASSIMILIS MULTI-AGENT RELAY DELEGATION TEST (Manager: {mgr_lbl})",
+        "",
+        "Rules:",
+        "1. You (the Manager) start by outputting number 1 along with your agent name and role.",
+        "2. Pass the baton sequentially to the next agent in the chain so each agent outputs the next number (2, 3, 4, ...).",
+        "3. Any multi-bot / multi-agent system MUST output each bot's ROLE alongside its assigned number.",
+        "4. Every hop runs on that agent's REAL runtime (never simulate an offline agent; report UNAVAILABLE honestly).",
+        "5. After the final agent responds, audit all hops and compile a Final Delegation Verification Report.",
+        "",
+        "Assigned Relay Sequence:",
+    ]
+    for idx, aid in enumerate(chain, start=1):
+        spec = agent_registry.AGENT_BY_ID.get(aid, {"label": aid})
+        roles = MULTI_BOT_ROLES.get(aid)
+        role_hint = f" [MULTI-BOT: must output roles {', '.join(roles)} with #{idx}]" if roles else ""
+        lines.append(f"  #{idx} -> {spec['label']} ({aid}){role_hint}")
+    return "\n".join(lines)
+
+
+def relay_run(
+    *,
+    manager: str = "hermes",
+    agents: list[str] | None = None,
+    model: str = "",
+    context: str = "",
+) -> tuple[dict[str, Any], int]:
+    """Run a verified sequential delegation relay (1 -> 2 -> ... -> N -> Manager Audit Report).
+
+    Every hop dispatches through the real agent runtime (`agent_runtimes.run`) via the
+    Assimilis agent messenger bus, logs full auditable evidence, and asks the Manager to
+    verify every number and multi-bot role before emitting the final report.
+    """
+    from api import agent_messenger
+
+    mgr_id = agent_registry.resolve_agent_id(manager) or get_manager() or "hermes"
+    if mgr_id not in agent_registry.AGENT_BY_ID:
+        mgr_id = "hermes"
+
+    if agents:
+        chain: list[str] = [mgr_id]
+        for raw in agents:
+            aid = agent_registry.resolve_agent_id(str(raw or ""))
+            if aid and aid not in chain and agent_registry.AGENT_BY_ID.get(aid, {}).get("delegatable"):
+                chain.append(aid)
+    else:
+        others = [a["id"] for a in agent_registry.AGENTS if a.get("delegatable") and a["id"] != mgr_id]
+        chain = [mgr_id, *others]
+
+    relay_id = "relay_" + uuid.uuid4().hex[:10]
+    master_prompt = build_relay_prompt(mgr_id, chain)
+    started_mono = time.monotonic()
+    hops: list[dict[str, Any]] = []
+    prior_summary: list[str] = []
+
+    for idx, aid in enumerate(chain, start=1):
+        spec = agent_registry.AGENT_BY_ID[aid]
+        roles = MULTI_BOT_ROLES.get(aid)
+        next_agent = chain[idx] if idx < len(chain) else None
+        next_lbl = agent_registry.AGENT_BY_ID[next_agent]["label"] if next_agent else "Manager (Final Audit)"
+        hop_t0 = time.monotonic()
+
+        if roles:
+            role_inst = (
+                f"You are a MULTI-BOT system ({spec['label']}). Output your assigned number `{idx}` "
+                f"alongside EACH of your internal bot roles ({', '.join(roles)}) — e.g. "
+                + ", ".join(f"`{idx} - {r}`" for r in roles)
+                + "."
+            )
+        else:
+            role_inst = f"Output your assigned number `{idx}` and your agent role (`{spec['label']}`)."
+
+        hop_prompt = (
+            f"[RELAY {relay_id} | STEP {idx} of {len(chain)}]\n"
+            f"Assigned Number: {idx}\n"
+            f"{role_inst}\n"
+            f"Then acknowledge handoff to: {next_lbl}.\n"
+            f"Keep your response concise (under 6 lines).\n"
+            + (f"\nPrevious hops received:\n" + "\n".join(prior_summary[-6:]) if prior_summary else "")
+            + (f"\n\nExtra context: {context}" if context else "")
+        )
+
+        sender = chain[idx - 2] if idx > 1 else "owner"
+        msg_res, msg_code = agent_messenger.send_message(
+            to_agent=aid,
+            from_agent=sender,
+            kind="relay",
+            text=hop_prompt,
+            thread_id=relay_id,
+            auto_reply=True,
+            model=model,
+        )
+        msg_obj = msg_res.get("message") or {}
+        deleg_obj = msg_res.get("delegation") or {}
+        reply_txt = str(msg_obj.get("reply") or deleg_obj.get("text") or "").strip()
+        ok = bool(msg_res.get("ok")) and bool(reply_txt)
+        err = str(msg_res.get("error") or deleg_obj.get("error") or "")
+
+        # Deterministic verification checks on the real agent's raw output
+        has_number = bool(re.search(rf"(?<!\d){idx}(?!\d)", reply_txt)) if reply_txt else False
+        matched_roles: list[str] = []
+        if roles and reply_txt:
+            low = reply_txt.lower()
+            for r in roles:
+                if r.lower() in low or r.split("-")[0].lower() in low:
+                    matched_roles.append(r)
+
+        hop_entry = {
+            "number": idx,
+            "agent": aid,
+            "agent_label": spec["label"],
+            "multi_agent": bool(roles),
+            "expected_roles": roles or [spec["label"]],
+            "matched_roles": matched_roles if roles else ([spec["label"]] if has_number else []),
+            "from_agent": sender,
+            "next_agent": next_agent or f"{mgr_id} (audit)",
+            "ok": ok,
+            "verified_number": has_number,
+            "verified_roles": (len(matched_roles) >= 1) if roles else has_number,
+            "via": str(deleg_obj.get("via") or ""),
+            "model_used": str(deleg_obj.get("model") or deleg_obj.get("model_used") or ""),
+            "oauth_account": deleg_obj.get("oauth_account") or (msg_obj.get("reply_meta") or {}).get("oauth_account"),
+            "message_id": str(msg_obj.get("id") or ""),
+            "delegation_id": str(deleg_obj.get("id") or ""),
+            "output": reply_txt[:1500],
+            "error": err[:300],
+            "elapsed_ms": int((time.monotonic() - hop_t0) * 1000),
+            "timestamp": _utc_now(),
+        }
+        hops.append(hop_entry)
+        if ok:
+            prior_summary.append(f"#{idx} {spec['label']} ({hop_entry['via'] or 'runtime'}): {reply_txt[:180]}")
+        else:
+            prior_summary.append(f"#{idx} {spec['label']}: UNAVAILABLE/ERROR ({err[:120]})")
+
+    # Manager Final Audit & Report
+    passed = [h for h in hops if h["ok"] and h["verified_number"]]
+    failed = [h for h in hops if not (h["ok"] and h["verified_number"])]
+    audit_lines = [
+        f"Relay ID: {relay_id}",
+        f"Manager: {agent_registry.AGENT_BY_ID[mgr_id]['label']} ({mgr_id})",
+        f"Verified Hops: {len(passed)}/{len(hops)}",
+        "",
+        "Hop-by-Hop Evidence:",
+    ]
+    for h in hops:
+        st = "PASS" if (h["ok"] and h["verified_number"]) else "FAIL/UNAVAILABLE"
+        role_str = f" roles={h['matched_roles']}" if h["multi_agent"] else ""
+        audit_lines.append(
+            f"- #{h['number']} {h['agent_label']} ({h['agent']}): {st} | via={h['via'] or '-'} | "
+            f"model={h['model_used'] or '-'}{role_str} | "
+            + (f"output={h['output'][:140]!r}" if h["ok"] else f"error={h['error'][:140]!r}")
+        )
+    audit_digest = "\n".join(audit_lines)
+
+    mgr_report = ""
+    try:
+        mgr_res, _ = delegate(
+            mgr_id,
+            (
+                f"You are the Manager ({agent_registry.AGENT_BY_ID[mgr_id]['label']}). "
+                f"Audit the completed multi-agent relay delegation test `{relay_id}` below and write a crisp "
+                f"Final Delegation Verification Report confirming which agents passed with their exact number "
+                f"(and multi-bot roles) and which agents failed or were unavailable.\n\n{audit_digest}"
+            ),
+            mode="handoff",
+            model=model,
+            delegated_by="relay-audit",
+        )
+        mgr_report = str(mgr_res.get("text") or mgr_res.get("output") or "").strip()
+    except Exception as exc:
+        mgr_report = f"(Manager report generation fallback: {exc})\n\n{audit_digest}"
+
+    total_ms = int((time.monotonic() - started_mono) * 1000)
+    result = {
+        "ok": len(passed) > 0,
+        "all_passed": len(passed) == len(hops),
+        "relay_id": relay_id,
+        "manager": mgr_id,
+        "manager_label": agent_registry.AGENT_BY_ID[mgr_id]["label"],
+        "prompt": master_prompt,
+        "total_hops": len(hops),
+        "passed_hops": len(passed),
+        "failed_hops": len(failed),
+        "hops": hops,
+        "audit_digest": audit_digest,
+        "manager_report": mgr_report,
+        "elapsed_ms": total_ms,
+        "completed_at": _utc_now(),
+    }
+    try:
+        _append_log({
+            "id": relay_id,
+            "agent": mgr_id,
+            "agent_label": f"Relay Test ({len(passed)}/{len(hops)} passed)",
+            "manager": mgr_id,
+            "manager_label": agent_registry.AGENT_BY_ID[mgr_id]["label"],
+            "agents": chain,
+            "category": "relay",
+            "task": f"Multi-Agent Relay Test ({len(chain)} agents)",
+            "ok": result["ok"],
+            "via": "relay",
+            "elapsed_ms": total_ms,
+            "created_at": result["completed_at"],
+            "preview": f"{len(passed)}/{len(hops)} hops verified",
+        })
+    except Exception:
+        pass
+    return result, 200

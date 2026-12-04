@@ -6,6 +6,7 @@ StopWhenUnneeded=yes
 
 [Service]
 Environment=HOME=/var/lib/assimilis-code OPENCODE_CONFIG=/opt/assimilis/server/deployment/assimilis-code/opencode.json OPENCODE_CONFIG_DIR=/var/lib/assimilis-code
+EnvironmentFile=-/var/lib/assimilis-code/server-password.env
 StateDirectory=assimilis-code
 WorkingDirectory=/opt/assimilis
 # The headless API only: the World draws Assimilis Code itself and reaches it through /api/opencode (loopback).

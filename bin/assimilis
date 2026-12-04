@@ -170,7 +170,7 @@ T() { tmux -S "$SOCKET" "$@"; }
 if ! T has-session -t "=$SESSION" 2>/dev/null; then
   T new-session -d -s "$SESSION" -n assimilis -c "$REPO_ROOT" -x 140 -y 36 "$PANE_SCRIPT"
 fi
-for o in 'remain-on-exit on' 'destroy-unattached off' 'history-limit 50000' 'automatic-rename off'; do
+for o in 'remain-on-exit on' 'destroy-unattached off' 'history-limit 50000' 'automatic-rename off' 'mouse on'; do
   T set-option -t "$SESSION" $o 2>/dev/null || true
 done
 if [ "$(T display-message -p -t "$SESSION:0.0" '#{pane_dead}' 2>/dev/null || echo 0)" = "1" ]; then

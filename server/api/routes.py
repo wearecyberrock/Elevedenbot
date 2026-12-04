@@ -16677,6 +16677,39 @@ def handle_get(handler, parsed) -> bool:
         # Assimilis V2: the model each agent uses (api/agent_models.py).
         from api import agent_models
         return j(handler, agent_models.load())
+    if parsed.path == "/api/oauth/pool":
+        from api import oauth_pool
+        return j(handler, oauth_pool.list_pool(), extra_headers={"Cache-Control": "no-store"})
+    if parsed.path == "/api/oauth/pool/poll":
+        from api import oauth_pool
+        fid = (parse_qs(parsed.query).get("flow_id") or [""])[0]
+        try:
+            return j(handler, oauth_pool.poll_add_account(fid), extra_headers={"Cache-Control": "no-store"})
+        except KeyError as e:
+            return bad(handler, str(e), 404)
+        except ValueError as e:
+            return bad(handler, str(e), 400)
+    if parsed.path == "/api/agent-bus/messages":
+        from api import agent_messenger
+        qs = parse_qs(parsed.query)
+        try:
+            lim = int((qs.get("limit") or ["80"])[0])
+        except ValueError:
+            lim = 80
+        return j(handler, agent_messenger.list_state(
+            thread_id=(qs.get("thread_id") or [""])[0],
+            agent=(qs.get("agent") or [""])[0],
+            limit=lim,
+        ))
+    if parsed.path == "/api/agent-bus/token":
+        from api import agent_messenger
+        return j(handler, agent_messenger.reveal_inbound_token(), extra_headers={"Cache-Control": "no-store"})
+    if parsed.path == "/api/memory/gdrive":
+        from api import gdrive_memory
+        return j(handler, gdrive_memory.status())
+    if parsed.path == "/api/clis/status":
+        from api import cli_installer
+        return j(handler, cli_installer.list_clis(), extra_headers={"Cache-Control": "no-store"})
     if parsed.path == "/api/hud/poll":
         # Assimilis V2: open Core screens pick up hologram panels the AI summoned (api/hud_panels.py).
         from api import hud_panels
@@ -16818,6 +16851,39 @@ def handle_get(handler, parsed) -> bool:
             )
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
+
+    if parsed.path in ("/companion", "/companion/", "/companion.html"):
+        comp_path = (Path(__file__).parent.parent / "static" / "companion.html").resolve()
+        if comp_path.is_file():
+            handler._frame_same_origin_preset = True
+            content = comp_path.read_text(encoding="utf-8")
+            csrf_token = ""
+            try:
+                from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
+                if is_auth_enabled():
+                    cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
+                    if cookie_val and verify_session(cookie_val):
+                        csrf_token = csrf_token_for_session(cookie_val) or ""
+            except Exception:
+                csrf_token = ""
+            cfg_tag = f'<script>window.__HERMES_CONFIG__={json.dumps({"csrfToken": csrf_token})};</script>'
+            content = content.replace("</head>", cfg_tag + "\n</head>", 1)
+            return t(handler, content, content_type="text/html; charset=utf-8")
+    if parsed.path.startswith("/companion/roamies/"):
+        rel = parsed.path[len("/companion/roamies/"):].lstrip("/")
+        roamies_dir = (Path(__file__).resolve().parents[2] / "roamies" / "showcase" / "roamies").resolve()
+        target = (roamies_dir / rel).resolve()
+        if target.is_file() and str(target).startswith(str(roamies_dir) + os.sep):
+            ctype = "application/javascript; charset=utf-8" if target.suffix == ".js" else "application/octet-stream"
+            data = target.read_bytes()
+            handler.send_response(200)
+            handler.send_header("Content-Type", ctype)
+            handler.send_header("Content-Length", str(len(data)))
+            handler.send_header("Cache-Control", "no-cache")
+            _security_headers(handler)
+            handler.end_headers()
+            handler.wfile.write(data)
+            return True
 
     if parsed.path in ("/bothq", "/bothq/", "/bothq.html"):
         bothq_path = (Path(__file__).parent.parent / "static" / "bothq.html").resolve()
@@ -18994,6 +19060,22 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"error": "Not JSON"}, status=400)
         payload, status = hud_panels.summon(sent)
         return j(handler, payload, status=status)
+    if parsed.path == "/api/public/agent-bus/inbound":
+        # External Assimilis peer inbound text/command/media endpoint (Bearer token auth).
+        from api import agent_messenger
+        try:
+            n = int(handler.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = 0
+        if n > 20 * 1024 * 1024:
+            handler.close_connection = True
+            return j(handler, {"error": "Payload too large"}, status=413)
+        try:
+            sent = json.loads(handler.rfile.read(n) or b"{}") if n > 0 else {}
+        except ValueError:
+            return j(handler, {"error": "Not JSON"}, status=400)
+        payload, status = agent_messenger.handle_inbound_peer(handler.headers, sent)
+        return j(handler, payload, status=status)
     if parsed.path == "/api/public/holo/browser":
         # Assimilis V2: the Hermes assimilis_canvas plugin drives a Live Browser tab the owner watches (holo_browser.py).
         # Loopback only, with the HUD token, browsing ops only.
@@ -19633,6 +19715,79 @@ def handle_post(handler, parsed) -> bool:
 
         b = body if isinstance(body, dict) else {}
         payload, status = agent_delegation.record_external_event(b)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/relay":
+        # Assimilis V4: sequential multi-agent relay delegation test (1 -> 2 -> ... -> N -> Manager Report).
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.relay_run(
+            manager=str(b.get("manager") or "hermes"),
+            agents=b.get("agents") if isinstance(b.get("agents"), list) else None,
+            model=str(b.get("model") or ""),
+            context=str(b.get("context") or ""),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/oauth/pool/start":
+        from api import oauth_pool
+        try:
+            return j(handler, oauth_pool.start_add_account(body), extra_headers={"Cache-Control": "no-store"})
+        except ValueError as e:
+            return bad(handler, str(e), 400)
+        except RuntimeError as e:
+            return bad(handler, str(e), 500)
+
+    if parsed.path == "/api/oauth/pool/exchange":
+        from api import oauth_pool
+        try:
+            return j(handler, oauth_pool.exchange_add_account(body), extra_headers={"Cache-Control": "no-store"})
+        except ValueError as e:
+            return bad(handler, str(e), 400)
+        except RuntimeError as e:
+            return bad(handler, str(e), 500)
+
+    if parsed.path == "/api/oauth/pool/manage":
+        from api import oauth_pool
+        payload, status = oauth_pool.manage_account(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agent-bus/send":
+        from api import agent_messenger
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_messenger.send_message(
+            to_agent=str(b.get("to") or b.get("to_agent") or ""),
+            text=str(b.get("text") or b.get("message") or ""),
+            from_agent=str(b.get("from") or b.get("from_agent") or "owner"),
+            kind=str(b.get("kind") or "text"),
+            media=b.get("media") if isinstance(b.get("media"), list) else None,
+            thread_id=str(b.get("thread_id") or ""),
+            auto_reply=bool(b.get("auto_reply", True)),
+            model=str(b.get("model") or ""),
+            oauth_account=str(b.get("oauth_account") or ""),
+            context=str(b.get("context") or ""),
+            save_to_gdrive=bool(b.get("save_to_gdrive", False)),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agent-bus/peers":
+        from api import agent_messenger
+        payload, status = agent_messenger.manage_peers(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/memory/gdrive":
+        from api import gdrive_memory
+        payload, status = gdrive_memory.handle(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/clis/install":
+        from api import cli_installer
+        b = body if isinstance(body, dict) else {}
+        status, payload = cli_installer.install_cli(
+            str(b.get("cli") or b.get("id") or ""),
+            async_run=bool(b.get("async", False)),
+        )
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/openmausbot/sync-models":

@@ -40,33 +40,64 @@ from api.streaming import _session_payload_with_full_messages
 logger = logging.getLogger(__name__)
 
 ANTIGRAVITY_MODEL_MAP = {
-    "gemini-4-argon-high": "gemini-4-argon-high",
-    "gemini-4-argon-medium": "gemini-4-argon-medium",
-    "gemini-4-argon-low": "gemini-4-argon-low",
-    "claude-opus-5-5-high": "claude-opus-5-5-high",
-    "claude-opus-5-5-medium": "claude-opus-5-5-medium",
-    "claude-opus-5-5-low": "claude-opus-5-5-low",
-    "claude-sonnet-5-5-high": "claude-sonnet-5-5-high",
-    "claude-sonnet-5-5-medium": "claude-sonnet-5-5-medium",
-    "claude-sonnet-5-5-low": "claude-sonnet-5-5-low",
-    "gemini-3.8-flash-high": "gemini-3.8-flash-high",
-    "gemini-3.8-flash-medium": "gemini-3.8-flash-medium",
-    "gemini-3.8-flash-low": "gemini-3.8-flash-low",
-    "gpt-oss-120b-medium": "gpt-oss-120b-medium",
-    # Display label variants:
-    "gemini 4 argon (high)": "gemini-4-argon-high",
-    "gemini 4 argon (medium)": "gemini-4-argon-medium",
-    "gemini 4 argon (low)": "gemini-4-argon-low",
-    "claude opus 5.5 (high)": "claude-opus-5-5-high",
-    "claude opus 5.5 (medium)": "claude-opus-5-5-medium",
-    "claude opus 5.5 (low)": "claude-opus-5-5-low",
-    "claude sonnet 5.5 (high)": "claude-sonnet-5-5-high",
-    "claude sonnet 5.5 (medium)": "claude-sonnet-5-5-medium",
-    "claude sonnet 5.5 (low)": "claude-sonnet-5-5-low",
-    "gemini 3.8 flash (high)": "gemini-3.8-flash-high",
-    "gemini 3.8 flash (medium)": "gemini-3.8-flash-medium",
-    "gemini 3.8 flash (low)": "gemini-3.8-flash-low",
-    "gpt-oss 120b (medium)": "gpt-oss-120b-medium",
+    # Current Antigravity CLI models (exact labels accepted by `agy --model`)
+    "gemini-4-neon-xhigh": "Gemini 4 Neon (XHigh)",
+    "gemini-4-neon-high": "Gemini 4 Neon (High)",
+    "gemini-4-neon-medium": "Gemini 4 Neon (Medium)",
+    "gemini-4-neon-low": "Gemini 4 Neon (Low)",
+    "gemini-4-carbon-high": "Gemini 4 Carbon (High)",
+    "gemini-4-carbon-medium": "Gemini 4 Carbon (Medium)",
+    "gemini-4-carbon-low": "Gemini 4 Carbon (Low)",
+    "gemini-4-hydrogen-xhigh": "Gemini 4 Hydrogen (XHigh)",
+    "gemini-4-hydrogen-high": "Gemini 4 Hydrogen (High)",
+    "gemini-4-hydrogen-medium": "Gemini 4 Hydrogen (Medium)",
+    "gemini-4-hydrogen-low": "Gemini 4 Hydrogen (Low)",
+    "orchestrator-neon": "Orchestrator (Neon)",
+    "orchestrator-carbon": "Orchestrator (Carbon)",
+    "orchestrator-argon": "Orchestrator (Argon)",
+    "claude-opus-5-5-high": "Claude Opus 5.5 (High)",
+    "claude-opus-5-5-medium": "Claude Opus 5.5 (Medium)",
+    "claude-opus-5-5-low": "Claude Opus 5.5 (Low)",
+    "claude-sonnet-5-5-high": "Claude Sonnet 5.5 (High)",
+    "claude-sonnet-5-5-medium": "Claude Sonnet 5.5 (Medium)",
+    "claude-sonnet-5-5-low": "Claude Sonnet 5.5 (Low)",
+    # Legacy aliases -> current live models so nothing fails with invalid-model
+    "gemini-4-argon-high": "Gemini 4 Neon (High)",
+    "gemini-4-argon-medium": "Gemini 4 Carbon (Medium)",
+    "gemini-4-argon-low": "Gemini 4 Hydrogen (Low)",
+    "gemini-4-argon": "Gemini 4 Carbon (Medium)",
+    "gemini-3.8-flash-high": "Gemini 4 Hydrogen (High)",
+    "gemini-3.8-flash-medium": "Gemini 4 Hydrogen (Medium)",
+    "gemini-3.8-flash-low": "Gemini 4 Hydrogen (Low)",
+    "gpt-oss-120b-medium": "Gemini 4 Carbon (Medium)",
+    # Display label variants
+    "gemini 4 neon (xhigh)": "Gemini 4 Neon (XHigh)",
+    "gemini 4 neon (high)": "Gemini 4 Neon (High)",
+    "gemini 4 neon (medium)": "Gemini 4 Neon (Medium)",
+    "gemini 4 neon (low)": "Gemini 4 Neon (Low)",
+    "gemini 4 carbon (high)": "Gemini 4 Carbon (High)",
+    "gemini 4 carbon (medium)": "Gemini 4 Carbon (Medium)",
+    "gemini 4 carbon (low)": "Gemini 4 Carbon (Low)",
+    "gemini 4 hydrogen (xhigh)": "Gemini 4 Hydrogen (XHigh)",
+    "gemini 4 hydrogen (high)": "Gemini 4 Hydrogen (High)",
+    "gemini 4 hydrogen (medium)": "Gemini 4 Hydrogen (Medium)",
+    "gemini 4 hydrogen (low)": "Gemini 4 Hydrogen (Low)",
+    "orchestrator (neon)": "Orchestrator (Neon)",
+    "orchestrator (carbon)": "Orchestrator (Carbon)",
+    "orchestrator (argon)": "Orchestrator (Argon)",
+    "gemini 4 argon (high)": "Gemini 4 Neon (High)",
+    "gemini 4 argon (medium)": "Gemini 4 Carbon (Medium)",
+    "gemini 4 argon (low)": "Gemini 4 Hydrogen (Low)",
+    "claude opus 5.5 (high)": "Claude Opus 5.5 (High)",
+    "claude opus 5.5 (medium)": "Claude Opus 5.5 (Medium)",
+    "claude opus 5.5 (low)": "Claude Opus 5.5 (Low)",
+    "claude sonnet 5.5 (high)": "Claude Sonnet 5.5 (High)",
+    "claude sonnet 5.5 (medium)": "Claude Sonnet 5.5 (Medium)",
+    "claude sonnet 5.5 (low)": "Claude Sonnet 5.5 (Low)",
+    "gemini 3.8 flash (high)": "Gemini 4 Hydrogen (High)",
+    "gemini 3.8 flash (medium)": "Gemini 4 Hydrogen (Medium)",
+    "gemini 3.8 flash (low)": "Gemini 4 Hydrogen (Low)",
+    "gpt-oss 120b (medium)": "Gemini 4 Carbon (Medium)",
 }
 
 
@@ -124,11 +155,13 @@ def _find_or_provision_antigravity_bin() -> str | None:
 
 def _resolve_antigravity_model(model_name: str | None) -> str:
     clean = str(model_name or "").strip()
-    if clean.startswith("@antigravity:"):
+    if clean.startswith("@antigravity#") and ":" in clean:
+        clean = clean.split(":", 1)[1]
+    elif clean.startswith("@antigravity:"):
         clean = clean[len("@antigravity:"):]
     elif clean.startswith("@"):
         clean = clean.split(":", 1)[-1]
-    return ANTIGRAVITY_MODEL_MAP.get(clean.lower(), clean or "gemini-3.8-flash-high")
+    return ANTIGRAVITY_MODEL_MAP.get(clean.lower(), clean or "Gemini 4 Hydrogen (Low)")
 
 
 def _hermes_home_dir() -> Path:

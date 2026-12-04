@@ -10790,6 +10790,9 @@
     const picker = modelPickers[key];
     const host = document.getElementById('menuHost');
     if (!picker || !host || !anchor) return;
+    if (window.AssimilisV4UI && typeof window.AssimilisV4UI.renderModelPickerMenu === 'function') {
+      return window.AssimilisV4UI.renderModelPickerMenu({ key, anchor, picker, host, closeMenus, registerModelPicker });
+    }
     if (host.innerHTML && host.dataset.anchor === anchor.id) { closeMenus(); host.dataset.anchor = ''; return; }
     const groups = new Map();
     (picker.list || []).forEach((m, i) => {
@@ -30466,13 +30469,26 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       try { settingsFallback = (await assimilisApi('/api/fallback-chain')) || { chain: [] }; } catch (_) { settingsFallback = { chain: [] }; }
     }
   }
-  async function renderSettings() {
+  let lastSettingsSection = '';
+  async function renderSettings(requestedSection) {
     const box = document.getElementById('worldSettings');
     if (!box) return;
+    if (requestedSection) lastSettingsSection = requestedSection;
+    const applyV4 = () => {
+      if (window.AssimilisV4UI && typeof window.AssimilisV4UI.enhanceSettingsModal === 'function') {
+        window.AssimilisV4UI.enhanceSettingsModal(box, lastSettingsSection);
+      }
+    };
+    box.dataset.av4Enhanced = '';
     box.innerHTML = settingsHtml(settingsModels);
+    applyV4();
     if (!settingsProviders || !settingsPrefs) {
       await loadSettingsExtras(false);
-      if (document.getElementById('worldSettings')) box.innerHTML = settingsHtml(settingsModels);
+      if (document.getElementById('worldSettings')) {
+        box.dataset.av4Enhanced = '';
+        box.innerHTML = settingsHtml(settingsModels);
+        applyV4();
+      }
     }
     if (settingsModels) return;
     try {
@@ -30485,7 +30501,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     } catch (_) {
       settingsModels = { list: [], current: '' };
     }
-    if (document.getElementById('worldSettings')) box.innerHTML = settingsHtml(settingsModels);
+    if (document.getElementById('worldSettings')) {
+      box.dataset.av4Enhanced = '';
+      box.innerHTML = settingsHtml(settingsModels);
+      applyV4();
+    }
   }
 
   // ==========================================================================
@@ -30830,11 +30850,15 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         };
         document.addEventListener('keydown', onKey, true);
       }
-      renderSettings();
+      renderSettings(section);
       loadUsage().then(() => {
         const u = document.getElementById('awUsage'); if (u) u.innerHTML = usageHtml();
         const f = document.getElementById('set-fullauto'); if (f) f.innerHTML = '<h3>Full Auto</h3>' + fullAutoHtml();
-        if (section) { const sec = document.getElementById('set-' + section); if (sec) sec.scrollIntoView({ block: 'start' }); }
+        if (section && window.AssimilisV4UI && typeof window.AssimilisV4UI.enhanceSettingsModal === 'function') {
+          window.AssimilisV4UI.enhanceSettingsModal(document.getElementById('worldSettings'), section);
+        } else if (section) {
+          const sec = document.getElementById('set-' + section); if (sec) sec.scrollIntoView({ block: 'start' });
+        }
       }).catch(() => {});
       setTimeout(() => { const b = host.querySelector('.aw-settings-head button'); if (b) b.focus(); }, 0);
     },

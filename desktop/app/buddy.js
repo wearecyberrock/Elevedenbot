@@ -1,44 +1,42 @@
-// The floating character: the Assimilis eye (eye.js), watching the cursor, plus clicking and dragging.
+// Pure Roamies pixel Companion (wearecyberrock/clean-r-2) in Assimilis colours.
+// Boots the native Roamie.bootDesktop(canvas) engine directly with zero extra eye/halo wrappers.
 (function () {
   'use strict';
   const host = document.getElementById('buddy');
+  const canvas = document.getElementById('stage');
   const desk = window.assimilisDesktop;
-  let shown = true;
-  host.style.width = host.style.height = '100%';        // fills the page (the window is the character's size)
-  const look = new URLSearchParams(location.search).get('look') || 'classic';
-  const buddy = window.AssimilisEye.mount(host, { look, isVisible: () => shown && !document.hidden });
-  window.__buddyMode = () => buddy && buddy.mode;
-  window.__buddyLook = () => buddy && buddy.style;
-  window.__buddyThinking = () => !!(buddy && buddy.thinking);
-  if (!desk) return;
-  if (desk.onLook) desk.onLook((v) => { if (v && typeof v === 'object') buddy.look(Number(v.dx) || 0, Number(v.dy) || 0); });
-  if (desk.onFullAuto) desk.onFullAuto((on) => document.body.classList.toggle('full-auto', !!on));
-  if (desk.onStyle) desk.onStyle((s) => buddy.setStyle(String(s || '')));
+  let thinking = false;
+  let moodName = '';
 
-  desk.onThinking((on) => { buddy.setThinking(!!on); host.classList.toggle('thinking', !!on); });
-  desk.onReact((why) => {
-    if (why === 'answer') buddy.setMode('eye');        // the answer is ready: the eye opens
-    host.classList.remove('react'); void host.offsetWidth; host.classList.add('react');
+  window.ROAMIE_ONLY = ['sidekick'];
+  window.ROAMIE_UNIT = Math.max(120, Math.min(window.innerWidth, window.innerHeight) * 2.1);
+  const R = window.Roamie;
+  if (R && canvas && typeof R.bootDesktop === 'function') {
+    R.bootDesktop(canvas);
+  }
+
+  window.__buddyMode = () => 'roamies';
+  window.__buddyLook = () => 'pixel';
+  window.__buddyThinking = () => thinking;
+  window.__buddyMood = () => moodName;
+
+  if (!desk) return;
+  if (desk.onFullAuto) desk.onFullAuto((on) => document.body.classList.toggle('full-auto', !!on));
+  if (desk.onThinking) desk.onThinking((on) => { thinking = !!on; host.classList.toggle('thinking', thinking); });
+  if (desk.onReact) desk.onReact(() => {
+    const c = R && R.sidekick;
+    if (c && c.act) c.act('hype');
   });
-  desk.onVisible((on) => { shown = !!on; if (shown) buddy.wake(); });
-  // Moods: happy, surprised, concerned, determined, listening, speaking, sleepy (one at a time; '' = calm).
+
   let moodTimer = 0;
   const setMood = (m) => {
     clearTimeout(moodTimer);
-    host.className = host.className.replace(/\bmood-\S+/g, '').trim();
-    buddy.setMood(m && m.name);
-    if (!m || !m.name) return;
-    void host.offsetWidth;
-    host.classList.add('mood-' + String(m.name).replace(/[^a-z]/g, ''));
-    if (m.name === 'listening' || m.name === 'speaking' || m.name === 'determined') buddy.setMode('eye');
-    if (m.ms) moodTimer = setTimeout(() => setMood(null), m.ms);
+    moodName = (m && m.name) ? String(m.name).replace(/[^a-z]/g, '') : '';
+    if (m && m.ms) moodTimer = setTimeout(() => setMood(null), m.ms);
   };
-  window.__buddyMood = () => (host.className.match(/\bmood-(\S+)/) || [])[1] || '';
   if (desk.onMood) desk.onMood(setMood);
   if (desk.onBuddySpeaking) desk.onBuddySpeaking((on) => setMood(on ? { name: 'speaking' } : null));
-  desk.onSize(() => buddy.wake());
 
-  // Resting (not following the cursor): drag it anywhere; a click without a drag opens the quick box.
   let drag = null;
   host.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
