@@ -27,11 +27,13 @@ from __future__ import annotations
 import json
 import mimetypes
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import threading
 import time
+import urllib.parse
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -389,6 +391,258 @@ def angel(op, args=None) -> dict:
     return out
 
 
+# ---- Unified Memory URI Router, Obsidian Init & Emergency Dump ---------------------------------------------------
+
+def _normalize_relative_path(raw: str, base_dir: str = "") -> str:
+    """Safely normalize relative paths (including ./ and ../) without allowing vault escape."""
+    cleaned = urllib.parse.unquote(str(raw or "")).strip().replace("\\", "/")
+    if not cleaned:
+        raise VaultError("A note path is needed")
+    if cleaned.startswith("/") or "://" in cleaned:
+        raise VaultError("That path is not allowed")
+    joined = posixpath.join(base_dir.strip("/"), cleaned) if base_dir else cleaned
+    norm = posixpath.normpath(joined)
+    if norm in (".", "..") or norm.startswith("../") or norm.startswith("/"):
+        raise VaultError("That path is outside the vault")
+    return _rel(norm)
+
+
+def init_obsidian() -> dict:
+    """Ensure the vault has a valid .obsidian/ directory so Obsidian Desktop opens it cleanly."""
+    base, src = root()
+    obs_dir = base / ".obsidian"
+    created = False
+    with _LOCK:
+        if not obs_dir.is_dir():
+            obs_dir.mkdir(parents=True, exist_ok=True)
+            created = True
+        app_json = obs_dir / "app.json"
+        if not app_json.is_file():
+            app_json.write_text(
+                json.dumps({"attachmentFolderPath": "attachments", "useMarkdownLinks": False}, indent=2),
+                encoding="utf-8",
+            )
+            created = True
+    return {
+        "ok": True,
+        "vault": base.name,
+        "root": str(base),
+        "source": src,
+        "obsidian": True,
+        "created": created,
+    }
+
+
+def resolve_uri(uri: str, *, base_path: str = "") -> dict:
+    """Unified URI router for Assimilis Memory:
+      - assimilis://memory/local/<vault-path>
+      - assimilis://memory/cloud/<drive-id-or-name>
+      - obsidian://open?vault=<vault>&file=<file>
+      - relative/plain vault paths (including ./ and ../)
+    """
+    raw = str(uri or "").strip()
+    if not raw:
+        raise VaultError("A memory URI or path is required")
+    base, src = root()
+    vault_name = base.name
+
+    if raw.startswith("assimilis://"):
+        parsed = urllib.parse.urlparse(raw)
+        host = (parsed.netloc or "").lower()
+        seg = [s for s in (parsed.path or "").split("/") if s]
+        if host == "memory":
+            tier = (seg[0].lower() if seg else "local")
+            rest = "/".join(seg[1:])
+        else:
+            tier = host or "local"
+            rest = "/".join(seg)
+        rest = urllib.parse.unquote(rest)
+        if tier == "cloud":
+            if not rest:
+                return {
+                    "ok": True,
+                    "tier": "cloud",
+                    "uri": "assimilis://memory/cloud/",
+                    "id": "",
+                    "path": "",
+                    "exists": True,
+                    "tab": "cloud",
+                }
+            return {
+                "ok": True,
+                "tier": "cloud",
+                "uri": f"assimilis://memory/cloud/{urllib.parse.quote(rest, safe='/')}",
+                "id": rest,
+                "path": rest,
+                "exists": True,
+                "tab": "cloud",
+            }
+        # Default: local vault
+        if not rest:
+            return {
+                "ok": True,
+                "tier": "local",
+                "uri": "assimilis://memory/local/",
+                "path": "",
+                "vault": vault_name,
+                "source": src,
+                "exists": True,
+                "tab": "notes",
+                "obsidian_url": f"obsidian://open?vault={urllib.parse.quote(vault_name)}",
+            }
+        rel = _note(_normalize_relative_path(rest))
+        full = _resolve(base, rel)
+        return {
+            "ok": True,
+            "tier": "local",
+            "uri": f"assimilis://memory/local/{urllib.parse.quote(rel, safe='/')}",
+            "path": rel,
+            "vault": vault_name,
+            "source": src,
+            "exists": full.is_file(),
+            "tab": "notes",
+            "obsidian_url": (
+                f"obsidian://open?vault={urllib.parse.quote(vault_name)}"
+                f"&file={urllib.parse.quote(re.sub(r'\\.md$', '', rel, flags=re.I), safe='/')}"
+            ),
+        }
+
+    if raw.startswith("obsidian://"):
+        parsed = urllib.parse.urlparse(raw)
+        qs = urllib.parse.parse_qs(parsed.query)
+        file_arg = (qs.get("file") or [""])[0]
+        if not file_arg:
+            return {
+                "ok": True,
+                "tier": "local",
+                "uri": "assimilis://memory/local/",
+                "path": "",
+                "vault": vault_name,
+                "exists": True,
+                "tab": "notes",
+                "obsidian_url": f"obsidian://open?vault={urllib.parse.quote(vault_name)}",
+            }
+        rel = _note(_normalize_relative_path(file_arg))
+        full = _resolve(base, rel)
+        return {
+            "ok": True,
+            "tier": "local",
+            "uri": f"assimilis://memory/local/{urllib.parse.quote(rel, safe='/')}",
+            "path": rel,
+            "vault": vault_name,
+            "source": src,
+            "exists": full.is_file(),
+            "tab": "notes",
+            "obsidian_url": (
+                f"obsidian://open?vault={urllib.parse.quote(vault_name)}"
+                f"&file={urllib.parse.quote(re.sub(r'\\.md$', '', rel, flags=re.I), safe='/')}"
+            ),
+        }
+
+    # Plain or relative note path
+    base_dir = posixpath.dirname(str(base_path or "").replace("\\", "/")) if base_path else ""
+    rel = _note(_normalize_relative_path(raw, base_dir=base_dir))
+    full = _resolve(base, rel)
+    return {
+        "ok": True,
+        "tier": "local",
+        "uri": f"assimilis://memory/local/{urllib.parse.quote(rel, safe='/')}",
+        "path": rel,
+        "vault": vault_name,
+        "source": src,
+        "exists": full.is_file(),
+        "tab": "notes",
+        "obsidian_url": (
+            f"obsidian://open?vault={urllib.parse.quote(vault_name)}"
+            f"&file={urllib.parse.quote(re.sub(r'\\.md$', '', rel, flags=re.I), safe='/')}"
+        ),
+    }
+
+
+def health() -> dict:
+    """Return health telemetry for the Local Memory Tower, Obsidian Desktop, Direct Vault MCP, and Cloud Spire."""
+    base, src = root()
+    vault_info = info()
+    mcp_script = REPO / "server" / "mcp" / "assimilis_hub_mcp.py"
+    obs_bin = shutil.which("obsidian") or ""
+    cloud = {"configured": False, "backend": "unconfigured", "file_count": 0}
+    try:
+        from api import gdrive_memory
+        st = gdrive_memory.status()
+        cloud = {
+            "configured": bool(st.get("configured")),
+            "backend": str(st.get("backend") or "unconfigured"),
+            "folder_path": str(st.get("folder_path") or ""),
+            "folder_name": str(st.get("folder_name") or ""),
+            "file_count": int(st.get("file_count") or 0),
+        }
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "vault": vault_info,
+        "root": str(base),
+        "source": src,
+        "obsidian_desktop_installed": bool(obs_bin),
+        "obsidian_binary": obs_bin,
+        "vault_mcp_ready": mcp_script.is_file(),
+        "vault_mcp_script": str(mcp_script),
+        "obsidian_url": f"obsidian://open?vault={urllib.parse.quote(base.name)}",
+        "cloud": cloud,
+    }
+
+
+def emergency_dump(snapshot: dict | None = None, *, note_path: str = "EMERGENCY_DUMP.md") -> dict:
+    """Write a safe Markdown snapshot of active runs/sub-agents into EMERGENCY_DUMP.md in the vault."""
+    snap = snapshot if isinstance(snapshot, dict) else {}
+    ts = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+    reason = str(snap.get("reason") or "Manual Emergency Kill Switch triggered from Holographic Command Office")
+    manager = str(snap.get("manager") or "hermes")
+    cancelled = snap.get("cancelled_runs") if isinstance(snap.get("cancelled_runs"), list) else []
+    killed_pids = snap.get("killed_pids") if isinstance(snap.get("killed_pids"), list) else []
+    active_steps = snap.get("active_steps") if isinstance(snap.get("active_steps"), list) else []
+
+    lines = [
+        "# Assimilis Emergency Freeze & State Dump",
+        "",
+        f"- **Timestamp:** {ts}",
+        f"- **Manager Core:** `{manager}`",
+        f"- **Reason:** {reason}",
+        f"- **Runs Frozen / Cancelled:** {len(cancelled)}",
+        f"- **Subprocess PIDs Signaled (SIGINT):** {len(killed_pids)}",
+        "",
+        "## Frozen Runs",
+    ]
+    if cancelled:
+        for r in cancelled[:30]:
+            rid = str((r or {}).get("id") or "unknown")
+            prompt = str((r or {}).get("prompt") or "").replace("\n", " ")[:180]
+            lines.append(f"- `{rid}` — {prompt}")
+    else:
+        lines.append("- None active at time of trigger.")
+
+    lines.extend(["", "## Agent Workstations Snapshot"])
+    if active_steps:
+        for st in active_steps[:40]:
+            ag = str((st or {}).get("agent") or "agent")
+            status = str((st or {}).get("status") or "idle")
+            task = str((st or {}).get("task") or "").replace("\n", " ")[:160]
+            lines.append(f"- **{ag}** (`{status}`): {task}")
+    else:
+        lines.append("- All pods idle.")
+
+    content = "\n".join(lines) + "\n"
+    res = write(note_path, content)
+    uri_info = resolve_uri(f"assimilis://memory/local/{res['path']}")
+    return {
+        "ok": True,
+        "path": res["path"],
+        "mtime": res["mtime"],
+        "uri": uri_info.get("uri"),
+        "obsidian_url": uri_info.get("obsidian_url"),
+    }
+
+
 def handle(body: dict) -> tuple[dict, int]:
     """One entry point for POST /api/world/vault: {"op", ...} -> (payload, status)."""
     if not isinstance(body, dict):
@@ -397,6 +651,14 @@ def handle(body: dict) -> tuple[dict, int]:
     try:
         if op == "info":
             return info(), 200
+        if op == "health":
+            return health(), 200
+        if op == "init_obsidian":
+            return init_obsidian(), 200
+        if op == "resolve_uri":
+            return resolve_uri(body.get("uri") or body.get("path") or "", base_path=str(body.get("base_path") or "")), 200
+        if op == "emergency_dump":
+            return emergency_dump(body.get("snapshot"), note_path=str(body.get("path") or "EMERGENCY_DUMP.md")), 200
         if op == "tree":
             return tree(), 200
         if op == "read":
@@ -428,4 +690,4 @@ def handle(body: dict) -> tuple[dict, int]:
         return {"error": "A note with that name already exists"}, 409
     except VaultError as exc:
         return {"error": str(exc)}, 400
-    return {"error": "Unknown operation; use info, tree, read, write, create, delete, rename, search, angel or sync_appflowy"}, 400
+    return {"error": "Unknown operation; use info, health, init_obsidian, resolve_uri, emergency_dump, tree, read, write, create, delete, rename, search, angel or sync_appflowy"}, 400

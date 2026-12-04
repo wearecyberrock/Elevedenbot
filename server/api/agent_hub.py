@@ -429,9 +429,33 @@ def handle(body: dict, *, caller: str = "") -> tuple[dict, int]:
         if op in ("recall", "remember", "facts", "memory_status", "owner_memory"):
             from api import memory_hub
             return memory_hub.handle(dict(body, op="status" if op == "memory_status" else op), caller=caller)
+        if op in ("vault_list", "vault_read", "vault_write", "vault_search", "vault_resolve_uri", "vault_health"):
+            from api import agent_delegation, world_vault
+            mapped = {
+                "vault_list": "tree",
+                "vault_read": "read",
+                "vault_write": "write",
+                "vault_search": "search",
+                "vault_resolve_uri": "resolve_uri",
+                "vault_health": "health",
+            }[op]
+            res, code = world_vault.handle(dict(body, op=mapped))
+            try:
+                agent_delegation.emit_memory_access(
+                    tier="local",
+                    op=mapped,
+                    agent=caller or str(body.get("from_agent") or "hermes"),
+                    target=str(body.get("path") or body.get("uri") or body.get("q") or ""),
+                    ok=(code == 200),
+                )
+            except Exception:
+                pass
+            if isinstance(res, dict) and "ok" not in res:
+                res = {"ok": code == 200, **res}
+            return res, code
     except HubError as exc:
         return {"ok": False, "error": str(exc)}, exc.status
     except (TypeError, ValueError) as exc:
         return {"ok": False, "error": str(exc)[:200]}, 400
     return {"ok": False, "error": "op must be submit, get, wait, list, note, notes, cancel, retry, agents, recall,"
-                                  " remember, facts, list_keys, get_key or list_mcp"}, 400
+                                  " remember, facts, list_keys, get_key, list_mcp or vault_*"}, 400

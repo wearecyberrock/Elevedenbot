@@ -99,6 +99,18 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
     {"name": "read_notes", "description": "Read the job's shared board (what the other agents found and handed back).",
      "inputSchema": {"type": "object", "properties": {"run_id": {"type": "string"}}}},
+    {"name": "vault_list", "description": "List Markdown notes and attachments in Assimilis's local Obsidian vault (works on both Desktop and headless VPS).",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "vault_read", "description": "Read a note from Assimilis's Obsidian vault by path or assimilis://memory/local/<path> URI.",
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
+    {"name": "vault_write", "description": "Create or update a Markdown note in Assimilis's Obsidian vault (credentials are rejected).",
+     "inputSchema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}},
+                     "required": ["path", "content"]}},
+    {"name": "vault_search", "description": "Full-text search across notes in Assimilis's Obsidian vault.",
+     "inputSchema": {"type": "object", "properties": {"q": {"type": "string"}, "limit": {"type": "number"}},
+                     "required": ["q"]}},
+    {"name": "vault_resolve_uri", "description": "Resolve an assimilis://memory/local/..., assimilis://memory/cloud/..., or obsidian://open?... URI.",
+     "inputSchema": {"type": "object", "properties": {"uri": {"type": "string"}}, "required": ["uri"]}},
 ]
 
 
@@ -132,6 +144,21 @@ def call_tool(name: str, args: dict) -> dict:
         return hub({"op": "list_keys"})
     if name == "get_key":
         return hub({"op": "get_key", "name": args.get("name") or ""})
+    if name == "vault_list":
+        return hub({"op": "vault_list", "from_agent": AGENT})
+    if name == "vault_read":
+        raw_p = str(args.get("path") or "")
+        if raw_p.startswith(("assimilis://", "obsidian://")):
+            resolved = hub({"op": "vault_resolve_uri", "uri": raw_p, "from_agent": AGENT})
+            if resolved.get("ok") and resolved.get("path"):
+                raw_p = str(resolved["path"])
+        return hub({"op": "vault_read", "path": raw_p, "from_agent": AGENT})
+    if name == "vault_write":
+        return hub({"op": "vault_write", "path": args.get("path") or "", "content": args.get("content") or "", "from_agent": AGENT})
+    if name == "vault_search":
+        return hub({"op": "vault_search", "q": args.get("q") or "", "limit": int(args.get("limit") or 30), "from_agent": AGENT})
+    if name == "vault_resolve_uri":
+        return hub({"op": "vault_resolve_uri", "uri": args.get("uri") or "", "from_agent": AGENT})
     return {"ok": False, "error": f"unknown tool {name}"}
 
 

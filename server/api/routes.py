@@ -19503,6 +19503,18 @@ def handle_post(handler, parsed) -> bool:
         from api import world_vault
 
         payload, status = world_vault.handle(body)
+        if status == 200 and isinstance(body, dict) and body.get("op") in ("read", "write", "create", "search", "delete", "rename"):
+            try:
+                from api import agent_delegation
+                agent_delegation.emit_memory_access(
+                    tier="local",
+                    op=str(body.get("op") or "read"),
+                    agent=agent_delegation.get_manager(),
+                    target=str(body.get("path") or body.get("q") or ""),
+                    ok=True,
+                )
+            except Exception:
+                pass
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/memory":
@@ -19730,6 +19742,59 @@ def handle_post(handler, parsed) -> bool:
         )
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/agents/delegation/standup":
+        # Assimilis V4 Command Office: Conversational Manager Standup executive briefing.
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.manager_standup(str(b.get("question") or ""))
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/airlock":
+        # Assimilis V4 Command Office: HITL Approval Airlock (list, request, approve, reject).
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.handle_airlock(b)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/handoff":
+        # Assimilis V4 Command Office: Direct Agent-to-Agent Peer Handoff beam.
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.peer_handoff(
+            str(b.get("from_agent") or b.get("from") or ""),
+            str(b.get("to_agent") or b.get("to") or ""),
+            str(b.get("task") or b.get("prompt") or ""),
+            context=str(b.get("context") or ""),
+            run_id=str(b.get("run_id") or ""),
+            dispatch=bool(b.get("dispatch", True)),
+            model=str(b.get("model") or ""),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/compact":
+        # Assimilis V4 Command Office: Compact agent context into Local Obsidian Vault.
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = agent_delegation.compact_agent_context(
+            str(b.get("agent") or ""),
+            run_id=str(b.get("run_id") or ""),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/emergency-stop":
+        # Assimilis V4 Command Office: Emergency Freeze All / Kill Switch + EMERGENCY_DUMP.md.
+        from api import agent_delegation
+
+        b = body if isinstance(body, dict) else {}
+        if b.get("clear"):
+            return j(handler, agent_delegation.clear_emergency_lock(), status=200)
+        payload, status = agent_delegation.emergency_stop(str(b.get("reason") or ""))
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/oauth/pool/start":
         from api import oauth_pool
         try:
@@ -19779,6 +19844,18 @@ def handle_post(handler, parsed) -> bool:
     if parsed.path == "/api/memory/gdrive":
         from api import gdrive_memory
         payload, status = gdrive_memory.handle(body)
+        if status == 200 and isinstance(body, dict) and body.get("op") in ("read", "write", "save", "upload", "sync", "list"):
+            try:
+                from api import agent_delegation
+                agent_delegation.emit_memory_access(
+                    tier="cloud",
+                    op=str(body.get("op") or "read"),
+                    agent=agent_delegation.get_manager(),
+                    target=str(body.get("name") or body.get("path") or body.get("id") or "Google Drive"),
+                    ok=True,
+                )
+            except Exception:
+                pass
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/clis/install":

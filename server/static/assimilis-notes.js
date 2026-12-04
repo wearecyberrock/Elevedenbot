@@ -15037,9 +15037,20 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function mainCard(title, icon, body, wide) {
     return `<section class="main-card${wide ? ' wide' : ''}"><h4>${svgIcon(icon, 13)}${escHtml(title)}</h4>${body}</section>`;
   }
+  function mainOfficeHtml(obj) {
+    const id = escHtml(obj.id);
+    if (typeof setTimeout === 'function') setTimeout(() => mainOfficeMount(obj), 0);
+    return `<div class="moffice-wrap" id="moffice-host-${id}" style="flex:1 1 auto;min-height:540px;display:flex;flex-direction:column;"></div>`;
+  }
+  function mainOfficeMount(obj) {
+    if (typeof document === 'undefined' || !document.getElementById) return;
+    const host = document.getElementById('moffice-host-' + obj.id);
+    if (!host || !window.AssimilisCommandOffice) return;
+    window.AssimilisCommandOffice.mount(host, { id: 'main:' + obj.id });
+  }
   function buildMainBodyHtml(obj) {
-    // The dashboard (all-agents-in-one's layout and status code) is the view a Main Object starts on.
-    if (obj.mainView === undefined) obj.mainView = 'agents';
+    // Assimilis V4: Holographic AI Command Office is the default Main Object view (with Dashboard, Overview & Deck tabs).
+    if (obj.mainView === undefined) obj.mainView = 'office';
     const d = mainData.get(obj.id);
     if (!d || (!d._loading && d._at && Date.now() - d._at > MAIN_STALE_MS)) setTimeout(() => mainRefresh(obj), 0);
     const ready = d && !d._error && d.at;
@@ -15090,7 +15101,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ${mainViewSwitchHtml(obj)}
         <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${jsStr(obj.id)}')">${svgIcon('history', 13)}</button></div>
       ${alerts ? `<div class="main-alerts" role="status">${alerts}</div>` : ''}
-      ${obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : obj.mainView === 'deck' ? mainDeckHtml(obj, d) + '</div>' : ''}${obj.mainView === 'agents' || obj.mainView === 'deck' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
+      ${obj.mainView === 'office' ? mainOfficeHtml(obj) + '</div>' : obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : obj.mainView === 'deck' ? mainDeckHtml(obj, d) + '</div>' : ''}${obj.mainView === 'office' || obj.mainView === 'agents' || obj.mainView === 'deck' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
       <div class="o-scroll main-grid">
         ${mainCard('Money', 'trend', money)}
         ${mainCard('Agents and tasks', 'nodes', agents)}
@@ -15115,9 +15126,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   const MAIN_SOURCE_WORDS = { chat: 'Chats from before agent tracking', desktop: 'Desktop', agent: 'Agents', whatsapp: 'WhatsApp',
     automation: 'Automations', phone: 'Phone', other: 'Other' };
   function mainViewSwitchHtml(obj) {
-    const v = obj.mainView === 'agents' || obj.mainView === 'deck' ? obj.mainView : 'overview';
+    const v = obj.mainView === 'office' || obj.mainView === 'agents' || obj.mainView === 'deck' ? obj.mainView : 'overview';
     const b = (key, label, icon) => `<button type="button" class="${v === key ? 'on' : ''}" aria-pressed="${v === key}" onclick="AssimilisWorld.mainView('${jsStr(obj.id)}','${jsStr(key)}')">${svgIcon(icon, 12)}${label}</button>`;
-    return `<div class="main-views" role="group" aria-label="Main Object view">${b('agents', 'Dashboard', 'crew')}${b('overview', 'Overview', 'grid')}${b('deck', 'Deck', 'gauge')}</div>`;
+    return `<div class="main-views" role="group" aria-label="Main Object view">${b('office', 'Command Office', 'nodes')}${b('agents', 'Dashboard', 'crew')}${b('overview', 'Overview', 'grid')}${b('deck', 'Deck', 'gauge')}</div>`;
   }
   function mainLastTs(o) { const m = (o.messages || [])[(o.messages || []).length - 1]; return (m && m.ts) || 0; }
   function mainAgentBrains() {
@@ -19744,23 +19755,54 @@ Combine it into one answer for the owner: what the team found, the one decision 
   //   Stores        every memory store on this server (the MPUs' stores): search and forget;
   //   Coordination  Angel's board, the coding agents' tasks and shared memory: give a goal, approve or reject work.
   const memRuntime = new Map();
-  const MEM_TABS = [['notes', 'Notes'], ['agent', 'Agent memory'], ['stores', 'Memory stores'], ['coord', 'Coordination']];
+  const MEM_TABS = [['notes', 'Notes'], ['cloud', 'Cloud Drive'], ['agent', 'Agent memory'], ['stores', 'Memory stores'], ['coord', 'Coordination']];
   const MEM_AGENT_FILES = [
     ['user', 'About you', 'USER.md: what the agent has learned about you'],
     ['memory', 'Agent notepad', 'MEMORY.md: how this server and its tools work'],
     ['soul', 'Personality', 'SOUL.md: how the agent talks and behaves']
   ];
+  const memCameraStack = [];
+  function memPushCamera() {
+    if (typeof state === 'undefined') return;
+    memCameraStack.push({ panX: state.panX, panY: state.panY, zoom: state.zoom });
+    if (memCameraStack.length > 20) memCameraStack.shift();
+  }
+  function memRestoreCamera() {
+    const snap = memCameraStack.pop();
+    if (!snap || typeof state === 'undefined') return false;
+    state.panX = snap.panX;
+    state.panY = snap.panY;
+    state.zoom = snap.zoom;
+    if (typeof applyWorldTransform === 'function') applyWorldTransform();
+    return true;
+  }
   function memRt(obj) {
     let rt = memRuntime.get(obj.id);
     if (!rt) {
       rt = { tab: obj.memTab || 'notes', info: null, tree: null, open: null, editing: false, draft: '', hits: null,
-        q: '', agent: null, facts: null, stores: null, store: null, entries: null, storeQ: '', board: null, error: '',
-        busy: false, folded: {}, tried: {} };
+        q: '', cloud: null, cloudOpen: null, agent: null, facts: null, stores: null, store: null, entries: null, storeQ: '',
+        board: null, error: '', busy: false, folded: {}, tried: {}, history: [], histIdx: -1 };
       memRuntime.set(obj.id, rt);
     }
     return rt;
   }
   const memCall = (body) => assimilisApi('/api/world/vault', body);
+  function memExpandParents(rt, path) {
+    const parts = String(path || '').split('/').filter(Boolean);
+    let prefix = '';
+    for (let i = 0; i < parts.length - 1; i++) {
+      prefix = prefix ? prefix + '/' + parts[i] : parts[i];
+      rt.folded[prefix] = false;
+    }
+  }
+  function memRecordNav(rt, uri, label) {
+    if (!uri) return;
+    if (rt.history[rt.histIdx] && rt.history[rt.histIdx].uri === uri) return;
+    rt.history = rt.history.slice(0, rt.histIdx + 1);
+    rt.history.push({ uri, label: label || uri });
+    if (rt.history.length > 40) rt.history.shift();
+    rt.histIdx = rt.history.length - 1;
+  }
   function memRerender(obj) {
     const bodyEl = document.getElementById('body-' + obj.id);
     if (!bodyEl) return;
@@ -19776,7 +19818,18 @@ Combine it into one answer for the owner: what the team found, the one decision 
       if (what === 'notes') {
         const [info, tree] = await Promise.all([memCall({ op: 'info' }), memCall({ op: 'tree' })]);
         rt.info = info; rt.tree = tree.files || [];
-        if (!rt.open && rt.tree.some((f) => f.path === 'Assimilis.md')) await memOpenNote(obj, 'Assimilis.md', true);
+        const target = obj.memNote && rt.tree.some((f) => f.path === obj.memNote)
+          ? obj.memNote
+          : (rt.tree.some((f) => f.path === 'Assimilis.md') ? 'Assimilis.md' : '');
+        if (!rt.open && target) await memOpenNote(obj, target, true);
+      } else if (what === 'cloud') {
+        const st = await assimilisApi('/api/memory/gdrive', undefined, 'GET').catch(() => ({ configured: false, backend: 'unconfigured', files: [] }));
+        let files = Array.isArray(st.files) ? st.files : [];
+        if (st.configured && !files.length) {
+          const listed = await assimilisApi('/api/memory/gdrive', { op: 'list' }).catch(() => ({ files: [] }));
+          if (Array.isArray(listed.files)) files = listed.files;
+        }
+        rt.cloud = Object.assign({}, st, { files });
       } else if (what === 'agent') {
         const [m, f] = await Promise.all([assimilisApi('/api/memory', undefined, 'GET'),
           assimilisApi('/api/assimilis/memory-facts', undefined, 'GET').catch(() => ({ available: false, facts: [] }))]);
@@ -19798,23 +19851,79 @@ Combine it into one answer for the owner: what the team found, the one decision 
   }
   function memLoadTab(obj) {
     const rt = memRt(obj);
-    const need = { notes: !rt.tree, agent: !rt.agent, stores: !rt.stores, coord: !rt.board }[rt.tab];
+    const need = { notes: !rt.tree, cloud: !rt.cloud, agent: !rt.agent, stores: !rt.stores, coord: !rt.board }[rt.tab];
     if (need && !rt.tried[rt.tab]) { rt.tried[rt.tab] = true; memLoad(obj, rt.tab); }   // once: a failure shows, never loops
   }
-  async function memOpenNote(obj, path, quiet) {
+  async function memOpenNote(obj, path, quiet, skipHistory) {
     const rt = memRt(obj);
     if (rt.editing && rt.open && !quiet && !window.confirm('Leave this note without saving your changes?')) return;
     try {
       rt.open = await memCall({ op: 'read', path });
       rt.editing = false; rt.error = '';
       obj.memNote = rt.open.path;
+      memExpandParents(rt, rt.open.path);
+      if (!skipHistory) {
+        memRecordNav(rt, 'assimilis://memory/local/' + encodeURI(rt.open.path), rt.open.path.replace(/\.md$/i, ''));
+      }
     } catch (e) { rt.error = e.message || String(e); }
     if (!quiet) memRerender(obj);
   }
-  // [[Note]], [[folder/Note|label]] and ![[image.png]] in a rendered note: a link opens that note here.
+  async function memOpenUri(uri, opts) {
+    const raw = String(uri || '').trim();
+    if (!raw) return null;
+    if (!opts || opts.preserveCamera !== false) memPushCamera();
+    let res = null;
+    try {
+      res = await memCall({ op: 'resolve_uri', uri: raw });
+    } catch (_) {
+      res = null;
+    }
+    const tier = (res && res.tier) || (raw.startsWith('assimilis://memory/cloud/') ? 'cloud' : 'local');
+    const o = openMemory(tier === 'cloud' ? 'cloud' : 'notes', { skipCameraPush: true });
+    const rt = memRt(o);
+    if (tier === 'cloud') {
+      rt.tab = 'cloud'; o.memTab = 'cloud';
+      await memLoad(o, 'cloud');
+      const cid = (res && (res.id || res.path)) || decodeURIComponent(raw.replace(/^assimilis:\/\/memory\/cloud\//i, ''));
+      if (cid) {
+        try {
+          const readRes = await assimilisApi('/api/memory/gdrive', { op: 'read', name: cid, id: cid });
+          rt.cloudOpen = { name: cid, content: readRes.content || readRes.text || JSON.stringify(readRes, null, 2) };
+          memRecordNav(rt, 'assimilis://memory/cloud/' + encodeURI(cid), 'Cloud: ' + cid);
+        } catch (e) {
+          rt.error = e.message || String(e);
+        }
+      }
+      memRerender(o);
+      return o;
+    }
+    rt.tab = 'notes'; o.memTab = 'notes';
+    if (!rt.tree) await memLoad(o, 'notes');
+    const rel = (res && res.path) || raw.replace(/^assimilis:\/\/memory\/local\//i, '');
+    if (rel) {
+      await memOpenNote(o, rel, false, !!(opts && opts.skipHistory));
+    } else {
+      memRerender(o);
+    }
+    return o;
+  }
+  // [[Note]], [[folder/Note|label]], ./relative, ../parent and ![[image.png]] in a rendered note.
   function memResolve(rt, name) {
-    const n = String(name || '').trim().toLowerCase();
-    const files = rt.tree || [];
+    let raw = String(name || '').trim().replace(/\\/g, '/');
+    if (raw.startsWith('assimilis://memory/local/')) {
+      raw = decodeURIComponent(raw.slice('assimilis://memory/local/'.length));
+    }
+    if ((raw.startsWith('./') || raw.startsWith('../')) && rt && rt.open && rt.open.path) {
+      const baseParts = rt.open.path.split('/').slice(0, -1);
+      for (const seg of raw.split('/')) {
+        if (!seg || seg === '.') continue;
+        if (seg === '..') baseParts.pop();
+        else baseParts.push(seg);
+      }
+      raw = baseParts.join('/');
+    }
+    const n = raw.toLowerCase();
+    const files = (rt && rt.tree) || [];
     const exact = files.find((f) => f.path.toLowerCase() === n || f.path.toLowerCase() === n + '.md');
     if (exact) return exact.path;
     const byName = files.find((f) => { const p = f.path.toLowerCase(); const base = p.split('/').pop(); return base === n || base === n + '.md' || p.endsWith('/' + n + '.md'); });
@@ -19823,6 +19932,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function memNoteHtml(obj, rt) {
     // Headings, lists, tables, code, maths and diagrams, all escaped; Obsidian's properties stay in the editor.
     let html = renderChatMarkdown(rt.open.content.replace(/^---\n[\s\S]*?\n---\n/, ''), { objId: obj.id, msgIdx: 0, sessionId: '' });
+    html = html.replace(/assimilis:\/\/memory\/(?:local|cloud)\/[^\s<)"']+/g, (u) => {
+      return `<a href="#" class="mem-link" onclick="event.preventDefault();AssimilisWorld.openMemoryUri('${jsStr(u)}')">${escHtml(u)}</a>`;
+    });
     html = html.replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (m, name) => {
       const p = memResolve(rt, name.replace(/&amp;/g, '&'));
       return p ? `<img class="mem-img" alt="${name}" src="${escHtml(apiRoot() + 'api/world/vault/file?path=' + encodeURIComponent(p))}">` : m;
@@ -19834,6 +19946,13 @@ Combine it into one answer for the owner: what the team found, the one decision 
         : `<a href="#" class="mem-link missing" title="No note yet: click to make it" onclick="event.preventDefault();AssimilisWorld.memNew('${jsStr(obj.id)}','${jsStr(name.replace(/&amp;/g, '&'))}')">${text}</a>`;
     });
     return html;
+  }
+  function memDragPayloadAttr(tier, path, title) {
+    const uri = tier === 'cloud'
+      ? 'assimilis://memory/cloud/' + encodeURIComponent(path)
+      : 'assimilis://memory/local/' + encodeURI(path);
+    const json = JSON.stringify({ tier, path, title: title || path, uri });
+    return `draggable="true" ondragstart="event.dataTransfer.setData('application/x-assimilis-memory',this.dataset.memDrag);event.dataTransfer.setData('text/plain',this.dataset.memUri);" data-mem-drag="${escHtml(json)}" data-mem-uri="${escHtml(uri)}"`;
   }
   function memTreeHtml(obj, rt) {
     const notes = (rt.tree || []).filter((f) => f.note);
@@ -19850,7 +19969,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     }).join('') + node.files.map((f) => {
       const name = f.path.split('/').pop().replace(/\.md$/i, '');
       const on = rt.open && rt.open.path === f.path;
-      return `<button type="button" class="mem-file${on ? ' on' : ''}" title="${escHtml(f.path)}" onclick="AssimilisWorld.memOpen('${jsStr(obj.id)}','${jsStr(f.path)}')">${svgIcon('note', 12)}${escHtml(name)}</button>`;
+      return `<button type="button" class="mem-file${on ? ' on' : ''}" title="${escHtml(f.path)} (drag onto an Agent Pod to route)" ${memDragPayloadAttr('local', f.path, name)} onclick="AssimilisWorld.memOpen('${jsStr(obj.id)}','${jsStr(f.path)}')">${svgIcon('note', 12)}${escHtml(name)}</button>`;
     }).join('');
     return walk(root, '');
   }
@@ -19858,24 +19977,51 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const vault = (rt.info && rt.info.name) || 'assimilis-memory';
     return 'obsidian://open?vault=' + encodeURIComponent(vault) + '&file=' + encodeURIComponent(String(path || '').replace(/\.md$/i, ''));
   }
+  function memBreadcrumbHtml(obj, rt) {
+    const canBack = rt.histIdx > 0;
+    const canFwd = rt.histIdx >= 0 && rt.histIdx < rt.history.length - 1;
+    const hasCam = memCameraStack.length > 0;
+    const tierLabel = rt.tab === 'cloud' ? 'Cloud Spire' : 'Local Vault';
+    const segs = [];
+    if (rt.tab === 'notes' && rt.open && rt.open.path) {
+      const parts = rt.open.path.split('/');
+      parts.forEach((p, idx) => {
+        const isLast = idx === parts.length - 1;
+        segs.push(`<span class="mem-crumb-sep">/</span><span class="mem-crumb${isLast ? ' on' : ''}">${escHtml(isLast ? p.replace(/\.md$/i, '') : p)}</span>`);
+      });
+    } else if (rt.tab === 'cloud' && rt.cloudOpen && rt.cloudOpen.name) {
+      segs.push(`<span class="mem-crumb-sep">/</span><span class="mem-crumb on">${escHtml(rt.cloudOpen.name)}</span>`);
+    }
+    const uri = (rt.tab === 'notes' && rt.open)
+      ? 'assimilis://memory/local/' + rt.open.path
+      : (rt.tab === 'cloud' && rt.cloudOpen ? 'assimilis://memory/cloud/' + rt.cloudOpen.name : 'assimilis://memory/' + (rt.tab === 'cloud' ? 'cloud/' : 'local/'));
+    return `<div class="mem-breadcrumbs" role="navigation" aria-label="Memory navigation">
+      <button type="button" class="obj-head-btn" title="Back" ${canBack ? '' : 'disabled'} onclick="AssimilisWorld.memNavStep('${jsStr(obj.id)}',-1)">←</button>
+      <button type="button" class="obj-head-btn" title="Forward" ${canFwd ? '' : 'disabled'} onclick="AssimilisWorld.memNavStep('${jsStr(obj.id)}',1)">→</button>
+      ${hasCam ? `<button type="button" class="o-btn" title="Restore previous Canvas camera position" onclick="AssimilisWorld.memCameraBack()">↩ Return to Canvas</button>` : ''}
+      <span class="mem-crumb-root">${escHtml(tierLabel)}</span>${segs.join('')}
+      <span class="aw-spacer"></span>
+      <code class="mem-uri-pill" title="Unified Assimilis Memory URI">${escHtml(uri)}</code>
+    </div>`;
+  }
   function memNotesHtml(obj, rt) {
     const side = `<div class="mem-side">
         <div class="mem-side-tools">
           <input class="o-input" type="search" placeholder="Search notes" value="${escHtml(rt.q)}" onkeydown="if(event.key==='Enter')AssimilisWorld.memSearch('${jsStr(obj.id)}',this.value)">
           <button class="o-btn" title="New note" onclick="AssimilisWorld.memNew('${jsStr(obj.id)}')">${svgIcon('plus', 13)}</button>
         </div>
-        ${rt.hits ? `<div class="mem-hits"><div class="mem-hits-head">${rt.hits.length} found <button class="obj-head-btn" title="Back to all notes" onclick="AssimilisWorld.memSearch('${jsStr(obj.id)}','')">${svgIcon('close', 12)}</button></div>${rt.hits.map((h) => `<button type="button" class="mem-hit" onclick="AssimilisWorld.memOpen('${jsStr(obj.id)}','${jsStr(h.path)}')"><strong>${escHtml(h.path.replace(/\.md$/i, ''))}</strong>${h.lines.map((l) => `<span>${escHtml(l.text)}</span>`).join('')}</button>`).join('') || '<p class="o-muted">Nothing matches.</p>'}</div>`
+        ${rt.hits ? `<div class="mem-hits"><div class="mem-hits-head">${rt.hits.length} found <button class="obj-head-btn" title="Back to all notes" onclick="AssimilisWorld.memSearch('${jsStr(obj.id)}','')">${svgIcon('close', 12)}</button></div>${rt.hits.map((h) => `<button type="button" class="mem-hit" ${memDragPayloadAttr('local', h.path, h.path.replace(/\.md$/i, ''))} onclick="AssimilisWorld.memOpen('${jsStr(obj.id)}','${jsStr(h.path)}')"><strong>${escHtml(h.path.replace(/\.md$/i, ''))}</strong>${h.lines.map((l) => `<span>${escHtml(l.text)}</span>`).join('')}</button>`).join('') || '<p class="o-muted">Nothing matches.</p>'}</div>`
           : `<div class="mem-tree">${rt.tree ? memTreeHtml(obj, rt) || '<p class="o-muted">No notes yet.</p>' : loadingHtml('Opening the vault')}</div>`}
       </div>`;
-    let main = '<div class="mem-empty o-muted">Pick a note on the left, or make a new one.</div>';
+    let main = '<div class="mem-empty o-muted">Pick a note on the left, or make a new one. Drag any note onto an Agent Pod in the Command Office to dispatch it.</div>';
     if (rt.open) {
       const p = rt.open.path;
       const tools = rt.editing
         ? `<button class="o-btn go" onclick="AssimilisWorld.memSave('${jsStr(obj.id)}')">${svgIcon('check', 13)}Save</button><button class="o-btn" onclick="AssimilisWorld.memEdit('${jsStr(obj.id)}',false)">Cancel</button>`
         : `<button class="o-btn" onclick="AssimilisWorld.memEdit('${jsStr(obj.id)}',true)">${svgIcon('edit', 13)}Edit</button>`;
       main = `<div class="mem-note-head">
-          <strong title="${escHtml(p)}">${escHtml(p.replace(/\.md$/i, ''))}</strong><span class="aw-spacer"></span>${tools}
-          ${rt.info && rt.info.obsidian ? `<a class="o-btn" href="${escHtml(memObsidianUrl(rt, p))}" title="Open this note in the Obsidian app on this device (the vault must be synced to it)">${svgIcon('right', 13)}Obsidian</a>` : ''}
+          <strong title="${escHtml(p)}" ${memDragPayloadAttr('local', p, p.replace(/\.md$/i, ''))}>${escHtml(p.replace(/\.md$/i, ''))}</strong><span class="aw-spacer"></span>${tools}
+          <a class="o-btn" href="${escHtml(memObsidianUrl(rt, p))}" title="Open this note in Obsidian Desktop (obsidian:// deep-link)">${svgIcon('right', 13)}Obsidian</a>
           <button class="obj-head-btn" title="Rename or move" onclick="AssimilisWorld.memRename('${jsStr(obj.id)}')">${svgIcon('edit', 13)}</button>
           <button class="obj-head-btn danger" title="Move to the vault's trash" onclick="AssimilisWorld.memDelete('${jsStr(obj.id)}')">${svgIcon('trash', 13)}</button>
         </div>
@@ -19884,7 +20030,24 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ${rt.open.backlinks && rt.open.backlinks.length ? `<div class="mem-back"><span class="o-muted">Linked from</span>${rt.open.backlinks.map((b) => `<button type="button" class="mem-chip" onclick="AssimilisWorld.memOpen('${jsStr(obj.id)}','${jsStr(b)}')">${escHtml(b.split('/').pop().replace(/\.md$/i, ''))}</button>`).join('')}</div>` : ''}`;
     }
     const where = rt.info ? `${rt.info.notes} notes · ${{ env: 'the vault your agent recalls from', workspace: 'the vault your agent recalls from (synced with Obsidian)', live: 'the live vault', seeded: 'a copy of the repo vault on this server', 'workspace-own': 'your own vault on this workspace' }[rt.info.source] || ''}` : '';
-    return `<div class="mem-notes">${side}<div class="mem-main">${main}</div></div><div class="o-foot">${escHtml(where)}</div>`;
+    return `${memBreadcrumbHtml(obj, rt)}<div class="mem-notes">${side}<div class="mem-main">${main}</div></div><div class="o-foot">${escHtml(where)}</div>`;
+  }
+  function memCloudHtml(obj, rt) {
+    if (!rt.cloud) return loadingHtml('Connecting to Cloud Memory Spire (Google Drive)');
+    const c = rt.cloud;
+    const files = Array.isArray(c.files) ? c.files : [];
+    const list = files.length
+      ? files.map((f) => {
+          const name = typeof f === 'string' ? f : (f.name || f.path || f.id || 'File');
+          const id = typeof f === 'string' ? f : (f.id || f.name || name);
+          const on = rt.cloudOpen && rt.cloudOpen.name === name;
+          return `<button type="button" class="mem-file${on ? ' on' : ''}" ${memDragPayloadAttr('cloud', id, name)} onclick="AssimilisWorld.openMemoryUri('assimilis://memory/cloud/${jsStr(encodeURIComponent(id))}',{preserveCamera:false})">${svgIcon('note', 12)}${escHtml(name)}</button>`;
+        }).join('')
+      : `<p class="o-muted">${c.configured ? 'No files in your shared Google Drive folder yet.' : 'Google Drive shared memory is not connected yet. Connect a synced folder, gws CLI, or Drive OAuth in Settings.'}</p>`;
+    const main = rt.cloudOpen
+      ? `<div class="mem-note-head"><strong>${escHtml(rt.cloudOpen.name)}</strong><span class="aw-spacer"></span><span class="o-muted">${escHtml(c.backend || 'cloud')}</span></div><pre class="mem-note" style="white-space:pre-wrap;font-family:inherit">${escHtml(rt.cloudOpen.content || '')}</pre>`
+      : `<div class="mem-empty o-muted">Backend: <strong>${escHtml(c.backend || 'unconfigured')}</strong>${c.folder_path ? ' · ' + escHtml(c.folder_path) : ''}. Pick a file to inspect, or drag it onto an Agent Pod in the Command Office.</div>`;
+    return `${memBreadcrumbHtml(obj, rt)}<div class="mem-notes"><div class="mem-side o-scroll">${list}</div><div class="mem-main">${main}</div></div><div class="o-foot">Cloud Memory Spire · ${files.length} files · ${escHtml(c.backend || 'unconfigured')}</div>`;
   }
   function memAgentHtml(obj, rt) {
     if (!rt.agent) return loadingHtml('Reading what the agent remembers');
@@ -19938,7 +20101,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function buildMemoryBodyHtml(obj) {
     const rt = memRt(obj);
     const tabs = MEM_TABS.map(([k, l]) => `<button type="button" class="o-btn${rt.tab === k ? ' go' : ''}" onclick="AssimilisWorld.memTab('${jsStr(obj.id)}','${jsStr(k)}')">${escHtml(l)}</button>`).join('');
-    const body = { notes: memNotesHtml, agent: memAgentHtml, stores: memStoresHtml, coord: memCoordHtml }[rt.tab](obj, rt);
+    const renderer = { notes: memNotesHtml, cloud: memCloudHtml, agent: memAgentHtml, stores: memStoresHtml, coord: memCoordHtml }[rt.tab] || memNotesHtml;
+    const body = renderer(obj, rt);
     setTimeout(() => memLoadTab(obj), 0);
     return `<div class="mem-shell"><div class="mem-tabs">${tabs}</div>${rt.error ? `<div class="mpu-error">${escHtml(rt.error)}</div>` : ''}${body}</div>`;
   }
@@ -19956,15 +20120,31 @@ Combine it into one answer for the owner: what the team found, the one decision 
     return 'Assimilis Memory: the notes vault, what the agent remembers, memory stores and the agents’ board.';
   }
   // The old "Vault & Notes" button and ?open=memory now open this object (one per canvas).
-  function openMemory(tab) {
+  function openMemory(tab, opts) {
+    if (!opts || !opts.skipCameraPush) memPushCamera();
     let o = state.objects.find((x) => x.type === 'memory');
     if (!o) o = AssimilisWorld.spawnObject('memory', undefined, undefined, { memTab: tab || 'notes' });
-    else if (tab) { memRt(o).tab = tab; memRerender(o); }
+    else if (tab) { memRt(o).tab = tab; o.memTab = tab; memRerender(o); }
     flyToObject(o.id);
     return o;
   }
-  function openVaultModal(tab) { return openMemory({ notes: 'notes', coord: 'coord', overview: 'notes' }[tab] || tab); }
+  function openVaultModal(tab) { return openMemory({ notes: 'notes', coord: 'coord', overview: 'notes', cloud: 'cloud' }[tab] || tab); }
   const memApi = {
+    openMemoryUri(uri, opts) { return memOpenUri(uri, opts); },
+    memCameraBack() {
+      if (memRestoreCamera()) {
+        if (typeof toast === 'function') toast('Returned to previous Canvas view');
+      }
+    },
+    memNavStep(id, delta) {
+      const o = getObject(id); if (!o) return;
+      const rt = memRt(o);
+      const next = rt.histIdx + (Number(delta) || 0);
+      if (next < 0 || next >= rt.history.length) return;
+      rt.histIdx = next;
+      const item = rt.history[next];
+      if (item && item.uri) memOpenUri(item.uri, { preserveCamera: false, skipHistory: true });
+    },
     memTab(id, tab) { const o = getObject(id); if (!o) return; memRt(o).tab = tab; o.memTab = tab; memRerender(o); },
     memOpen(id, path) { const o = getObject(id); if (o) memOpenNote(o, path); },
     memFold(id, key, open) { const o = getObject(id); if (o) memRt(o).folded[key] = !open; },
@@ -33445,7 +33625,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     mainView(objId, view) {
       const o = getObject(objId); if (!o || o.type !== 'main') return;
-      o.mainView = view === 'agents' || view === 'deck' ? view : 'overview';
+      o.mainView = view === 'office' || view === 'agents' || view === 'deck' ? view : 'overview';
       refreshObjectBody(objId); saveWorld(); depthSync();
       if (o.mainView === 'agents') { const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; } }
     },

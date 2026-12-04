@@ -23,6 +23,7 @@ import logging
 import os
 import queue
 import re
+import signal
 import threading
 import time
 import uuid
@@ -45,6 +46,10 @@ _SUBSCRIBERS: set[queue.Queue[dict[str, Any]]] = set()
 _RUNS: dict[str, dict[str, Any]] = {}
 _RUN_ORDER: deque[str] = deque(maxlen=MAX_LIVE_RUNS)
 _EVENT_SEQ = 0
+_TIMELINE: deque[dict[str, Any]] = deque(maxlen=250)
+_AIRLOCK: dict[str, dict[str, Any]] = {}
+_ACTIVE_PIDS: set[int] = set()
+_EMERGENCY_LOCKED = False
 
 _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
     "hermes": (
@@ -194,8 +199,19 @@ def _emit(event_type: str, data: dict[str, Any]) -> dict[str, Any]:
             "seq": _EVENT_SEQ,
             "type": event_type,
             "at": _utc_now(),
+            "ts": time.time(),
             "data": data,
         }
+        try:
+            _TIMELINE.append({
+                "seq": _EVENT_SEQ,
+                "type": event_type,
+                "at": ev["at"],
+                "ts": ev["ts"],
+                "data": _copy_run(data) if isinstance(data, dict) else data,
+            })
+        except Exception:
+            pass
         dead: list[queue.Queue[dict[str, Any]]] = []
         for q in list(_SUBSCRIBERS):
             try:
@@ -278,6 +294,9 @@ def get_live_state(limit: int = 20) -> dict[str, Any]:
     with _BUS_LOCK:
         runs = [_copy_run(_RUNS[rid]) for rid in list(_RUN_ORDER)[: max(1, min(limit, MAX_LIVE_RUNS))] if rid in _RUNS]
         seq = _EVENT_SEQ
+        timeline = list(_TIMELINE)[-120:]
+        airlock = [_copy_run(v) for v in _AIRLOCK.values() if v.get("status") == "pending"]
+        emergency = _EMERGENCY_LOCKED
     active = [r for r in runs if r.get("status") in ("planning", "running", "synthesizing")]
     return {
         "seq": seq,
@@ -287,6 +306,9 @@ def get_live_state(limit: int = 20) -> dict[str, Any]:
         "active_count": len(active),
         "runs": runs,
         "recent_log": _load_log()[:25],
+        "timeline": timeline,
+        "airlock": airlock,
+        "emergency_stopped": emergency,
     }
 
 
@@ -1418,6 +1440,17 @@ def relay_run(
         )
 
         sender = chain[idx - 2] if idx > 1 else "owner"
+        if idx > 1:
+            _emit("handoff.peer", {
+                "id": f"{relay_id}_hop{idx}",
+                "run_id": relay_id,
+                "from_agent": sender,
+                "from_label": agent_registry.AGENT_BY_ID.get(sender, {}).get("label", sender),
+                "to_agent": aid,
+                "to_label": spec["label"],
+                "task": f"Relay #{idx} → {spec['label']}",
+                "at": _utc_now(),
+            })
         msg_res, msg_code = agent_messenger.send_message(
             to_agent=aid,
             from_agent=sender,
@@ -1544,3 +1577,379 @@ def relay_run(
     except Exception:
         pass
     return result, 200
+
+
+# ── Holographic Command Office Operations (V4) ───────────────────────────────
+
+def register_active_pid(pid: int) -> None:
+    if isinstance(pid, int) and pid > 1:
+        with _BUS_LOCK:
+            _ACTIVE_PIDS.add(pid)
+
+
+def unregister_active_pid(pid: int) -> None:
+    with _BUS_LOCK:
+        _ACTIVE_PIDS.discard(pid)
+
+
+def emit_memory_access(
+    *,
+    tier: str = "local",
+    op: str = "read",
+    agent: str = "hermes",
+    target: str = "",
+    ok: bool = True,
+) -> dict[str, Any]:
+    """Broadcast a Local Vault or Cloud Drive memory pulse to the Holographic Command Office."""
+    resolved = agent_registry.resolve_agent_id(str(agent or "")) or "hermes"
+    spec = agent_registry.AGENT_BY_ID.get(resolved, {"label": resolved})
+    payload = {
+        "tier": "cloud" if str(tier).lower() == "cloud" else "local",
+        "op": str(op or "read")[:32],
+        "agent": resolved,
+        "agent_label": spec["label"],
+        "target": str(target or "")[:240],
+        "ok": bool(ok),
+    }
+    return _emit("memory.access", payload)
+
+
+def peer_handoff(
+    from_agent: str,
+    to_agent: str,
+    task: str,
+    *,
+    context: str = "",
+    run_id: str = "",
+    dispatch: bool = True,
+    model: str = "",
+) -> tuple[dict[str, Any], int]:
+    """Direct Agent-to-Agent Peer Handoff (cyan handoff beam bypassing the Manager bottleneck)."""
+    src = agent_registry.resolve_agent_id(str(from_agent or "").strip())
+    dst = agent_registry.resolve_agent_id(str(to_agent or "").strip())
+    if not src or src not in agent_registry.AGENT_BY_ID:
+        return {"ok": False, "error": f"Unknown source agent '{from_agent}'"}, 400
+    if not dst or dst not in agent_registry.AGENT_BY_ID:
+        return {"ok": False, "error": f"Unknown target agent '{to_agent}'"}, 400
+    clean_task = str(task or "").strip()
+    if not clean_task:
+        return {"ok": False, "error": "A handoff task is required"}, 400
+
+    hid = "ho_" + uuid.uuid4().hex[:10]
+    src_spec = agent_registry.AGENT_BY_ID[src]
+    dst_spec = agent_registry.AGENT_BY_ID[dst]
+    payload = {
+        "id": hid,
+        "run_id": str(run_id or ""),
+        "from_agent": src,
+        "from_label": src_spec["label"],
+        "to_agent": dst,
+        "to_label": dst_spec["label"],
+        "task": clean_task[:400],
+        "at": _utc_now(),
+    }
+    _emit("handoff.peer", payload)
+
+    if not dispatch:
+        return {"ok": True, "handoff": payload, "dispatched": False}, 200
+
+    res, code = orchestrate_run(
+        clean_task,
+        manager=src,
+        agents=[dst],
+        model=model,
+        context=f"[Peer handoff from {src_spec['label']} to {dst_spec['label']}]\n{context}".strip(),
+        source=f"peer-handoff:{src}->{dst}",
+        wait=False,
+    )
+    return {"ok": code < 400, "handoff": payload, "dispatched": True, "run": res.get("run")}, code
+
+
+def handle_airlock(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """HITL Approval Airlock: list, request, approve, or reject gated high-risk agent actions."""
+    if not isinstance(body, dict):
+        return {"ok": False, "error": "body must be a JSON object"}, 400
+    op = str(body.get("op") or "list").strip().lower()
+
+    if op == "list":
+        with _BUS_LOCK:
+            items = [_copy_run(v) for v in _AIRLOCK.values()]
+        items.sort(key=lambda x: str(x.get("created_at") or ""), reverse=True)
+        return {"ok": True, "items": items[:50], "pending_count": sum(1 for x in items if x.get("status") == "pending")}, 200
+
+    if op == "request":
+        ag = agent_registry.resolve_agent_id(str(body.get("agent") or "hermes")) or "hermes"
+        spec = agent_registry.AGENT_BY_ID.get(ag, {"label": ag})
+        action = str(body.get("action") or body.get("command") or "").strip()
+        if not action:
+            return {"ok": False, "error": "action is required"}, 400
+        aid = "air_" + uuid.uuid4().hex[:10]
+        rec = {
+            "id": aid,
+            "run_id": str(body.get("run_id") or ""),
+            "step_id": str(body.get("step_id") or ""),
+            "agent": ag,
+            "agent_label": spec["label"],
+            "action": action[:400],
+            "reason": str(body.get("reason") or "High-impact action requires owner approval")[:300],
+            "risk": str(body.get("risk") or "high").lower(),
+            "status": "pending",
+            "created_at": _utc_now(),
+            "resolved_at": "",
+            "note": "",
+        }
+        with _BUS_LOCK:
+            _AIRLOCK[aid] = rec
+            if rec["run_id"] in _RUNS and rec["step_id"]:
+                for st in _RUNS[rec["run_id"]].get("steps") or []:
+                    if st.get("step_id") == rec["step_id"]:
+                        st["status"] = "awaiting_approval"
+                        break
+        _emit("airlock.requested", _copy_run(rec))
+        return {"ok": True, "item": _copy_run(rec)}, 200
+
+    if op in ("approve", "reject"):
+        aid = str(body.get("id") or body.get("airlock_id") or "").strip()
+        note = str(body.get("note") or "").strip()[:300]
+        with _BUS_LOCK:
+            rec = _AIRLOCK.get(aid)
+            if not rec:
+                return {"ok": False, "error": f"Unknown airlock item '{aid}'"}, 404
+            rec["status"] = "approved" if op == "approve" else "rejected"
+            rec["resolved_at"] = _utc_now()
+            rec["note"] = note
+            if rec.get("run_id") in _RUNS and rec.get("step_id"):
+                for st in _RUNS[rec["run_id"]].get("steps") or []:
+                    if st.get("step_id") == rec["step_id"]:
+                        st["status"] = "working" if op == "approve" else "error"
+                        if op == "reject":
+                            st["error"] = note or "Rejected in HITL Approval Airlock"
+                        break
+            snap = _copy_run(rec)
+        _emit("airlock.resolved", snap)
+        return {"ok": True, "item": snap}, 200
+
+    return {"ok": False, "error": "op must be list, request, approve, or reject"}, 400
+
+
+def manager_standup(question: str = "") -> tuple[dict[str, Any], int]:
+    """Conversational Manager Standup: instant 3-bullet executive briefing across all agents."""
+    mgr_id = get_manager()
+    mgr_spec = agent_registry.AGENT_BY_ID.get(mgr_id, {"label": mgr_id})
+    with _BUS_LOCK:
+        runs = [_copy_run(_RUNS[rid]) for rid in list(_RUN_ORDER)[:15] if rid in _RUNS]
+        pending_air = [_copy_run(v) for v in _AIRLOCK.values() if v.get("status") == "pending"]
+        emergency = _EMERGENCY_LOCKED
+
+    active = [r for r in runs if r.get("status") in ("planning", "running", "synthesizing")]
+    working_steps: list[dict[str, Any]] = []
+    blockers: list[str] = []
+    for r in active:
+        for st in r.get("steps") or []:
+            if st.get("status") in ("thinking", "working", "queued", "awaiting_approval"):
+                working_steps.append(st)
+            if st.get("status") in ("error", "awaiting_approval"):
+                blockers.append(f"{st.get('agent_label') or st.get('agent')}: {st.get('error') or 'awaiting HITL approval'}")
+    for air in pending_air:
+        blockers.append(f"Airlock [{air.get('agent_label')}]: {air.get('action')}")
+
+    recent_done = [r for r in runs if r.get("status") == "done"][:3]
+
+    # Bullet 1: Active workload
+    if working_steps:
+        active_desc = "; ".join(
+            f"{s.get('agent_label') or s.get('agent')} ({s.get('status')}) — {str(s.get('task') or '')[:70]}"
+            for s in working_steps[:4]
+        )
+        b1 = f"Active Work ({len(active)} run{'s' if len(active) != 1 else ''}, {len(working_steps)} pod{'s' if len(working_steps) != 1 else ''}): {active_desc}."
+    else:
+        b1 = f"Active Work: All {len(agent_registry.AGENTS)} agent pods are currently idle and standing by under {mgr_spec['label']}."
+
+    # Bullet 2: Recent completions / momentum
+    if recent_done:
+        latest = recent_done[0]
+        sum_txt = str(latest.get("final_summary") or latest.get("prompt") or "Completed run")[:110]
+        b2 = f"Latest Delivery: {latest.get('manager_label') or mgr_spec['label']} completed \"{sum_txt}\" ({len(recent_done)} recent run{'s' if len(recent_done) != 1 else ''} logged)."
+    else:
+        b2 = "Latest Delivery: No completed runs in this session yet — drop a memory card onto any pod or send a directive to begin."
+
+    # Bullet 3: Blockers / Airlock / Emergency status
+    if emergency:
+        b3 = "Alerts & Blockers: EMERGENCY FREEZE is active — review EMERGENCY_DUMP.md in the Local Memory Tower before resuming."
+    elif blockers:
+        b3 = f"Alerts & Blockers ({len(blockers)}): " + " | ".join(blockers[:3])
+    else:
+        b3 = "Alerts & Blockers: All clear — zero errors and zero pending HITL airlock approvals."
+
+    bullets = [b1, b2, b3]
+    briefing = {
+        "ok": True,
+        "manager": mgr_id,
+        "manager_label": mgr_spec["label"],
+        "question": str(question or "What's everyone working on?").strip(),
+        "bullets": bullets,
+        "summary": "\n".join(f"• {b}" for b in bullets),
+        "active_runs": len(active),
+        "active_pods": len(working_steps),
+        "pending_airlock": len(pending_air),
+        "blockers_count": len(blockers),
+        "emergency_stopped": emergency,
+        "generated_at": _utc_now(),
+    }
+    _emit("manager.standup", briefing)
+    return briefing, 200
+
+
+def compact_agent_context(agent: str, *, run_id: str = "") -> tuple[dict[str, Any], int]:
+    """Compact an agent's active thoughts & outputs into a Markdown note in the Local Obsidian Vault."""
+    ag = agent_registry.resolve_agent_id(str(agent or "").strip())
+    if not ag or ag not in agent_registry.AGENT_BY_ID:
+        return {"ok": False, "error": f"Unknown agent '{agent}'"}, 400
+    spec = agent_registry.AGENT_BY_ID[ag]
+    with _BUS_LOCK:
+        target_runs = [_copy_run(_RUNS[run_id])] if (run_id and run_id in _RUNS) else [
+            _copy_run(_RUNS[rid]) for rid in list(_RUN_ORDER)[:5] if rid in _RUNS
+        ]
+
+    sections: list[str] = [
+        f"# Context Compaction — {spec['label']} (`{ag}`)",
+        "",
+        f"- **Compacted At:** {_utc_now()}",
+        f"- **Source Runs Inspected:** {len(target_runs)}",
+        "",
+    ]
+    kept = 0
+    for r in target_runs:
+        for st in r.get("steps") or []:
+            if st.get("agent") != ag:
+                continue
+            kept += 1
+            sections.append(f"## Run `{r.get('id')}` — {str(st.get('task') or r.get('prompt') or '')[:120]}")
+            if st.get("summary"):
+                sections.append(f"**Summary:** {st['summary']}")
+            thoughts = st.get("thoughts") or []
+            if thoughts:
+                sections.append("**Key Thoughts:**")
+                for t in thoughts[-5:]:
+                    sections.append(f"- {str(t)[:220]}")
+            sections.append("")
+
+    if kept == 0:
+        sections.append("_No active steps recorded for this pod yet — baseline checkpoint saved._\n")
+
+    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+    rel_path = f"compactions/{ag}-{stamp}.md"
+    from api import world_vault
+    try:
+        saved = world_vault.write(rel_path, "\n".join(sections))
+        uri_info = world_vault.resolve_uri(f"assimilis://memory/local/{saved['path']}")
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)[:240]}, 400
+
+    emit_memory_access(tier="local", op="compact", agent=ag, target=saved["path"], ok=True)
+    return {
+        "ok": True,
+        "agent": ag,
+        "agent_label": spec["label"],
+        "path": saved["path"],
+        "uri": uri_info.get("uri"),
+        "obsidian_url": uri_info.get("obsidian_url"),
+        "steps_compacted": kept,
+    }, 200
+
+
+def emergency_stop(reason: str = "") -> tuple[dict[str, Any], int]:
+    """Master Kill Switch: freeze all runs, SIGINT tracked CLI subprocesses, snapshot to EMERGENCY_DUMP.md."""
+    global _EMERGENCY_LOCKED
+    clean_reason = str(reason or "Emergency Kill Switch activated by owner").strip()
+    cancelled_runs: list[dict[str, Any]] = []
+    active_steps: list[dict[str, Any]] = []
+    killed_pids: list[int] = []
+
+    with _BUS_LOCK:
+        _EMERGENCY_LOCKED = True
+        for rid in list(_RUN_ORDER):
+            r = _RUNS.get(rid)
+            if not r:
+                continue
+            was_active = r.get("status") in ("planning", "running", "synthesizing")
+            for st in r.get("steps") or []:
+                active_steps.append({
+                    "agent": st.get("agent"),
+                    "status": st.get("status"),
+                    "task": st.get("task"),
+                })
+                if st.get("status") in ("queued", "thinking", "working", "awaiting_approval"):
+                    st["status"] = "cancelled"
+                    st["error"] = clean_reason
+            if was_active:
+                r["status"] = "cancelled"
+                r["ok"] = False
+                r["completed_at"] = _utc_now()
+                r["final_summary"] = f"Frozen by Emergency Kill Switch: {clean_reason}"
+                cancelled_runs.append({"id": r["id"], "prompt": r.get("prompt") or ""})
+
+        for aid, rec in list(_AIRLOCK.items()):
+            if rec.get("status") == "pending":
+                rec["status"] = "rejected"
+                rec["resolved_at"] = _utc_now()
+                rec["note"] = clean_reason
+
+        pids = list(_ACTIVE_PIDS)
+        _ACTIVE_PIDS.clear()
+
+    # Best-effort SIGINT to any tracked child CLI subprocesses
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGINT)
+            killed_pids.append(pid)
+        except Exception:
+            pass
+
+    # Cancel active runs in agent_hub too
+    try:
+        from api import agent_hub
+        for r in agent_hub.list_runs(active_only=True):
+            try:
+                agent_hub.cancel(r["id"])
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+    # Snapshot state into EMERGENCY_DUMP.md in the Obsidian vault
+    dump_info: dict[str, Any] = {"ok": False}
+    try:
+        from api import world_vault
+        dump_info = world_vault.emergency_dump({
+            "reason": clean_reason,
+            "manager": get_manager(),
+            "cancelled_runs": cancelled_runs,
+            "killed_pids": killed_pids,
+            "active_steps": active_steps,
+        })
+    except Exception as exc:
+        dump_info = {"ok": False, "error": str(exc)[:240]}
+
+    payload = {
+        "ok": True,
+        "reason": clean_reason,
+        "cancelled_count": len(cancelled_runs),
+        "cancelled_runs": cancelled_runs,
+        "killed_pids": killed_pids,
+        "dump": dump_info,
+        "at": _utc_now(),
+    }
+    _emit("system.emergency_stop", payload)
+    if dump_info.get("ok"):
+        emit_memory_access(tier="local", op="emergency_dump", agent=get_manager(), target=str(dump_info.get("path") or "EMERGENCY_DUMP.md"), ok=True)
+    return payload, 200
+
+
+def clear_emergency_lock() -> dict[str, Any]:
+    global _EMERGENCY_LOCKED
+    with _BUS_LOCK:
+        _EMERGENCY_LOCKED = False
+    payload = {"ok": True, "emergency_stopped": False, "at": _utc_now()}
+    _emit("system.emergency_cleared", payload)
+    return payload

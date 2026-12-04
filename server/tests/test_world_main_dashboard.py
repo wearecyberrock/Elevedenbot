@@ -213,13 +213,16 @@ def test_a_main_object_starts_on_the_dashboard_with_assimiliss_functions_beside_
       health: { services: 3, services_up: 3, services_failed: [], devices: [{ name: 'Laptop', online: true }] },
       security: { available: true, at: '2026-11-16T06:00:00Z', next: null, found: ['SSH allows passwords'], found_count: 1 } });
     const m = getObject('m1'); delete m.mainView;
+    const defaultBody = buildMainBodyHtml(m);
+    const defaultView = m.mainView;
+    m.mainView = 'agents';
     const body = buildMainBodyHtml(m);
     const side = mainDashSideHtml(m, mainData.get('m1'));
     m.mainAgent = 'b1'; buildMainBodyHtml(m); const brain = mainDashSideHtml(m, mainData.get('m1'));
-    console.log(JSON.stringify({ view: m.mainView, body, side, brain, sw: mainViewSwitchHtml(m) }));
+    console.log(JSON.stringify({ defaultView, defaultBody, view: m.mainView, body, side, brain, sw: mainViewSwitchHtml(m) }));
     """)
-    assert out["view"] == "agents"                                              # an unset view is the dashboard
-    assert out["sw"].index("Dashboard") < out["sw"].index("Overview") < out["sw"].index("Deck")
+    assert out["defaultView"] == "office" and 'class="moffice-wrap"' in out["defaultBody"]
+    assert out["sw"].index("Command Office") < out["sw"].index("Dashboard") < out["sw"].index("Overview") < out["sw"].index("Deck")
     assert 'class="mdash' in out["body"] and "Security check found 1 issue: SSH" in out["body"]     # alerts above it
     side = out["side"]
     for heading in ("Money", "Agents and jobs", "Security", "Today's plan", "Connections", "Start from a template"):

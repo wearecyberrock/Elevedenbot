@@ -6,7 +6,7 @@
 # Usage:
 #   ./bin/install-agent-clis.sh --check
 #   ./bin/install-agent-clis.sh --all
-#   ./bin/install-agent-clis.sh --install claude,codex,opencode,antigravity
+#   ./bin/install-agent-clis.sh --install claude,codex,opencode,antigravity,obsidian,obsidian-mcp
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,10 +19,10 @@ TARGETS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) MODE="check"; shift ;;
-    --all) MODE="install"; TARGETS="claude,codex,opencode,antigravity"; shift ;;
+    --all) MODE="install"; TARGETS="claude,codex,opencode,antigravity,obsidian-mcp"; shift ;;
     --install) MODE="install"; TARGETS="${2:-}"; shift 2 ;;
     -h|--help)
-      echo "Usage: $0 [--check | --all | --install claude,codex,opencode,antigravity]"
+      echo "Usage: $0 [--check | --all | --install claude,codex,opencode,antigravity,obsidian,obsidian-mcp]"
       exit 0
       ;;
     *) echo "Unknown arg: $1" >&2; exit 1 ;;
@@ -98,6 +98,46 @@ install_one() {
       echo "[action] Download Antigravity from https://antigravity.google and run 'agy auth login'."
       return 1
       ;;
+    obsidian-mcp)
+      echo "[install] Provisioning Assimilis direct Obsidian Vault MCP & initializing vault..."
+      REPO_ROOT="$REPO_ROOT" python3 - <<'PY'
+import os, sys
+from pathlib import Path
+repo = Path(os.environ["REPO_ROOT"])
+sys.path.insert(0, str(repo / "server"))
+from api import cli_installer
+res = cli_installer.provision_obsidian_mcp()
+print(res)
+sys.exit(0 if res.get("ok") else 1)
+PY
+      ;;
+    obsidian)
+      if command -v obsidian >/dev/null 2>&1 || [[ -d "/Applications/Obsidian.app" ]] || [[ -x "$HOME/.local/bin/Obsidian.AppImage" ]]; then
+        echo "[skip] Obsidian Desktop already installed."
+        "$0" --install obsidian-mcp || true
+        return 0
+      fi
+      OS_NAME="$(uname -s)"
+      if [[ "$OS_NAME" == "Darwin" ]] && command -v brew >/dev/null 2>&1; then
+        echo "[install] Installing Obsidian Desktop via Homebrew..."
+        brew install --cask obsidian
+      elif [[ "$OS_NAME" == "Linux" ]]; then
+        if [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then
+          echo "[info] Headless Linux server detected — Obsidian Desktop GUI is optional here."
+          echo "[info] Provisioning Assimilis direct Obsidian Vault MCP instead (zero-GUI native vault access)..."
+          "$0" --install obsidian-mcp
+          return 0
+        fi
+        if command -v flatpak >/dev/null 2>&1; then
+          flatpak install -y flathub md.obsidian.Obsidian
+        else
+          echo "[action] Download Obsidian AppImage from https://obsidian.md/download to ~/.local/bin/Obsidian.AppImage"
+        fi
+      else
+        echo "[action] Download Obsidian Desktop from https://obsidian.md/download (or winget install Obsidian.Obsidian)."
+      fi
+      "$0" --install obsidian-mcp || true
+      ;;
     *)
       echo "[warn] Unknown CLI target: $id" >&2
       return 1
@@ -106,19 +146,30 @@ install_one() {
 }
 
 if [[ "$MODE" == "check" ]]; then
-  echo "Assimilis Agent CLI Check:"
+  echo "Assimilis Agent CLI & Vault Check:"
   MISSING=0
   check_one claude claude "Claude Code" "npm install -g @anthropic-ai/claude-code" || MISSING=$((MISSING+1))
   check_one codex codex "OpenAI Codex CLI" "npm install -g @openai/codex" || MISSING=$((MISSING+1))
   check_one antigravity agy "Antigravity CLI" "https://antigravity.google (agy)" || MISSING=$((MISSING+1))
   check_one opencode opencode "OpenCode" "bundled in components/opencode/bin/opencode" || MISSING=$((MISSING+1))
   check_one hermes hermes "Hermes Agent" "bash bin/install-cli.sh" || MISSING=$((MISSING+1))
+  if [[ -f "$HOME/.assimilis/mcp_config.json" ]] && grep -q "assimilis-obsidian-vault" "$HOME/.assimilis/mcp_config.json" 2>/dev/null; then
+    printf "  [OK]      %-18s %s\n" "Obsidian Vault MCP" "$REPO_ROOT/server/mcp/assimilis_hub_mcp.py"
+  else
+    printf "  [MISSING] %-18s -> install with: %s\n" "Obsidian Vault MCP" "bash bin/install-agent-clis.sh --install obsidian-mcp"
+    MISSING=$((MISSING+1))
+  fi
+  if command -v obsidian >/dev/null 2>&1 || [[ -d "/Applications/Obsidian.app" ]] || [[ -x "$HOME/.local/bin/Obsidian.AppImage" ]]; then
+    printf "  [OK]      %-18s %s\n" "Obsidian Desktop" "installed"
+  else
+    printf "  [OPTIONAL] %-17s -> Desktop GUI viewer (optional on headless VPS): https://obsidian.md/download\n" "Obsidian Desktop"
+  fi
   if [[ "$MISSING" -gt 0 ]]; then
     echo ""
     echo "Run: $0 --all   (or install from Assimilis Settings -> Agent CLIs)"
   else
     echo ""
-    echo "All 5 agent CLIs are installed and ready."
+    echo "All agent CLIs and Obsidian Vault MCP are installed and ready."
   fi
   exit 0
 fi

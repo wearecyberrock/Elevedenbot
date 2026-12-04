@@ -375,15 +375,16 @@
     return `
       <div class="dl-root" data-dl-view="${esc(view.id)}">
         <div class="dl-head" data-dl-head></div>
-        <div class="dl-roster-sec">
+        <div class="dl-office-host" data-dl-office style="flex:1 1 auto;min-height:520px;display:none;flex-direction:column;"></div>
+        <div class="dl-roster-sec" data-dl-feed-sec>
           <div class="dl-roster-bar">
             <div class="dl-cat-tabs" data-dl-cats></div>
             <span class="dl-roster-hint">Click any agent to set as Manager</span>
           </div>
           <div class="dl-roster-grid" data-dl-roster></div>
         </div>
-        <div class="dl-stage" data-dl-stage></div>
-        <form class="dl-composer" data-dl-form>
+        <div class="dl-stage" data-dl-stage data-dl-feed-sec></div>
+        <form class="dl-composer" data-dl-form data-dl-feed-sec>
           <div class="dl-composer-meta">
             <span data-dl-composer-mgr>Manager: <strong>${esc(mgr.label)}</strong></span>
             <span>·</span>
@@ -427,11 +428,15 @@
           + `<button type="button" class="dl-btn-sm" data-dl-act="close-hud" aria-label="Close Delegation Hub">×</button>`
         : `<button type="button" class="dl-btn-sm" data-dl-act="refresh" title="Refresh live state">Refresh</button>`;
 
+      const viewToggle = window.AssimilisCommandOffice
+        ? `<div class="dl-view-switch" role="group" aria-label="Delegation view"><button type="button" class="${view.displayMode === 'office' ? 'on' : ''}" data-dl-mode="office">Office</button><button type="button" class="${view.displayMode !== 'office' ? 'on' : ''}" data-dl-mode="feed">Feed</button></div>`
+        : '';
       headEl.innerHTML = `
         <div class="dl-title-wrap">
           <span class="dl-title-ico">${agentIconSvg('hub', 14)}</span>
           <span class="dl-title">Delegation Hub</span>
         </div>
+        ${viewToggle}
         <span class="dl-mgr-chip" title="Current Manager agent — click any agent below to change">
           ${agentIconSvg('crown', 11)}
           ${agentIconSvg(mgr.icon || mgr.id, 12)}
@@ -445,6 +450,24 @@
         <div class="dl-head-actions">${hudBtns}</div>
       `;
     }
+
+    // 1b. Holographic Command Office vs Feed toggle
+    const officeHost = root.querySelector('[data-dl-office]');
+    const feedEls = root.querySelectorAll('[data-dl-feed-sec]');
+    const useOffice = view.displayMode === 'office' && !!window.AssimilisCommandOffice;
+    if (officeHost) {
+      officeHost.style.display = useOffice ? 'flex' : 'none';
+      feedEls.forEach((el) => { el.style.display = useOffice ? 'none' : ''; });
+      if (useOffice && !view.officeMounted) {
+        window.AssimilisCommandOffice.mount(officeHost, { id: 'dl:' + view.id });
+        view.officeMounted = true;
+      } else if (!useOffice && view.officeMounted) {
+        window.AssimilisCommandOffice.unmount('dl:' + view.id);
+        officeHost.innerHTML = '';
+        view.officeMounted = false;
+      }
+    }
+    if (useOffice) return;
 
     // 2. Category tabs
     const catsEl = root.querySelector('[data-dl-cats]');
@@ -713,6 +736,12 @@
     if (!root) return;
 
     root.addEventListener('click', (e) => {
+      const modeBtn = e.target.closest('[data-dl-mode]');
+      if (modeBtn) {
+        view.displayMode = modeBtn.dataset.dlMode === 'office' ? 'office' : 'feed';
+        renderView(view);
+        return;
+      }
       const catBtn = e.target.closest('[data-dl-cat]');
       if (catBtn) {
         view.catFilter = catBtn.dataset.dlCat || 'all';
@@ -809,6 +838,8 @@
       container,
       mode: (opts && opts.mode) || 'canvas',
       canvasObjId: (opts && opts.canvasObjId) || '',
+      displayMode: window.AssimilisCommandOffice ? 'office' : 'feed',
+      officeMounted: false,
       catFilter: 'all',
       pinAgent: 'auto',
       sending: false
@@ -845,7 +876,9 @@
   }
 
   function unmount(objId) {
-    views.delete('canvas:' + objId);
+    const vid = 'canvas:' + objId;
+    if (window.AssimilisCommandOffice) window.AssimilisCommandOffice.unmount('dl:' + vid);
+    views.delete(vid);
   }
 
   function outputText(obj) {
