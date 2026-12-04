@@ -910,7 +910,7 @@ html.aw-in-shell body.aw-full .obj-max-badge { display: none; }   /* the bar's d
 .o-btn.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent2); background: color-mix(in srgb, var(--accent) 10%, var(--panel2)); }
 .o-btn.go { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--on-accent); font-weight: 600; }
 .o-btn.go:hover { background: color-mix(in srgb, var(--accent-fill) 86%, #000); }
-/* A disabled object button looks it (the Quantgent card's Start and Kill, and the rest) */
+/* A disabled object button looks it (an object's Start and Kill buttons, and the rest) */
 .o-btn:disabled { opacity: 0.5; cursor: not-allowed; filter: saturate(0.6); }
 .o-btn:disabled:hover { background: var(--panel2); }
 .o-btn.go:disabled:hover { background: var(--accent-fill); }
@@ -4233,30 +4233,8 @@ a.o-btn { text-decoration: none; color: var(--text); }
 .oc-meta { font-size: 0.75em; margin-top: 4px; }
 .oc-err { color: var(--danger); font-size: 0.85em; }
 
-/* Quantgent, Agent Reach, Carmic & Vault native inside World */
-.qg-shell, .ar-shell, .carmic-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 6px; }
-.qg-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78em; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--panel2); border: 1px solid var(--line2); }
-.qg-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.qg-badge.running { color: var(--accent-text); border-color: var(--accent-text); }
-.qg-badge.in-trade, .qg-badge.pending { color: var(--warn); border-color: var(--warn); }
-.qg-badge.killed { color: var(--danger); border-color: var(--danger); }
-.qg-badge.stopped, .qg-badge.off { color: var(--muted); }
-.qg-badge.off .qg-dot { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
-.qg-mode { font-size: 0.74em; font-weight: 600; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line2); color: var(--muted); }
-.qg-mode.real { color: var(--danger); border-color: var(--danger); }
-.qg-risk { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 0 10px; font-size: 0.8em; color: var(--muted); }
-.qg-risk b { color: var(--text); font-weight: 600; }
-.qg-risk b.warn { color: var(--warn); }
-.qg-note { padding: 0 10px 8px; font-size: 0.8em; color: var(--muted); }
-.qg-pulse { padding: 4px 10px; font-size: 0.88em; color: var(--muted); }
-.qg-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 0 10px; }
-.qg-stat { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px 9px; display: flex; flex-direction: column; gap: 2px; }
-.qg-stat span { font-size: 0.75em; color: var(--muted); }
-.qg-stat strong { font-size: 0.98em; }
-.qg-stat strong.ok { color: var(--ok); }
-.qg-stat strong.bad { color: var(--danger); }
-.qg-actions { display: flex; gap: 8px; padding: 6px 10px 10px; }
-.qg-err { padding: 0 10px; }
+/* Agent Reach, Carmic & Vault native inside World */
+.ar-shell, .carmic-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; gap: 6px; }
 
 .ar-body { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px; }
 .ar-form { display: flex; flex-wrap: wrap; gap: 6px; }

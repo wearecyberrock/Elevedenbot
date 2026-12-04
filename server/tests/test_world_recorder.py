@@ -270,7 +270,7 @@ def test_the_route_auth_nginx_catalog_and_notice():
     routes = (ROOT / "api" / "routes.py").read_text(encoding="utf-8")
     assert 'if parsed.path == "/api/world/recorder":' in routes and "world_recorder.public_get(" in routes
     assert "world_recorder.public_post(" in routes and 'if parsed.path == "/api/world/recorder/chunk":' in routes
-    csrf = routes.index("        not _csrf_exempt_path(parsed.path)\n        and not _is_trusted_owner_quantgent_post(handler, parsed.path)\n        and not _check_csrf(handler)\n")
+    csrf = routes.index("        not _csrf_exempt_path(parsed.path)\n        and not _check_csrf(handler)\n")
     assert routes.index('if parsed.path == "/api/world/recorder/chunk":') > csrf  # the upload is behind the CSRF gate
     auth = (ROOT / "api" / "auth.py").read_text(encoding="utf-8")
     assert "parsed.path.startswith('/api/public/watch/')" in auth
