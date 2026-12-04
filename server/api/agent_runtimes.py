@@ -94,7 +94,8 @@ def _platform_toolsets(cfg: dict) -> list[str] | None:
 
 
 def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", session_id: str = "",
-                     note: Note = _noop, workdir: str = "", oauth_account: str = "") -> dict:
+                     note: Note = _noop, on_delta: Callable[[str], None] | None = None,
+                     workdir: str = "", oauth_account: str = "") -> dict:
     """One real Hermes agent turn: tools, skills, memory provider and MCP servers, unattended (approvals refused)."""
     from api import oauth_pool, profiles as profiles_api
     from api import routes as routes_api
@@ -193,6 +194,27 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
             tokens = None
         try:
             note(f"Hermes agent started ({main_model or 'default model'}, session {sid}).")
+            if callable(on_delta):
+                def _on_stream_delta(chunk: str) -> None:
+                    if chunk:
+                        try:
+                            on_delta(str(chunk))
+                        except Exception:
+                            pass
+                kwargs.setdefault("stream_delta_callback", _on_stream_delta)
+
+            def _on_reasoning(chunk: str) -> None:
+                clean = str(chunk or "").strip()
+                if clean:
+                    note(clean[:300])
+
+            def _on_tool_start(name: str, _args=None) -> None:
+                if name:
+                    note(f"Running tool: {name}")
+
+            kwargs.setdefault("thinking_callback", _on_reasoning)
+            kwargs.setdefault("reasoning_callback", _on_reasoning)
+            kwargs.setdefault("tool_start_callback", _on_tool_start)
             agent = AIAgent(model=main_model, provider=bundle["provider"], base_url=bundle["base_url"],
                             api_key=bundle["api_key"], platform="api_server", quiet_mode=True, session_id=sid, **kwargs)
             result = agent.run_conversation(user_message=task, system_message=system_prompt or None,
@@ -755,8 +777,8 @@ HERMES_SYSTEM = ("You are Hermes, the Assimilis engine: you plan, use your tools
 
 
 def run(agent_id: str, task: str, *, model: str = "", run_id: str = "", depth: int = 0, bot_name: str = "",
-        bots: list[str] | None = None, note: Note | None = None, workdir: str = "",
-        post: Callable[[str, str], None] | None = None, board: Callable[[], str] | None = None) -> dict:
+        bots: list[str] | None = None, note: Note | None = None, on_delta: Callable[[str], None] | None = None,
+        workdir: str = "", post: Callable[[str, str], None] | None = None, board: Callable[[], str] | None = None) -> dict:
     """Run the agent's real runtime on ``task``. Raises AgentUnavailable when it cannot run here."""
     note = note or _noop
     memory = ""
@@ -772,7 +794,7 @@ def run(agent_id: str, task: str, *, model: str = "", run_id: str = "", depth: i
     if not workdir:
         workdir = str(work_dir(run_id or "adhoc"))
     res = _dispatch(agent_id, task, prompt, model=model, run_id=run_id, bot_name=bot_name, bots=bots, note=note,
-                    workdir=workdir, post=post, board=board)
+                    on_delta=on_delta, workdir=workdir, post=post, board=board)
     try:
         from api import memory_hub
         memory_hub.record_episode(agent_id, task, str(res.get("text") or ""), run_id=run_id)
@@ -782,10 +804,10 @@ def run(agent_id: str, task: str, *, model: str = "", run_id: str = "", depth: i
 
 
 def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str, bot_name: str, bots, note: Note,
-              workdir: str, post, board) -> dict:
+              workdir: str, post, board, on_delta: Callable[[str], None] | None = None) -> dict:
     if agent_id == "hermes":
         return run_hermes_agent(prompt, system_prompt=HERMES_SYSTEM, model=model,
-                                session_id=f"hub-{run_id}" if run_id else "", note=note, workdir=workdir)
+                                session_id=f"hub-{run_id}" if run_id else "", note=note, on_delta=on_delta, workdir=workdir)
     if agent_id == "t3code":
         return run_t3code(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
     if agent_id == "opencode":

@@ -298,6 +298,15 @@
           if (st.thoughts[st.thoughts.length - 1] !== d.thought) st.thoughts.push(d.thought);
         }
       }
+    } else if (type === 'agent.delta') {
+      const r = live.runs.find((x) => x.id === d.run_id);
+      if (r && Array.isArray(r.steps)) {
+        const st = r.steps.find((s) => s.step_id === d.step_id);
+        if (st) {
+          if (d.text) st.live_text = d.text;
+          else if (d.delta) st.live_text = (st.live_text || '') + d.delta;
+        }
+      }
     } else if (type === 'agent.summary') {
       const r = live.runs.find((x) => x.id === d.run_id);
       if (r && Array.isArray(r.steps)) {
@@ -348,7 +357,7 @@
       es.onopen = () => { live.connected = true; live.retryDelay = 1400; syncAllChrome(); };
       const names = [
         'snapshot', 'manager.changed', 'run.started', 'manager.thinking', 'manager.plan',
-        'agent.status', 'agent.thought', 'agent.summary', 'run.synthesizing', 'run.completed',
+        'agent.status', 'agent.thought', 'agent.delta', 'agent.summary', 'run.synthesizing', 'run.completed',
         'memory.access', 'handoff.peer', 'airlock.requested', 'airlock.resolved',
         'manager.standup', 'system.emergency_stop', 'system.emergency_cleared'
       ];
@@ -604,7 +613,7 @@
   function makeProjector(w, h, cam) {
     const cx = w * 0.5;
     const cy = h * 0.54;
-    const scale = Math.min(w, h * 1.48) * 0.112 * cam.zoom;
+    const scale = Math.min(w * 0.090, h * 0.155) * cam.zoom;
     const cosY = Math.cos(cam.yaw);
     const sinY = Math.sin(cam.yaw);
     const sinP = Math.sin(cam.pitch);
@@ -1219,10 +1228,212 @@
     `;
   }
 
-  // ── Chrome & HUD Sync (Topbar, Radar, Memory Dock, Overlays, Scrubber) ───
+  // ── Chrome & HUD Sync (Topbar, Chat/Reasoning, Radar, Memory Dock, Overlays, Scrubber)
   function fmtTokens(n) {
     const v = Number(n) || 0;
     return v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : String(v);
+  }
+
+  function renderReplyMarkup(raw) {
+    const src = String(raw || '');
+    // Safe minimal Markdown rendering (escaped HTML + code blocks + inline code + bold)
+    const parts = src.split(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g);
+    let out = '';
+    for (let i = 0; i < parts.length; i += 3) {
+      let chunk = esc(parts[i] || '');
+      chunk = chunk.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+      chunk = chunk.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+      out += chunk;
+      if (i + 2 < parts.length) {
+        out += `<pre><code>${esc(parts[i + 2] || '')}</code></pre>`;
+      }
+    }
+    return out;
+  }
+
+  function syncChatPane(inst) {
+    const pane = inst.root.querySelector('[data-hco-chat]');
+    if (!pane) return;
+    pane.hidden = !inst.showChat;
+    const chatBtn = inst.root.querySelector('[data-hco-chat-btn]');
+    if (chatBtn) chatBtn.classList.toggle('is-active', !!inst.showChat);
+    if (!inst.showChat) return;
+
+    const mgr = agentById(live.manager);
+    const selId = inst.selectedAgentId || 'all';
+    const selAgent = selId === 'all' ? null : agentById(selId);
+
+    const activeRun = live.runs.find((r) => r && (r.status === 'planning' || r.status === 'running' || r.status === 'synthesizing')) || null;
+    const stepByAgent = new Map();
+    const statusRun = activeRun || live.runs[0] || null;
+    if (statusRun && Array.isArray(statusRun.steps)) {
+      statusRun.steps.forEach((s) => stepByAgent.set(s.agent, s));
+    }
+
+    const headerEl = pane.querySelector('[data-hco-chat-head]');
+    if (headerEl) {
+      const pills = [
+        `<button type="button" class="hco-chat-pill ${selId === 'all' ? 'on' : ''}" data-hco-select-agent="all"><span class="hco-chat-pill-dot ${activeRun ? 'is-working' : ''}"></span>All · ${esc(mgr.label)}</button>`
+      ].concat(live.agents.map((ag) => {
+        const st = stepByAgent.get(ag.id);
+        const stName = st ? st.status : '';
+        const dotCls = (stName === 'working') ? 'is-working' : ((stName === 'thinking' || stName === 'queued') ? 'is-thinking' : ((stName === 'error' || stName === 'cancelled') ? 'is-error' : ''));
+        return `<button type="button" class="hco-chat-pill ${selId === ag.id ? 'on' : ''}" data-hco-select-agent="${esc(ag.id)}" title="Stream thoughts &amp; chat for ${esc(ag.label)}"><span class="hco-chat-pill-dot ${dotCls}"></span>${esc(ag.label)}</button>`;
+      })).join('');
+
+      headerEl.innerHTML = `
+        <div class="hco-chat-title-row">
+          <span>${selAgent ? `${esc(selAgent.label)} · Stream` : `Manager Stream (${esc(mgr.label)})`}</span>
+          <span class="hco-spacer"></span>
+          <button type="button" class="hco-btn ${inst.showReasoning ? 'is-active' : ''}" data-hco-act="toggle-reasoning" title="Show or hide live reasoning &amp; thoughts">${inst.showReasoning ? 'Reasoning: On' : 'Reasoning: Off'}</button>
+          <button type="button" class="hco-btn" data-hco-act="toggle-chat" title="Collapse chat panel">×</button>
+        </div>
+        <div class="hco-chat-agents">${pills}</div>
+      `;
+    }
+
+    const threadEl = pane.querySelector('[data-hco-chat-thread]');
+    if (!threadEl) return;
+    const wasNearBottom = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight < 64;
+
+    const chronoRuns = live.runs.slice().reverse();
+    const visibleRuns = selId === 'all'
+      ? chronoRuns
+      : chronoRuns.filter((r) => (r.steps || []).some((s) => s.agent === selId) || r.manager === selId);
+
+    // Fingerprint to avoid pointless DOM rebuilds when nothing changed
+    const sig = [
+      selId,
+      inst.showReasoning ? '1' : '0',
+      visibleRuns.map((r) => [
+        r.id, r.status, (r.manager_thoughts || []).length,
+        (r.final_output || '').length, (r.final_summary || '').length,
+        (r.steps || []).map((s) => `${s.step_id}:${s.status}:${(s.thoughts || []).length}:${(s.live_text || '').length}:${(s.output || '').length}`).join(',')
+      ].join(';')).join('|')
+    ].join('#');
+    if (inst.lastChatSig === sig) return;
+    inst.lastChatSig = sig;
+
+    if (!visibleRuns.length) {
+      threadEl.innerHTML = `
+        <div class="hco-chat-empty">
+          <strong>${selAgent ? esc(selAgent.label) + ' is standing by' : 'Command Office Ready'}</strong><br>
+          ${selAgent
+            ? `No live turns for <strong>${esc(selAgent.label)}</strong> yet. Type a message below (it's routed to ${esc(selAgent.label)}) to watch its reasoning and reply stream live.`
+            : `Send a message below or drag a Memory note onto any pod to watch real-time reasoning, thoughts, and replies stream here.`}
+          ${selAgent ? `<div style="margin-top:8px"><button type="button" class="hco-btn" data-hco-select-agent="all">Show All Agents</button></div>` : ''}
+        </div>
+      `;
+      return;
+    }
+
+    threadEl.innerHTML = visibleRuns.map((r) => {
+      const rLive = r.status === 'planning' || r.status === 'running' || r.status === 'synthesizing';
+      const steps = Array.isArray(r.steps) ? r.steps : [];
+      const rMgr = agentById(r.manager || live.manager);
+
+      if (selAgent) {
+        const matchedSteps = steps.filter((s) => s.agent === selId);
+        const st = matchedSteps[0] || null;
+        if (!st) {
+          // Manager-only run without a step for itself
+          const mgrThoughts = Array.isArray(r.manager_thoughts) ? r.manager_thoughts : [];
+          const reply = r.final_output || r.final_summary || '';
+          return `
+            <div class="hco-msg-group">
+              <div class="hco-msg-user">${esc(r.prompt || '')}</div>
+              ${inst.showReasoning && mgrThoughts.length ? `
+                <details class="hco-reason-box" ${rLive ? 'open' : ''}>
+                  <summary><span>● ${esc(selAgent.label)} Reasoning (${mgrThoughts.length})</span></summary>
+                  <ul class="hco-reason-list">${mgrThoughts.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+                </details>
+              ` : ''}
+              <div class="hco-msg-assistant ${r.status === 'error' ? 'is-error' : ''}">
+                <div class="hco-msg-meta"><strong>${esc(selAgent.label)}</strong><span>${esc(r.status)}</span></div>
+                <div class="hco-msg-body">${reply ? renderReplyMarkup(reply) : (rLive ? '<span style="color:var(--hco-muted)">Thinking…</span><span class="hco-stream-cursor"></span>' : esc(r.final_summary || 'Done'))}</div>
+              </div>
+            </div>
+          `;
+        }
+        const sLive = st.status === 'queued' || st.status === 'thinking' || st.status === 'working' || st.status === 'awaiting_approval';
+        const thoughts = Array.isArray(st.thoughts) ? st.thoughts : [];
+        const reply = st.output || st.live_text || st.summary || '';
+        const errTxt = st.error ? `Error: ${st.error}` : '';
+        return `
+          <div class="hco-msg-group">
+            <div class="hco-msg-user">${esc(st.task || r.prompt || '')}</div>
+            ${inst.showReasoning && (thoughts.length || sLive) ? `
+              <details class="hco-reason-box" ${sLive || inst.showReasoning ? 'open' : ''}>
+                <summary><span>● ${esc(selAgent.label)} Thoughts (${thoughts.length}) · ${esc(st.status)}</span></summary>
+                <ul class="hco-reason-list">${thoughts.length ? thoughts.map((t) => `<li>${esc(t)}</li>`).join('') : '<li>Initializing agent runtime…</li>'}</ul>
+              </details>
+            ` : ''}
+            <div class="hco-msg-assistant ${st.status === 'error' ? 'is-error' : ''}">
+              <div class="hco-msg-meta">
+                <strong style="color:${esc(selAgent.accent || '#c084fc')}">${esc(selAgent.label)}</strong>
+                ${st.model ? `<span>${esc(st.model)}</span>` : ''}
+                <span>${esc(st.status)}</span>
+                <span class="hco-spacer"></span>
+                ${reply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-text="${esc(reply)}">Copy</button>` : ''}
+              </div>
+              <div class="hco-msg-body">${errTxt ? esc(errTxt) : (reply ? renderReplyMarkup(reply) : '<span style="color:var(--hco-muted)">Waiting for response…</span>')}${sLive ? '<span class="hco-stream-cursor"></span>' : ''}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      // All / Manager combined view
+      const mgrThoughts = Array.isArray(r.manager_thoughts) ? r.manager_thoughts : [];
+      const liveStepText = steps.map((s) => s.live_text || s.output || s.summary).filter(Boolean).join('\n\n');
+      const finalReply = r.final_output || r.final_summary || (!rLive ? liveStepText : '') || '';
+      const totalThoughts = mgrThoughts.length + steps.reduce((acc, s) => acc + (s.thoughts ? s.thoughts.length : 0), 0);
+
+      const stepReasoningHtml = steps.map((s) => {
+        const ag = agentById(s.agent);
+        const ths = Array.isArray(s.thoughts) ? s.thoughts : [];
+        return `
+          <div class="hco-reason-step">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+              <strong style="color:${esc(ag.accent || '#38bdf8')}">${esc(s.agent_label || ag.label)}</strong>
+              <span class="hco-pill" style="padding:1px 6px;font-size:9.5px">${esc(s.status)}</span>
+              ${s.model ? `<span style="opacity:.7">${esc(s.model)}</span>` : ''}
+            </div>
+            ${ths.length ? `<ul class="hco-reason-list">${ths.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="hco-msg-group">
+          <div class="hco-msg-user">${esc(r.prompt || '')}</div>
+          ${inst.showReasoning && (totalThoughts > 0 || rLive || r.plan_summary) ? `
+            <details class="hco-reason-box" ${rLive ? 'open' : ''}>
+              <summary><span>● Reasoning &amp; Delegation (${totalThoughts} thoughts · ${steps.length} pod${steps.length === 1 ? '' : 's'})</span></summary>
+              ${r.plan_summary ? `<div style="margin-top:5px;color:var(--hco-text);font-size:11px"><strong>Plan:</strong> ${esc(r.plan_summary)}</div>` : ''}
+              ${mgrThoughts.length ? `<ul class="hco-reason-list">${mgrThoughts.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+              ${stepReasoningHtml}
+            </details>
+          ` : ''}
+          <div class="hco-msg-assistant ${r.status === 'error' ? 'is-error' : ''}">
+            <div class="hco-msg-meta">
+              <strong style="color:${esc(rMgr.accent || '#c084fc')}">${esc(rMgr.label)}</strong>
+              <span>${esc(r.status)}</span>
+              <span class="hco-spacer"></span>
+              ${finalReply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-text="${esc(finalReply)}">Copy</button>` : ''}
+            </div>
+            <div class="hco-msg-body">${finalReply
+              ? renderReplyMarkup(finalReply)
+              : (liveStepText
+                ? renderReplyMarkup(liveStepText)
+                : `<span style="color:var(--hco-muted)">${r.status === 'planning' ? 'Manager is planning…' : r.status === 'synthesizing' ? 'Synthesizing final response…' : 'Agents are working…'}</span>`)}${rLive ? '<span class="hco-stream-cursor"></span>' : ''}</div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (wasNearBottom) {
+      threadEl.scrollTop = threadEl.scrollHeight;
+    }
   }
 
   function syncChrome(inst) {
@@ -1416,7 +1627,7 @@
       }
     }
 
-    // Composer route select
+    // Composer route select & placeholder
     const routeSel = root.querySelector('[data-hco-route]');
     if (routeSel && routeSel.options.length !== live.agents.length + 1) {
       const cur = inst.routeAgent || 'auto';
@@ -1426,7 +1637,13 @@
       routeSel.value = cur;
     }
     const input = root.querySelector('[data-hco-input]');
-    if (input) input.placeholder = `Issue directive to ${mgr.label} (or drop a memory chip onto any pod)…`;
+    if (input) {
+      const targetLbl = (inst.routeAgent && inst.routeAgent !== 'auto') ? agentById(inst.routeAgent).label : mgr.label;
+      input.placeholder = `Message ${targetLbl} (or drop a memory chip onto any pod)…`;
+    }
+
+    // Live Chat & Streaming Reasoning Drawer
+    syncChatPane(inst);
   }
 
   function syncAllChrome() {
@@ -1451,6 +1668,7 @@
           </div>
           <span class="hco-pill" data-hco-mgr>Mgr: Hermes</span>
           <span class="hco-spacer"></span>
+          <button type="button" class="hco-btn is-active" data-hco-chat-btn data-hco-act="toggle-chat" title="Toggle Live Chat &amp; Reasoning Stream">Chat</button>
           <button type="button" class="hco-btn" data-hco-act="standup" title="Manager Standup Briefing (Alt+B)">Standup</button>
           <button type="button" class="hco-btn" data-hco-act="handoff" title="Direct Agent-to-Agent Peer Handoff">Handoff</button>
           <button type="button" class="hco-btn" data-hco-act="airlock" data-hco-airlock-btn title="Human-in-the-Loop Approval Airlock">Airlock</button>
@@ -1459,19 +1677,26 @@
           <button type="button" class="hco-btn is-kill" data-hco-act="kill-switch" title="Emergency Freeze All &amp; Dump to Obsidian Vault (Ctrl+Shift+X)">KILL SWITCH</button>
         </div>
 
-        <div class="hco-stage-wrap" data-hco-stage>
-          <canvas class="hco-canvas" data-hco-canvas></canvas>
-          <div class="hco-scanlines" aria-hidden="true"></div>
-          <div class="hco-emergency-banner" data-hco-emergency hidden></div>
-          <div class="hco-hover-holo" data-hco-hover hidden></div>
-          <div class="hco-overlay-card" data-hco-overlay hidden></div>
-          <div class="hco-radar-hud" data-hco-radar></div>
-          <div class="hco-legend-hud" aria-hidden="true">
-            <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#34d399"></i>Exec</span>
-            <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#fbbf24"></i>Think/Mem</span>
-            <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#22d3ee"></i>Handoff</span>
-            <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#f43f5e"></i>Alert</span>
+        <div class="hco-workspace">
+          <div class="hco-stage-wrap" data-hco-stage>
+            <canvas class="hco-canvas" data-hco-canvas></canvas>
+            <div class="hco-scanlines" aria-hidden="true"></div>
+            <div class="hco-emergency-banner" data-hco-emergency hidden></div>
+            <div class="hco-hover-holo" data-hco-hover hidden></div>
+            <div class="hco-overlay-card" data-hco-overlay hidden></div>
+            <div class="hco-radar-hud" data-hco-radar></div>
+            <div class="hco-legend-hud" aria-hidden="true">
+              <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#34d399"></i>Exec</span>
+              <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#fbbf24"></i>Think/Mem</span>
+              <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#22d3ee"></i>Handoff</span>
+              <span class="hco-leg-item"><i class="hco-leg-dot" style="background:#f43f5e"></i>Alert</span>
+            </div>
           </div>
+
+          <aside class="hco-chat-pane" data-hco-chat aria-label="Agent Chat and Reasoning Stream">
+            <div class="hco-chat-head" data-hco-chat-head></div>
+            <div class="hco-chat-thread" data-hco-chat-thread aria-live="polite"></div>
+          </aside>
         </div>
 
         <div class="hco-memory-dock" data-hco-dock hidden></div>
@@ -1509,12 +1734,16 @@
       pinnedPodId: '',
       dropTargetAgentId: '',
       showMemoryDock: false,
+      showChat: true,
+      showReasoning: true,
+      selectedAgentId: 'all',
       overlayMode: '',
       replayMode: false,
       replayIndex: 0,
       routeAgent: 'auto',
       hitTargets: [],
       lastHoverKey: '',
+      lastChatSig: '',
       rafId: 0
     };
 
@@ -1568,7 +1797,17 @@
         return;
       }
       if (hit.kind === 'manager') {
-        triggerStandup(inst);
+        if (inst.selectedAgentId === 'all' && inst.showChat) {
+          triggerStandup(inst);
+        } else {
+          inst.selectedAgentId = 'all';
+          inst.routeAgent = 'auto';
+          inst.showChat = true;
+          inst.pinnedPodId = '';
+          const sel = root.querySelector('[data-hco-route]');
+          if (sel) sel.value = 'auto';
+          syncChrome(inst);
+        }
       } else if (hit.kind === 'local-memory') {
         if (window.AssimilisWorld && window.AssimilisWorld.openMemoryUri) {
           window.AssimilisWorld.openMemoryUri('assimilis://memory/local/');
@@ -1584,8 +1823,15 @@
           syncChrome(inst);
         }
       } else if (hit.kind === 'pod') {
-        inst.pinnedPodId = (inst.pinnedPodId === hit.agentId) ? '' : hit.agentId;
+        const same = inst.pinnedPodId === hit.agentId;
+        inst.pinnedPodId = same ? '' : hit.agentId;
+        inst.selectedAgentId = hit.agentId;
+        inst.routeAgent = hit.agentId;
+        inst.showChat = true;
         inst.lastHoverKey = '';
+        const sel = root.querySelector('[data-hco-route]');
+        if (sel) sel.value = hit.agentId;
+        syncChrome(inst);
       }
     };
 
@@ -1688,10 +1934,37 @@
         return;
       }
 
+      const selAgentBtn = e.target.closest('[data-hco-select-agent]');
+      if (selAgentBtn) {
+        const aid = selAgentBtn.dataset.hcoSelectAgent || 'all';
+        inst.selectedAgentId = aid;
+        inst.routeAgent = aid === 'all' ? 'auto' : aid;
+        const sel = root.querySelector('[data-hco-route]');
+        if (sel) sel.value = inst.routeAgent;
+        syncChrome(inst);
+        return;
+      }
+      const copyTextBtn = e.target.closest('[data-hco-copy-text]');
+      if (copyTextBtn) {
+        const txt = copyTextBtn.dataset.hcoCopyText || '';
+        if (txt && navigator.clipboard) {
+          navigator.clipboard.writeText(txt).then(() => {
+            copyTextBtn.textContent = 'Copied';
+            setTimeout(() => { copyTextBtn.textContent = 'Copy'; }, 1200);
+          }).catch(() => {});
+        }
+        return;
+      }
       const actEl = e.target.closest('[data-hco-act]');
       if (!actEl) return;
       const act = actEl.dataset.hcoAct;
-      if (act === 'standup' || act === 'run-standup') {
+      if (act === 'toggle-chat') {
+        inst.showChat = !inst.showChat;
+        syncChrome(inst);
+      } else if (act === 'toggle-reasoning') {
+        inst.showReasoning = !inst.showReasoning;
+        syncChrome(inst);
+      } else if (act === 'standup' || act === 'run-standup') {
         await triggerStandup(inst);
       } else if (act === 'speak-standup') {
         if (live.standup && live.standup.summary && window.speechSynthesis) {
@@ -1780,7 +2053,11 @@
     const form = root.querySelector('[data-hco-form]');
     const routeSel = root.querySelector('[data-hco-route]');
     if (routeSel) {
-      routeSel.addEventListener('change', () => { inst.routeAgent = routeSel.value || 'auto'; });
+      routeSel.addEventListener('change', () => {
+        inst.routeAgent = routeSel.value || 'auto';
+        inst.selectedAgentId = inst.routeAgent === 'auto' ? 'all' : inst.routeAgent;
+        syncChrome(inst);
+      });
     }
     if (form) {
       form.addEventListener('submit', async (e) => {
@@ -1791,11 +2068,32 @@
         if (!text) return;
         if (input) input.value = '';
         if (sendBtn) sendBtn.disabled = true;
+        inst.showChat = true;
+        inst.replayMode = false;
+        if (inst.routeAgent && inst.routeAgent !== 'auto') {
+          inst.selectedAgentId = inst.routeAgent;
+        }
+        syncChrome(inst);
         try {
           const payload = { prompt: text, manager: live.manager, source: 'command-office' };
           if (inst.routeAgent && inst.routeAgent !== 'auto') payload.agents = [inst.routeAgent];
-          await apiFetch('/api/agents/delegation/run', payload);
-          inst.replayMode = false;
+          const res = await apiFetch('/api/agents/delegation/run', payload);
+          if (res && res.run) {
+            upsertRun(res.run);
+          } else if (res && res.error) {
+            upsertRun({
+              id: 'err_' + Date.now(),
+              prompt: text,
+              manager: live.manager,
+              manager_label: agentById(live.manager).label,
+              status: 'error',
+              manager_thoughts: [],
+              steps: [],
+              final_summary: res.error,
+              final_output: res.error
+            });
+          }
+          syncAllChrome();
         } finally {
           if (sendBtn) sendBtn.disabled = false;
         }

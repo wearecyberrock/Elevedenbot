@@ -217,6 +217,46 @@ class TestHolographicCommandOffice(unittest.TestCase):
         self.assertIn("openMemoryUri", notes_js)
         self.assertIn("AssimilisCommandOffice", deleg_js)
 
+        co_js = (static / "assimilis-command-office.js").read_text(encoding="utf-8")
+        self.assertIn("syncChatPane", co_js)
+        self.assertIn("data-hco-select-agent", co_js)
+        self.assertIn("agent.delta", co_js)
+
+    def test_greeting_routes_to_hermes_and_streams_delta_events(self):
+        ag, _ = agent_delegation.choose_agent_for_task("respond to me with a nice greeting")
+        self.assertEqual(ag, "hermes")
+
+        def fake_run(agent_id, task, **kw):
+            if callable(kw.get("note")):
+                kw["note"]("Composing a warm, concise greeting")
+            if callable(kw.get("on_delta")):
+                kw["on_delta"]("Hello! Great to see you in the Command Office.")
+            return {
+                "text": "THOUGHT: Crafting a friendly greeting.\nSUMMARY: Sent warm greeting.\nRESULT:\nHello! Welcome back to Assimilis Command Office.",
+                "model": "gemini-4",
+                "via": "hermes-agent",
+            }
+
+        q = agent_delegation.subscribe()
+        try:
+            with mock.patch("api.agent_runtimes.run", side_effect=fake_run):
+                res, code = agent_delegation.orchestrate_run(
+                    "respond to me with a nice greeting",
+                    manager="hermes",
+                    agents=["hermes"],
+                    wait=True,
+                )
+            self.assertEqual(code, 200)
+            self.assertTrue(res["ok"])
+            self.assertIn("Welcome back to Assimilis Command Office", res["run"]["final_output"])
+            events = _drain(q)
+            types = {e["type"] for e in events}
+            self.assertIn("agent.thought", types)
+            self.assertIn("agent.delta", types)
+            self.assertIn("run.completed", types)
+        finally:
+            agent_delegation.unsubscribe(q)
+
 
 if __name__ == "__main__":
     unittest.main()

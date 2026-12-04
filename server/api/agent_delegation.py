@@ -391,7 +391,7 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
         return "companion", "Desktop companion task routed to Companion"
     if re.search(r"\b(osint|security\s+audit|vulnerability|threat|orchestrate|system)\b", s):
         return "hermes", "Core orchestration & system task routed to Hermes"
-    return "openmausbot", "General personal agent task routed to OpenMausBot"
+    return "hermes", "General request routed directly to Hermes Core"
 
 
 def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, str, list[dict[str, str]]]:
@@ -672,6 +672,7 @@ def _execute_single_agent(
     show_panel: bool = False,
     structured_thoughts: bool = False,
     on_thought: Any = None,
+    on_delta: Any = None,
     run_id: str = "",
 ) -> dict[str, Any]:
     """Run one agent's REAL runtime (api/agent_runtimes.py) and return a partial result dict.
@@ -689,15 +690,28 @@ def _execute_single_agent(
                 pass
 
     suffix = ("\n\n" + _STRUCTURED_OUTPUT_INSTRUCTION) if structured_thoughts else ""
-    out = agent_runtimes.run(
-        agent_id,
-        full_prompt + suffix,
-        model=model_override or chosen_model,
-        run_id=run_id,
-        bot_name=bot_name,
-        bots=bots,
-        note=_note,
-    )
+    run_kwargs: dict[str, Any] = {
+        "model": model_override or chosen_model,
+        "run_id": run_id,
+        "bot_name": bot_name,
+        "bots": bots,
+        "note": _note,
+    }
+    if callable(on_delta):
+        run_kwargs["on_delta"] = on_delta
+    try:
+        out = agent_runtimes.run(
+            agent_id,
+            full_prompt + suffix,
+            **run_kwargs,
+        )
+    except TypeError:
+        run_kwargs.pop("on_delta", None)
+        out = agent_runtimes.run(
+            agent_id,
+            full_prompt + suffix,
+            **run_kwargs,
+        )
     if agent_id == "opendesign" and out.get("text"):
         out.setdefault("brief_path", _save_opendesign_brief(clean_task, out["text"], str(out.get("model") or chosen_model)))
     return out
@@ -833,6 +847,24 @@ def orchestrate_run(
                         "agent_label": aspec["label"], "thought": msg,
                     })
 
+                delta_buf: list[str] = []
+                delta_last_emit = [0.0]
+
+                def _on_delta(chunk: str) -> None:
+                    if not chunk:
+                        return
+                    delta_buf.append(str(chunk))
+                    now_m = time.monotonic()
+                    if now_m - delta_last_emit[0] < 0.08 and len(chunk) < 48:
+                        return
+                    delta_last_emit[0] = now_m
+                    full_live = "".join(delta_buf)
+                    _update_step(run_obj, step_id, live_text=full_live)
+                    _emit("agent.delta", {
+                        "run_id": run_id, "step_id": step_id, "agent": aid,
+                        "agent_label": aspec["label"], "delta": str(chunk), "text": full_live,
+                    })
+
                 _on_thought(f"Picked up task from {mgr_spec['label']}: {st['task'][:160]}")
 
                 _update_step(run_obj, step_id, status="working")
@@ -852,6 +884,7 @@ def orchestrate_run(
                         show_panel=show_panel,
                         structured_thoughts=True,
                         on_thought=_on_thought,
+                        on_delta=_on_delta,
                     )
                     raw_text = str(raw_res.get("text") or "").strip()
                     thought_txt, summary_txt, clean_output = _extract_thought_and_summary(
