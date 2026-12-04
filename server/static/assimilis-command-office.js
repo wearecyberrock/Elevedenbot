@@ -691,16 +691,18 @@
     ctx.setLineDash([]);
 
     // Animated light packets traveling along the quadratic Bezier curve
-    const count = (opts && opts.particles) || 3;
-    for (let i = 0; i < count; i++) {
-      const u = frozen ? 0.5 : ((t * 0.55 + i / count) % 1);
-      const inv = 1 - u;
-      const bx = inv * inv * p0.x + 2 * inv * u * mid.x + u * u * p2.x;
-      const by = inv * inv * p0.y + 2 * inv * u * mid.y + u * u * p2.y;
-      ctx.beginPath();
-      ctx.arc(bx, by, frozen ? 5 : 3.2, 0, TAU);
-      ctx.fillStyle = '#ffffff';
-      ctx.fill();
+    if (!frozen) {
+      const count = (opts && opts.particles) || 3;
+      for (let i = 0; i < count; i++) {
+        const u = (t * 0.55 + i / count) % 1;
+        const inv = 1 - u;
+        const bx = inv * inv * p0.x + 2 * inv * u * mid.x + u * u * p2.x;
+        const by = inv * inv * p0.y + 2 * inv * u * mid.y + u * u * p2.y;
+        ctx.beginPath();
+        ctx.arc(bx, by, 3.2, 0, TAU);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+      }
     }
 
     // Floating packet badge or HITL frozen shield at midpoint
@@ -708,14 +710,14 @@
     const my = 0.25 * p0.y + 0.5 * mid.y + 0.25 * p2.y;
     if (frozen) {
       ctx.beginPath();
-      ctx.arc(mx, my, 12, 0, TAU);
-      ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+      ctx.arc(mx, my, 15, 0, TAU);
+      ctx.fillStyle = 'rgba(20, 16, 8, 0.92)';
       ctx.fill();
       ctx.strokeStyle = '#fbbf24';
       ctx.lineWidth = 2;
       ctx.stroke();
       ctx.fillStyle = '#fef3c7';
-      ctx.font = '700 10px ui-monospace, monospace';
+      ctx.font = '700 8.5px ui-monospace, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('LOCK', mx, my);
