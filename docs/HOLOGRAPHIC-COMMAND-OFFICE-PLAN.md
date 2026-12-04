@@ -51,7 +51,10 @@ Transforms the **Assimilis Main Object** (`type: 'main'`) and **Delegation Hub**
 - [x] **Agent-to-Agent Peer Handoff Beams** (`POST /api/agents/delegation/handoff` + `relay_run` + cyan peer arcs)
 - [x] **Emergency Freeze All / Kill Switch** (`POST /api/agents/delegation/emergency-stop` + `SIGINT` + `EMERGENCY_DUMP.md` in vault)
 
-### Slice 4 — Verification
-- [x] Python unit/API tests covering Vault URI router, Obsidian/MCP installer, Airlock, Standup, Handoff, Compact, and Emergency Kill Switch
-- [x] Existing regression tests (`test_delegation_hub.py`, `test_world_main_dashboard.py`, `test_world_depths.py`) pass
-- [x] Real headless Chromium visual + interactive verification (screenshot inspection of Violet, Cyan, and Graphite themes, Standup, Airlock, Memory Dock, and Replay Scrubber)
+### Slice 4 — Verification & Assimilis 4 Milestone Sign-off
+- [x] Python unit/API tests covering Vault URI router, Obsidian/MCP installer, Airlock, Standup, Handoff, Compact, Emergency Kill Switch, fast-path greetings, and streaming delta events (`8/8` passing in `server/tests/test_holographic_command_office.py`)
+- [x] Live Agent GUI Side Panel (`Stream | Live GUI | + Canvas | Wide`) embedding all 8 real agent GUIs + 1-click Canvas Object spawning
+- [x] Assimilis Fish Audio / Advanced Voice (`s2.1-pro-free` JARVIS / Ultron / Roamie via `/api/world/voice` + `X-Hermes-CSRF-Token`) verified live
+- [x] CSRF 403 fix on delegation & Command Office POSTs + fast-path conversational routing verified with live `orchestrate_run("say hi")`
+- [x] Real headless Chromium visual verification across Violet, Cyan, Graphite, Chat/Reasoning Drawer, and Live Agent GUI Side Panel
+- [x] Tagged and pushed as **Assimilis 4 Milestone** (`v4.0.0-milestone`)
