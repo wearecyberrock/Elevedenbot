@@ -66,7 +66,7 @@
     { id: 'design', label: 'Design' }
   ];
 
-  // ── API helpers ──────────────────────────────────────────────────────────
+  // ── API helpers (with dynamic X-Hermes-CSRF-Token bootstrap + 403 retry) ─
   function apiOrigin() {
     const b = document.querySelector('base');
     if (b && /static\/?$/.test(b.getAttribute('href') || '')) {
@@ -74,6 +74,7 @@
     }
     const p = window.location.pathname || '/';
     if (p.startsWith('/assimilis')) return window.location.origin + '/assimilis';
+    if (p.includes('/static/')) return window.location.origin + p.slice(0, p.indexOf('/static/'));
     return window.location.origin;
   }
 
@@ -81,26 +82,64 @@
     return apiOrigin() + path;
   }
 
-  function csrfToken() {
+  let cachedCsrf = '';
+  let csrfPromise = null;
+
+  function readWindowCsrf() {
     try {
-      return (window.__HERMES_CONFIG__ && window.__HERMES_CONFIG__.csrfToken)
-        || (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').content)
-        || '';
-    } catch (_) {
-      return '';
-    }
+      if (window.__HERMES_CONFIG__ && window.__HERMES_CONFIG__.csrfToken) return String(window.__HERMES_CONFIG__.csrfToken);
+    } catch (_) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.__HERMES_CONFIG__ && window.parent.__HERMES_CONFIG__.csrfToken) {
+        return String(window.parent.__HERMES_CONFIG__.csrfToken);
+      }
+    } catch (_) {}
+    try {
+      const m = document.querySelector('meta[name="csrf-token"]');
+      if (m && m.content) return String(m.content);
+    } catch (_) {}
+    return '';
   }
 
-  async function postJson(path, body) {
+  async function ensureCsrf(forceRefresh) {
+    if (!forceRefresh) {
+      if (cachedCsrf) return cachedCsrf;
+      const w = readWindowCsrf();
+      if (w) { cachedCsrf = w; return cachedCsrf; }
+    }
+    if (csrfPromise && !forceRefresh) return csrfPromise;
+    csrfPromise = (async () => {
+      try {
+        const res = await fetch(apiOrigin() + '/', { method: 'GET', credentials: 'include', cache: 'no-store' });
+        if (res.ok) {
+          const html = await res.text();
+          const m = html.match(/csrfToken\s*:\s*"([^"]*)"/);
+          if (m && m[1]) { cachedCsrf = m[1]; return cachedCsrf; }
+        }
+      } catch (_) {}
+      return cachedCsrf || '';
+    })();
+    try { return await csrfPromise; } finally { csrfPromise = null; }
+  }
+
+  async function postJson(path, body, _retry) {
     const headers = { 'Content-Type': 'application/json', 'Accept': 'application/json' };
-    const tok = csrfToken();
-    if (tok) headers['X-CSRF-Token'] = tok;
+    const tok = await ensureCsrf(false);
+    if (tok) {
+      headers['X-Hermes-CSRF-Token'] = tok;
+      headers['X-CSRF-Token'] = tok;
+    }
     const res = await fetch(apiUrl(path), {
       method: 'POST',
-      credentials: 'same-origin',
+      credentials: 'include',
       headers,
       body: JSON.stringify(body || {})
     });
+    if (res.status === 403 && !_retry) {
+      cachedCsrf = '';
+      const fresh = await ensureCsrf(true);
+      if (fresh) return postJson(path, body, true);
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok && !data.error) data.error = 'HTTP ' + res.status;
     return data;

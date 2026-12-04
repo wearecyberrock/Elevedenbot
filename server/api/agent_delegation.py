@@ -455,6 +455,14 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
     return thought, plan_summary, subtasks
 
 
+_GREETING_OR_CHITCHAT_RE = re.compile(
+    r"^\s*(?:please\s+)?(?:just\s+)?(?:say\s+)?(?:hi|hello|hey|yo|sup|good\s+(?:morning|afternoon|evening)|"
+    r"how\s+are\s+you|what'?s\s+up|greet\s+me|respond(?:\s+to\s+me)?\s+with\s+(?:a\s+)?(?:nice\s+|warm\s+|friendly\s+)?greeting|"
+    r"thanks?|thank\s+you|test(?:ing)?(?:\s+hi)?)[!?.]*\s*$",
+    re.IGNORECASE,
+)
+
+
 def _plan_with_manager(
     manager_id: str,
     prompt: str,
@@ -485,6 +493,16 @@ def _plan_with_manager(
                 f"Direct squad dispatch → {labels}",
                 subtasks,
             )
+
+    # Fast-path simple conversational greetings directly to the Manager (saves ~10-13s extra planner LLM call)
+    if _GREETING_OR_CHITCHAT_RE.match(str(prompt or "")):
+        target_id = manager_id if manager_id in agent_registry.AGENT_BY_ID else "hermes"
+        t_lbl = agent_registry.AGENT_BY_ID[target_id]["label"]
+        return (
+            f"Direct conversational greeting — routing immediately to {t_lbl}.",
+            f"Direct reply → {t_lbl}",
+            [{"agent": target_id, "task": prompt, "reason": "Direct conversational greeting"}],
+        )
 
     # Try Manager LLM planner for intelligent multi-agent decomposition
     try:
@@ -993,6 +1011,7 @@ def orchestrate_run(
                 run_obj["status"] = "error"
                 run_obj["ok"] = False
                 run_obj["final_summary"] = str(exc)[:240]
+                run_obj["final_output"] = str(exc)[:600]
                 run_obj["elapsed_ms"] = elapsed_total
                 run_obj["completed_at"] = _utc_now()
             _emit("run.completed", _copy_run(run_obj))

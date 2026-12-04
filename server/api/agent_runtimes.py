@@ -110,6 +110,7 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
     if q_prov == "antigravity" or str(model or "").lower().startswith("@antigravity:"):
         try:
             from api import assimilis_provider
+            note(f"Hermes connecting via Antigravity ({model or 'gemini-4-hydrogen-low'})…")
             msgs = [{"role": "user", "content": task}]
             res = assimilis_provider._run_antigravity_inprocess(
                 model or "@antigravity:gemini-4-hydrogen-low",
@@ -118,8 +119,14 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
                 oauth_account=eff_acct,
             )
             if res.get("text"):
+                txt = str(res["text"])
+                if callable(on_delta):
+                    try:
+                        on_delta(txt)
+                    except Exception:
+                        pass
                 return {
-                    "text": str(res["text"]),
+                    "text": txt,
                     "model": str(res.get("model") or model),
                     "via": "antigravity",
                     **({"oauth_account": res["oauth_account"]} if res.get("oauth_account") else {}),
@@ -139,6 +146,7 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
                 ag_model = str(main_model or "gemini-4-hydrogen-low")
                 if not ag_model.lower().startswith("@antigravity:"):
                     ag_model = f"@antigravity:{ag_model}"
+                note(f"Hermes reasoning via {ag_model}…")
                 res = assimilis_provider._run_antigravity_inprocess(
                     ag_model,
                     [{"role": "user", "content": task}],
@@ -146,8 +154,14 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
                     oauth_account=eff_acct,
                 )
                 if res.get("text"):
+                    txt = str(res["text"])
+                    if callable(on_delta):
+                        try:
+                            on_delta(txt)
+                        except Exception:
+                            pass
                     return {
-                        "text": str(res["text"]),
+                        "text": txt,
                         "model": str(res.get("model") or ag_model),
                         "via": "hermes-antigravity",
                         "session_id": sid,

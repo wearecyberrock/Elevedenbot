@@ -221,6 +221,22 @@ class TestHolographicCommandOffice(unittest.TestCase):
         self.assertIn("syncChatPane", co_js)
         self.assertIn("data-hco-select-agent", co_js)
         self.assertIn("agent.delta", co_js)
+        self.assertIn("X-Hermes-CSRF-Token", co_js)
+        self.assertIn("ensureCsrfToken", co_js)
+        self.assertIn("AGENT_GUI_META", co_js)
+        self.assertIn("data-hco-side-tab", co_js)
+        self.assertIn("data-hco-spawn-canvas", co_js)
+        self.assertIn("createSpeechEngine", co_js)
+        self.assertIn("/api/tts", co_js)
+        self.assertIn("X-Hermes-CSRF-Token", deleg_js)
+        self.assertIn("ensureCsrf", deleg_js)
+
+    def test_fast_path_greeting_skips_slow_llm_planner(self):
+        with mock.patch("api.assimilis_provider.complete_text", side_effect=AssertionError("planner LLM should not run for simple greeting")):
+            thought, plan_summary, subtasks = agent_delegation._plan_with_manager("hermes", "say hi")
+        self.assertEqual(len(subtasks), 1)
+        self.assertEqual(subtasks[0]["agent"], "hermes")
+        self.assertIn("Hermes", plan_summary)
 
     def test_greeting_routes_to_hermes_and_streams_delta_events(self):
         ag, _ = agent_delegation.choose_agent_for_task("respond to me with a nice greeting")

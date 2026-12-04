@@ -88,7 +88,42 @@
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
 
-  // ── API Helpers ──────────────────────────────────────────────────────────
+  // Real Agent Live GUI URLs & Canvas Object `spawnApp` IDs (1-to-1 with APP_SPECS)
+  const AGENT_GUI_META = {
+    hermes:      { guiPath: '/hermes-ui/',  altPath: '/hermes-tui', altLabel: 'TUI', appId: 'hermes-ui' },
+    opencode:    { guiPath: '/opencode/',   appId: 'opencode' },
+    t3code:      { guiPath: '/t3code/',     appId: 't3code' },
+    bothq:       { guiPath: '/bothq',       appId: 'all-agents-in-one' },
+    openmausbot: { guiPath: '/mausbot/',    appId: 'openmausbot' },
+    botkit:      { guiPath: '/botkit',      appId: 'botkit' },
+    opendesign:  { guiPath: '/design/',     appId: 'opendesign' },
+    companion:   { guiPath: '/companion/',  appId: '' }
+  };
+
+  function agentGuiUrl(agentId, useAlt) {
+    const meta = AGENT_GUI_META[agentId] || AGENT_GUI_META.hermes;
+    const path = (useAlt && meta.altPath) ? meta.altPath : meta.guiPath;
+    return apiOrigin() + path;
+  }
+
+  function spawnAgentCanvasObject(agentId) {
+    const meta = AGENT_GUI_META[agentId];
+    if (window.AssimilisWorld) {
+      if (meta && meta.appId && typeof window.AssimilisWorld.spawnApp === 'function') {
+        window.AssimilisWorld.spawnApp(meta.appId);
+        return true;
+      }
+      if (agentId === 'companion' && typeof window.AssimilisWorld.spawnObject === 'function') {
+        window.AssimilisWorld.spawnObject('ai', undefined, undefined, { title: 'Companion' });
+        return true;
+      }
+    }
+    const url = agentGuiUrl(agentId, false);
+    if (url) window.open(url, '_blank', 'noopener');
+    return false;
+  }
+
+  // ── API Helpers (dynamic X-Hermes-CSRF-Token bootstrap + 403 retry) ──────
   function apiOrigin() {
     const b = document.querySelector('base');
     if (b && /static\/?$/.test(b.getAttribute('href') || '')) {
@@ -96,34 +131,172 @@
     }
     const p = window.location.pathname || '/';
     if (p.startsWith('/assimilis')) return window.location.origin + '/assimilis';
+    if (p.includes('/static/')) return window.location.origin + p.slice(0, p.indexOf('/static/'));
     return window.location.origin;
   }
   const apiUrl = (path) => apiOrigin() + path;
 
-  function csrfToken() {
+  let cachedCsrf = '';
+  let csrfFetchPromise = null;
+
+  function readWindowCsrf() {
     try {
-      return (window.__HERMES_CONFIG__ && window.__HERMES_CONFIG__.csrfToken)
-        || (document.querySelector('meta[name="csrf-token"]') && document.querySelector('meta[name="csrf-token"]').content)
-        || '';
-    } catch (_) { return ''; }
+      if (window.__HERMES_CONFIG__ && window.__HERMES_CONFIG__.csrfToken) return String(window.__HERMES_CONFIG__.csrfToken);
+    } catch (_) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.__HERMES_CONFIG__ && window.parent.__HERMES_CONFIG__.csrfToken) {
+        return String(window.parent.__HERMES_CONFIG__.csrfToken);
+      }
+    } catch (_) {}
+    try {
+      if (window.opener && window.opener.__HERMES_CONFIG__ && window.opener.__HERMES_CONFIG__.csrfToken) {
+        return String(window.opener.__HERMES_CONFIG__.csrfToken);
+      }
+    } catch (_) {}
+    try {
+      const m = document.querySelector('meta[name="csrf-token"]');
+      if (m && m.content) return String(m.content);
+    } catch (_) {}
+    return '';
   }
 
-  async function apiFetch(path, body, method) {
-    const m = method || (body !== undefined ? 'POST' : 'GET');
+  async function ensureCsrfToken(forceRefresh) {
+    if (!forceRefresh) {
+      if (cachedCsrf) return cachedCsrf;
+      const winTok = readWindowCsrf();
+      if (winTok) { cachedCsrf = winTok; return cachedCsrf; }
+    }
+    if (csrfFetchPromise && !forceRefresh) return csrfFetchPromise;
+    csrfFetchPromise = (async () => {
+      try {
+        const res = await fetch(apiOrigin() + '/', { method: 'GET', credentials: 'include', cache: 'no-store' });
+        if (res.ok) {
+          const html = await res.text();
+          const m = html.match(/csrfToken\s*:\s*"([^"]*)"/);
+          if (m && m[1]) { cachedCsrf = m[1]; return cachedCsrf; }
+        }
+      } catch (_) {}
+      return cachedCsrf || '';
+    })();
+    try { return await csrfFetchPromise; } finally { csrfFetchPromise = null; }
+  }
+
+  async function apiFetch(path, body, method, _isRetry) {
+    const m = (method || (body !== undefined ? 'POST' : 'GET')).toUpperCase();
+    const isUnsafe = /^(POST|PUT|PATCH|DELETE)$/.test(m);
     const headers = { Accept: 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const tok = csrfToken();
-    if (tok) headers['X-CSRF-Token'] = tok;
+    if (isUnsafe) {
+      const tok = await ensureCsrfToken(false);
+      if (tok) {
+        headers['X-Hermes-CSRF-Token'] = tok;
+        headers['X-CSRF-Token'] = tok;
+      }
+    }
     const res = await fetch(apiUrl(path), {
       method: m,
-      credentials: 'same-origin',
+      credentials: 'include',
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined
     });
+    if (res.status === 403 && isUnsafe && !_isRetry) {
+      cachedCsrf = '';
+      const fresh = await ensureCsrfToken(true);
+      if (fresh) return apiFetch(path, body, method, true);
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok && !data.error) data.error = 'HTTP ' + res.status;
     return data;
   }
+
+  // ── Assimilis Voice / TTS Integration (AssimilisJarvis -> /api/tts -> Web Speech)
+  const voice = {
+    autoSpeak: false,
+    speaking: false,
+    engine: null,
+    audioEl: null,
+    lastSpokenRunId: '',
+    cleanText(raw) {
+      let s = String(raw || '');
+      if (window.AssimilisJarvis && typeof window.AssimilisJarvis.speakable === 'function') {
+        s = window.AssimilisJarvis.speakable(s);
+      } else {
+        s = s.replace(/```[\s\S]*?```/g, ' code block ').replace(/[*_`#>]/g, ' ').replace(/\s+/g, ' ').trim();
+      }
+      return s.slice(0, 900);
+    },
+    ensureEngine() {
+      if (this.engine) return this.engine;
+      if (window.AssimilisJarvis && typeof window.AssimilisJarvis.createSpeechEngine === 'function') {
+        try {
+          this.engine = window.AssimilisJarvis.createSpeechEngine({
+            apiBase: apiOrigin(),
+            onStart: () => { this.speaking = true; syncAllChrome(); },
+            onEnd: () => { this.speaking = false; syncAllChrome(); }
+          });
+        } catch (_) { this.engine = null; }
+      }
+      return this.engine;
+    },
+    stop() {
+      this.speaking = false;
+      try { if (this.engine && this.engine.stop) this.engine.stop(); } catch (_) {}
+      try { if (this.audioEl) { this.audioEl.pause(); this.audioEl.src = ''; } } catch (_) {}
+      try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (_) {}
+      syncAllChrome();
+    },
+    async speak(rawText) {
+      const text = this.cleanText(rawText);
+      if (!text) return;
+      this.stop();
+      const eng = this.ensureEngine();
+      if (eng && typeof eng.speak === 'function') {
+        try {
+          this.speaking = true;
+          syncAllChrome();
+          await eng.speak(text);
+          return;
+        } catch (_) {
+          this.speaking = false;
+        }
+      }
+      // Direct Assimilis /api/tts endpoint fallback
+      try {
+        const tok = await ensureCsrfToken(false);
+        const headers = { 'Content-Type': 'application/json' };
+        if (tok) { headers['X-Hermes-CSRF-Token'] = tok; headers['X-CSRF-Token'] = tok; }
+        const res = await fetch(apiUrl('/api/tts'), {
+          method: 'POST',
+          credentials: 'include',
+          headers,
+          body: JSON.stringify({ text })
+        });
+        if (res.ok) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const a = new Audio(url);
+          this.audioEl = a;
+          this.speaking = true;
+          syncAllChrome();
+          a.onended = () => { this.speaking = false; URL.revokeObjectURL(url); syncAllChrome(); };
+          a.onerror = () => { this.speaking = false; URL.revokeObjectURL(url); syncAllChrome(); };
+          await a.play();
+          return;
+        }
+      } catch (_) {}
+      // Final fallback: browser speechSynthesis
+      if (window.speechSynthesis) {
+        try {
+          const u = new SpeechSynthesisUtterance(text);
+          this.speaking = true;
+          syncAllChrome();
+          u.onend = () => { this.speaking = false; syncAllChrome(); };
+          u.onerror = () => { this.speaking = false; syncAllChrome(); };
+          window.speechSynthesis.speak(u);
+        } catch (_) { this.speaking = false; syncAllChrome(); }
+      }
+    }
+  };
 
   // ── Spatial Web Audio Telemetry Cues (optional toggle, zero dependencies) ─
   const audio = {
@@ -315,6 +488,13 @@
       }
     } else if (type === 'run.completed') {
       upsertRun(d);
+      if (voice.autoSpeak && d && d.id && d.id !== voice.lastSpokenRunId) {
+        const spoken = d.final_output || d.final_summary || '';
+        if (spoken) {
+          voice.lastSpokenRunId = d.id;
+          voice.speak(spoken);
+        }
+      }
     } else if (type === 'memory.access') {
       const tier = d.tier === 'cloud' ? 'cloud' : 'local';
       live.memPulses.push({ tier, agent: d.agent || live.manager, op: d.op || 'read', target: d.target || '', at: performance.now() });
@@ -1221,9 +1401,9 @@
       </div>
       <div class="hco-holo-actions">
         ${!isMgr ? `<button type="button" class="hco-btn" data-hco-set-mgr="${esc(ag.id)}">Set Manager</button>` : '<span class="hco-pill is-ok">★ Manager</span>'}
+        <button type="button" class="hco-btn is-active" data-hco-show-gui="${esc(ag.id)}" title="Open ${esc(ag.label)}'s real live GUI in the side panel">Live GUI</button>
+        <button type="button" class="hco-btn" data-hco-spawn-canvas="${esc(ag.id)}" title="Spawn ${esc(ag.label)}'s Canvas Object in Assimilis World">+ Canvas</button>
         <button type="button" class="hco-btn" data-hco-compact="${esc(ag.id)}" title="Save compacted context to Local Obsidian Vault">Compact → Vault</button>
-        <button type="button" class="hco-btn" data-hco-pin-route="${esc(ag.id)}">Target Pod</button>
-        ${ag.url ? `<button type="button" class="hco-btn" data-hco-open-agent="${esc(ag.id)}">Open</button>` : ''}
       </div>
     `;
   }
@@ -1255,6 +1435,8 @@
     const pane = inst.root.querySelector('[data-hco-chat]');
     if (!pane) return;
     pane.hidden = !inst.showChat;
+    pane.classList.toggle('is-gui-mode', inst.sideTab === 'gui');
+    pane.classList.toggle('is-wide', !!inst.sideWide);
     const chatBtn = inst.root.querySelector('[data-hco-chat-btn]');
     if (chatBtn) chatBtn.classList.toggle('is-active', !!inst.showChat);
     if (!inst.showChat) return;
@@ -1262,6 +1444,9 @@
     const mgr = agentById(live.manager);
     const selId = inst.selectedAgentId || 'all';
     const selAgent = selId === 'all' ? null : agentById(selId);
+    const guiAgentId = selId === 'all' ? live.manager : selId;
+    const guiAgent = agentById(guiAgentId);
+    const guiMeta = AGENT_GUI_META[guiAgentId] || AGENT_GUI_META.hermes;
 
     const activeRun = live.runs.find((r) => r && (r.status === 'planning' || r.status === 'running' || r.status === 'synthesizing')) || null;
     const stepByAgent = new Map();
@@ -1278,22 +1463,54 @@
         const st = stepByAgent.get(ag.id);
         const stName = st ? st.status : '';
         const dotCls = (stName === 'working') ? 'is-working' : ((stName === 'thinking' || stName === 'queued') ? 'is-thinking' : ((stName === 'error' || stName === 'cancelled') ? 'is-error' : ''));
-        return `<button type="button" class="hco-chat-pill ${selId === ag.id ? 'on' : ''}" data-hco-select-agent="${esc(ag.id)}" title="Stream thoughts &amp; chat for ${esc(ag.label)}"><span class="hco-chat-pill-dot ${dotCls}"></span>${esc(ag.label)}</button>`;
+        return `<button type="button" class="hco-chat-pill ${selId === ag.id ? 'on' : ''}" data-hco-select-agent="${esc(ag.id)}" title="Inspect ${esc(ag.label)}'s live stream &amp; GUI"><span class="hco-chat-pill-dot ${dotCls}"></span>${esc(ag.label)}</button>`;
       })).join('');
 
       headerEl.innerHTML = `
         <div class="hco-chat-title-row">
-          <span>${selAgent ? `${esc(selAgent.label)} · Stream` : `Manager Stream (${esc(mgr.label)})`}</span>
+          <div class="hco-mode-tabs" role="tablist" aria-label="Side panel mode">
+            <button type="button" class="${inst.sideTab !== 'gui' ? 'on' : ''}" data-hco-side-tab="stream">Stream</button>
+            <button type="button" class="${inst.sideTab === 'gui' ? 'on' : ''}" data-hco-side-tab="gui">Live GUI</button>
+          </div>
           <span class="hco-spacer"></span>
-          <button type="button" class="hco-btn ${inst.showReasoning ? 'is-active' : ''}" data-hco-act="toggle-reasoning" title="Show or hide live reasoning &amp; thoughts">${inst.showReasoning ? 'Reasoning: On' : 'Reasoning: Off'}</button>
-          <button type="button" class="hco-btn" data-hco-act="toggle-chat" title="Collapse chat panel">×</button>
+          ${inst.sideTab !== 'gui'
+            ? `<button type="button" class="hco-btn ${inst.showReasoning ? 'is-active' : ''}" data-hco-act="toggle-reasoning" title="Show or hide live reasoning &amp; thoughts">${inst.showReasoning ? 'Reasoning' : 'Reasoning Off'}</button>`
+            : `${guiMeta.altPath ? `<button type="button" class="hco-btn ${inst.guiAlt ? 'is-active' : ''}" data-hco-act="toggle-gui-alt" title="Switch between ${esc(guiAgent.label)} WebUI and ${esc(guiMeta.altLabel || 'Alt')}">${esc(guiMeta.altLabel || 'Alt')}</button>` : ''}`}
+          <button type="button" class="hco-btn" data-hco-spawn-canvas="${esc(guiAgentId)}" title="Spawn ${esc(guiAgent.label)}'s Canvas Object on Assimilis World">+ Canvas</button>
+          <button type="button" class="hco-btn" data-hco-act="toggle-side-wide" title="Expand or compact side panel">${inst.sideWide ? 'Narrow' : 'Wide'}</button>
+          <button type="button" class="hco-btn" data-hco-act="toggle-chat" title="Collapse side panel">×</button>
         </div>
         <div class="hco-chat-agents">${pills}</div>
       `;
     }
 
     const threadEl = pane.querySelector('[data-hco-chat-thread]');
+    const guiWrap = pane.querySelector('[data-hco-gui-wrap]');
+    if (inst.sideTab === 'gui') {
+      if (threadEl) threadEl.hidden = true;
+      if (guiWrap) {
+        guiWrap.hidden = false;
+        const targetUrl = agentGuiUrl(guiAgentId, !!inst.guiAlt);
+        if (inst.lastGuiUrl !== targetUrl) {
+          inst.lastGuiUrl = targetUrl;
+          guiWrap.innerHTML = `
+            <div class="hco-gui-bar">
+              <strong>${esc(guiAgent.label)} Live GUI</strong>
+              <span>${esc(targetUrl)}</span>
+              <span class="hco-spacer"></span>
+              <button type="button" class="hco-btn" data-hco-act="reload-gui" title="Reload agent GUI">Reload</button>
+              <a class="hco-btn" href="${esc(targetUrl)}" target="_blank" rel="noopener" style="text-decoration:none">↗ Tab</a>
+            </div>
+            <iframe class="hco-gui-frame" data-hco-gui-frame src="${esc(targetUrl)}" title="${esc(guiAgent.label)} Live Agent Workspace" allow="microphone; clipboard-read; clipboard-write"></iframe>
+          `;
+        }
+      }
+      return;
+    }
+
+    if (guiWrap) guiWrap.hidden = true;
     if (!threadEl) return;
+    threadEl.hidden = false;
     const wasNearBottom = threadEl.scrollHeight - threadEl.scrollTop - threadEl.clientHeight < 64;
 
     const chronoRuns = live.runs.slice().reverse();
@@ -1374,6 +1591,7 @@
                 ${st.model ? `<span>${esc(st.model)}</span>` : ''}
                 <span>${esc(st.status)}</span>
                 <span class="hco-spacer"></span>
+                ${reply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-speak-text="${esc(reply)}" title="Speak reply using Assimilis Voice">Speak</button>` : ''}
                 ${reply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-text="${esc(reply)}">Copy</button>` : ''}
               </div>
               <div class="hco-msg-body">${errTxt ? esc(errTxt) : (reply ? renderReplyMarkup(reply) : '<span style="color:var(--hco-muted)">Waiting for response…</span>')}${sLive ? '<span class="hco-stream-cursor"></span>' : ''}</div>
@@ -1419,6 +1637,7 @@
               <strong style="color:${esc(rMgr.accent || '#c084fc')}">${esc(rMgr.label)}</strong>
               <span>${esc(r.status)}</span>
               <span class="hco-spacer"></span>
+              ${finalReply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-speak-text="${esc(finalReply)}" title="Speak reply using Assimilis Voice">Speak</button>` : ''}
               ${finalReply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-text="${esc(finalReply)}">Copy</button>` : ''}
             </div>
             <div class="hco-msg-body">${finalReply
@@ -1460,7 +1679,12 @@
     const audioBtn = root.querySelector('[data-hco-audio-btn]');
     if (audioBtn) {
       audioBtn.classList.toggle('is-active', audio.enabled);
-      audioBtn.textContent = audio.enabled ? 'Audio: On' : 'Audio: Off';
+      audioBtn.textContent = audio.enabled ? 'SFX: On' : 'SFX: Off';
+    }
+    const voiceBtn = root.querySelector('[data-hco-voice-btn]');
+    if (voiceBtn) {
+      voiceBtn.classList.toggle('is-active', voice.autoSpeak || voice.speaking);
+      voiceBtn.textContent = voice.speaking ? 'Stop Voice' : (voice.autoSpeak ? 'Voice: On' : 'Voice: Off');
     }
 
     // Emergency Banner
@@ -1668,12 +1892,13 @@
           </div>
           <span class="hco-pill" data-hco-mgr>Mgr: Hermes</span>
           <span class="hco-spacer"></span>
-          <button type="button" class="hco-btn is-active" data-hco-chat-btn data-hco-act="toggle-chat" title="Toggle Live Chat &amp; Reasoning Stream">Chat</button>
+          <button type="button" class="hco-btn is-active" data-hco-chat-btn data-hco-act="toggle-chat" title="Toggle Live Chat, Reasoning &amp; Agent GUI Side Panel">Panel</button>
+          <button type="button" class="hco-btn" data-hco-voice-btn data-hco-act="voice" title="Auto-speak replies using Assimilis Voice (TTS)">Voice: Off</button>
           <button type="button" class="hco-btn" data-hco-act="standup" title="Manager Standup Briefing (Alt+B)">Standup</button>
           <button type="button" class="hco-btn" data-hco-act="handoff" title="Direct Agent-to-Agent Peer Handoff">Handoff</button>
           <button type="button" class="hco-btn" data-hco-act="airlock" data-hco-airlock-btn title="Human-in-the-Loop Approval Airlock">Airlock</button>
           <button type="button" class="hco-btn" data-hco-act="memory-dock" title="Toggle Draggable Dual-Tier Memory Dock">Memory</button>
-          <button type="button" class="hco-btn" data-hco-act="audio" data-hco-audio-btn title="Spatial Web Audio Telemetry">Audio: Off</button>
+          <button type="button" class="hco-btn" data-hco-act="audio" data-hco-audio-btn title="Spatial Web Audio Telemetry SFX">SFX: Off</button>
           <button type="button" class="hco-btn is-kill" data-hco-act="kill-switch" title="Emergency Freeze All &amp; Dump to Obsidian Vault (Ctrl+Shift+X)">KILL SWITCH</button>
         </div>
 
@@ -1693,9 +1918,10 @@
             </div>
           </div>
 
-          <aside class="hco-chat-pane" data-hco-chat aria-label="Agent Chat and Reasoning Stream">
+          <aside class="hco-chat-pane" data-hco-chat aria-label="Agent Stream and Live GUI Side Panel">
             <div class="hco-chat-head" data-hco-chat-head></div>
             <div class="hco-chat-thread" data-hco-chat-thread aria-live="polite"></div>
+            <div class="hco-gui-wrap" data-hco-gui-wrap hidden></div>
           </aside>
         </div>
 
@@ -1736,6 +1962,10 @@
       showMemoryDock: false,
       showChat: true,
       showReasoning: true,
+      sideTab: 'stream',
+      sideWide: false,
+      guiAlt: false,
+      lastGuiUrl: '',
       selectedAgentId: 'all',
       overlayMode: '',
       replayMode: false,
@@ -1934,11 +2164,42 @@
         return;
       }
 
+      const showGuiBtn = e.target.closest('[data-hco-show-gui]');
+      if (showGuiBtn) {
+        const aid = showGuiBtn.dataset.hcoShowGui || live.manager;
+        inst.selectedAgentId = aid;
+        inst.routeAgent = aid;
+        inst.sideTab = 'gui';
+        inst.guiAlt = false;
+        inst.showChat = true;
+        inst.pinnedPodId = '';
+        const sel = root.querySelector('[data-hco-route]');
+        if (sel) sel.value = aid;
+        syncChrome(inst);
+        return;
+      }
+      const spawnBtn = e.target.closest('[data-hco-spawn-canvas]');
+      if (spawnBtn) {
+        spawnAgentCanvasObject(spawnBtn.dataset.hcoSpawnCanvas || live.manager);
+        return;
+      }
+      const sideTabBtn = e.target.closest('[data-hco-side-tab]');
+      if (sideTabBtn) {
+        inst.sideTab = sideTabBtn.dataset.hcoSideTab === 'gui' ? 'gui' : 'stream';
+        syncChrome(inst);
+        return;
+      }
+      const speakBtn = e.target.closest('[data-hco-speak-text]');
+      if (speakBtn) {
+        voice.speak(speakBtn.dataset.hcoSpeakText || '');
+        return;
+      }
       const selAgentBtn = e.target.closest('[data-hco-select-agent]');
       if (selAgentBtn) {
         const aid = selAgentBtn.dataset.hcoSelectAgent || 'all';
         inst.selectedAgentId = aid;
         inst.routeAgent = aid === 'all' ? 'auto' : aid;
+        inst.guiAlt = false;
         const sel = root.querySelector('[data-hco-route]');
         if (sel) sel.value = inst.routeAgent;
         syncChrome(inst);
@@ -1964,14 +2225,29 @@
       } else if (act === 'toggle-reasoning') {
         inst.showReasoning = !inst.showReasoning;
         syncChrome(inst);
+      } else if (act === 'toggle-side-wide') {
+        inst.sideWide = !inst.sideWide;
+        syncChrome(inst);
+      } else if (act === 'toggle-gui-alt') {
+        inst.guiAlt = !inst.guiAlt;
+        inst.lastGuiUrl = '';
+        syncChrome(inst);
+      } else if (act === 'reload-gui') {
+        const fr = root.querySelector('[data-hco-gui-frame]');
+        if (fr) fr.src = fr.src;
+      } else if (act === 'voice') {
+        if (voice.speaking) {
+          voice.stop();
+        } else {
+          voice.autoSpeak = !voice.autoSpeak;
+          if (voice.autoSpeak) voice.speak('Assimilis Command Office voice online.');
+          syncAllChrome();
+        }
       } else if (act === 'standup' || act === 'run-standup') {
         await triggerStandup(inst);
       } else if (act === 'speak-standup') {
-        if (live.standup && live.standup.summary && window.speechSynthesis) {
-          try {
-            window.speechSynthesis.cancel();
-            window.speechSynthesis.speak(new SpeechSynthesisUtterance(live.standup.summary.replace(/[•]/g, '')));
-          } catch (_) {}
+        if (live.standup && live.standup.summary) {
+          voice.speak(live.standup.summary.replace(/[•]/g, ''));
         }
       } else if (act === 'airlock') {
         inst.overlayMode = inst.overlayMode === 'airlock' ? '' : 'airlock';
