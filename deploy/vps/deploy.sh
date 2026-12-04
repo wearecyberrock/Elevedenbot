@@ -42,24 +42,43 @@ sync_plugins() {
     done
   fi
 }
-# In-repo agents built from source on the server (built files stay out of git; external studios like Carmic/Open Higgsfield live in their own repos).
+# In-repo agents & TUI built from source on the server (built files stay out of git; external studios like Carmic/Open Higgsfield live in their own repos).
+cli_install() { [ ! -f bin/install-cli.sh ] || bash bin/install-cli.sh || log "note: CLI symlinks not refreshed"; }
+hermes_tui() {
+  if [ -d hermes-agent/ui-tui ] && [ ! -f hermes-agent/ui-tui/dist/entry.js ] && command -v node >/dev/null 2>&1; then
+    (cd hermes-agent && timeout 600 node scripts/build/tui.mjs) || log "note: Assimilis custom TUI (ui-tui) was not built"
+  fi
+}
 botkit_real() { [ ! -f deploy/vps/build-botkit.sh ] || timeout 1200 bash deploy/vps/build-botkit.sh || log "note: Bot Kit real GUI was not built (run deploy/vps/build-botkit.sh)"; }
 hermes_web() { [ ! -f deploy/vps/build-hermes-web.sh ] || timeout 1200 bash deploy/vps/build-hermes-web.sh || log "note: Hermes WebUI was not built (run deploy/vps/build-hermes-web.sh)"; }
 openmausbot() { [ ! -f deploy/vps/build-openmausbot.sh ] || timeout 1200 bash deploy/vps/build-openmausbot.sh || log "note: OpenMausBot was not built (run deploy/vps/build-openmausbot.sh)"; }
-sync_submodules() { [ ! -f .gitmodules ] || git submodule update --init --depth 1 || log "note: agent submodules could not update"; }
 opencode_build() { [ ! -f deploy/vps/build-opencode.sh ] || timeout 1200 bash deploy/vps/build-opencode.sh || log "note: OpenCode was not built (run deploy/vps/build-opencode.sh)"; }
 opendesign_build() { [ ! -f deploy/vps/build-opendesign.sh ] || timeout 1200 bash deploy/vps/build-opendesign.sh || log "note: Open Design was not built (run deploy/vps/build-opendesign.sh)"; }
 t3code_build() { [ ! -f deploy/vps/build-t3code.sh ] || timeout 1200 bash deploy/vps/build-t3code.sh || log "note: T3 Code was not built (run deploy/vps/build-t3code.sh)"; }
-sync_opencode_unit() {
-  if [ -f /etc/systemd/system/assimilis-code.service ] && [ -f "$LIVE/server/deployment/assimilis-code/assimilis-code.service" ]; then
-    install -m 0644 "$LIVE/server/deployment/assimilis-code/assimilis-code.service" /etc/systemd/system/assimilis-code.service
-    [ -f "$LIVE/server/deployment/assimilis-code/assimilis-code.socket" ] && install -m 0644 "$LIVE/server/deployment/assimilis-code/assimilis-code.socket" /etc/systemd/system/assimilis-code.socket
-    [ -f "$LIVE/server/deployment/assimilis-code/assimilis-code-proxy.service" ] && install -m 0644 "$LIVE/server/deployment/assimilis-code/assimilis-code-proxy.service" /etc/systemd/system/assimilis-code-proxy.service
+sync_agent_units() {
+  local changed=0
+  for spec in \
+    "assimilis-code:assimilis-code.service" \
+    "assimilis-code:assimilis-code.socket" \
+    "assimilis-code:assimilis-code-proxy.service" \
+    "assimilis-opendesign:assimilis-opendesign.service" \
+    "assimilis-opendesign:assimilis-opendesign.socket" \
+    "assimilis-opendesign:assimilis-opendesign-proxy.service" \
+    "assimilis-t3code:assimilis-t3code.service" \
+    "assimilis-t3code:assimilis-t3code.socket" \
+    "assimilis-t3code:assimilis-t3code-proxy.service"; do
+    local dir="${spec%%:*}" unit="${spec#*:}"
+    if [ -f "/etc/systemd/system/$unit" ] && [ -f "$LIVE/server/deployment/$dir/$unit" ]; then
+      install -m 0644 "$LIVE/server/deployment/$dir/$unit" "/etc/systemd/system/$unit"
+      changed=1
+    fi
+  done
+  if [ "$changed" = 1 ]; then
     systemctl daemon-reload
-    systemctl try-restart assimilis-code.service || true
+    systemctl try-restart assimilis-code.service assimilis-opendesign.service assimilis-t3code.service || true
   fi
 }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { sync_submodules || true; } && { sync_plugins || true; } && { sync_opencode_unit || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opencode_build || true; } && { opendesign_build || true; } && { t3code_build || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { cli_install || true; } && { sync_plugins || true; } && { sync_agent_units || true; } && { hermes_tui || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opencode_build || true; } && { opendesign_build || true; } && { t3code_build || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

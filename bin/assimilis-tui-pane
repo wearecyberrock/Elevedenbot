@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Assimilis TUI pane: launches the custom Assimilis TUI (hermes-agent/ui-tui)
+# wired directly to the same HERMES_HOME & Assimilis HUD bridge as the Web UI.
+set -euo pipefail
+
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  TARGET="$(readlink "$SOURCE")"
+  [[ "$TARGET" = /* ]] && SOURCE="$TARGET" || SOURCE="$DIR/$TARGET"
+done
+BIN_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+REPO_ROOT="$(cd -P "$BIN_DIR/.." >/dev/null 2>&1 && pwd)"
+
+export HERMES_HOME="${HERMES_HOME:-${HOME}/.hermes}"
+export COLORTERM="${COLORTERM:-truecolor}"
+export TERM="${TERM:-xterm-256color}"
+
+# Wire Assimilis HUD / ui_control bridge automatically when the local server token exists.
+if [ -z "${ASSIMILIS_HUD_URL:-}" ] && [ -f "${HOME}/.local/state/assimilis-webui/hud_token" ]; then
+  export ASSIMILIS_HUD_URL="http://127.0.0.1:8790/api/public/hud/summon"
+  export ASSIMILIS_HUD_TOKEN_FILE="${HOME}/.local/state/assimilis-webui/hud_token"
+fi
+
+# Start a fresh TUI session (never implicitly hijack an unrelated background session).
+unset HERMES_SESSION_ID HERMES_PARENT_SESSION_ID HERMES_TUI_GATEWAY_URL HERMES_TUI_RESUME HERMES_TUI_QUERY HERMES_TUI_IMAGE HERMES_KANBAN_TASK
+
+HERMES_BIN="$REPO_ROOT/hermes-agent/.hermes/bin/hermes"
+if [ ! -x "$HERMES_BIN" ]; then
+  HERMES_BIN="$(command -v hermes || true)"
+fi
+[ -n "$HERMES_BIN" ] || { echo "Error: bundled hermes binary not found under $REPO_ROOT/hermes-agent" >&2; exit 1; }
+
+cd "$REPO_ROOT"
+exec "$HERMES_BIN" --tui "$@"

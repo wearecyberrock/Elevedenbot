@@ -9,7 +9,7 @@ Environment=HOME=/var/lib/assimilis-code OPENCODE_CONFIG=/opt/assimilis/server/d
 StateDirectory=assimilis-code
 WorkingDirectory=/opt/assimilis
 # The headless API only: the World draws Assimilis Code itself and reaches it through /api/opencode (loopback).
-ExecStart=/usr/local/bin/opencode serve --hostname 127.0.0.1 --port 7459
+ExecStart=/opt/assimilis/components/opencode/bin/opencode serve --hostname 127.0.0.1 --port 7459
 ExecStartPost=/bin/bash -c 'for i in {1..90}; do (exec 3<>/dev/tcp/127.0.0.1/7459) 2>/dev/null && exit 0; sleep 1; done; exit 1'
 Restart=on-failure
 RestartSec=5

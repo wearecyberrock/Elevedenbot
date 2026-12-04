@@ -3,40 +3,41 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Assimilis V4 — Hermes TUI</title>
+  <title>Assimilis V4 — Custom Assimilis TUI</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
   <style>
     :root { --bg:#080c14; --panel:#0f1624; --line:rgba(0,229,255,.22); --fg:#e5eefc; --muted:#8fa3c0; --accent:#00e5ff; --accent2:#c084fc; }
     * { box-sizing:border-box; }
     html,body { margin:0; padding:0; width:100%; height:100%; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; overflow:hidden; display:flex; flex-direction:column; }
-    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--line); flex:0 0 auto; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--line); flex:0 0 auto; flex-wrap:wrap; }
     .brand { display:flex; align-items:center; gap:10px; font-size:13px; font-weight:600; letter-spacing:.03em; }
     .dot { width:8px; height:8px; border-radius:50%; background:#34d399; box-shadow:0 0 8px #34d399; }
     .dot.off { background:#f59e0b; box-shadow:0 0 8px #f59e0b; }
     .pill { font-size:11px; color:var(--accent); border:1px solid var(--line); padding:2px 8px; border-radius:999px; }
-    .actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .actions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
     button, a.btn { background:rgba(255,255,255,.04); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:5px 10px; font-size:12px; cursor:pointer; text-decoration:none; transition:background .15s,border-color .15s; }
     button:hover, a.btn:hover { background:rgba(0,229,255,.12); border-color:var(--accent); }
-    button.primary { border-color:var(--accent2); color:#f3e8ff; }
+    button.active { background:rgba(192,132,252,.18); border-color:var(--accent2); color:#f3e8ff; }
     #stage { flex:1 1 auto; min-height:0; padding:8px; display:flex; flex-direction:column; }
     #term { flex:1 1 auto; min-height:0; width:100%; height:100%; border:1px solid rgba(255,255,255,.08); border-radius:10px; overflow:hidden; background:#05080f; padding:6px; }
     #fallback { display:none; flex:1 1 auto; flex-direction:column; gap:8px; }
-    #fbOut { flex:1 1 auto; background:#05080f; color:#dce7f8; border:1px solid var(--line); border-radius:8px; padding:10px; font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; overflow:auto; white-space:pre-wrap; }
-    #fbIn { background:#0c1322; color:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:13px ui-monospace,monospace; }
+    #fbOut { flex:1 1 auto; background:#05080f; color:#dce7f8; border:1px solid var(--line); border-radius:8px; padding:10px; overflow:auto; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; white-space:pre-wrap; margin:0; }
+    #fbIn { background:#0b1220; color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
-      <span class="dot off" id="statusDot"></span>
-      <span>Hermes TUI</span>
-      <span class="pill" id="statusLabel">Connecting…</span>
+      <span id="statusDot" class="dot off"></span>
+      <span>Assimilis V4 · Custom TUI</span>
+      <span id="statusLabel" class="pill">Connecting…</span>
     </div>
     <div class="actions">
-      <button class="primary" id="btnRestartTui">Restart Hermes TUI</button>
-      <button id="btnShell">Shell</button>
-      <a class="btn" href="/hermes-ui/" target="_blank" rel="noopener">Open Hermes GUI ↗</a>
-      <a class="btn" href="/world">Back to Assimilis World</a>
+      <button id="btnModeTui" class="active" title="Launch custom Assimilis Ink TUI (hermes --tui)">Assimilis TUI</button>
+      <button id="btnModeShared" title="Attach to the persistent SSH tmux Assimilis TUI session">Shared SSH tmux</button>
+      <button id="btnModeCli" title="Launch classic Hermes readline CLI">Classic CLI</button>
+      <button id="btnModeShell" title="Open interactive shell in /opt/assimilis">Shell</button>
+      <a class="btn" href="/hermes-ui/" target="_blank" rel="noopener">Hermes GUI ↗</a>
     </div>
   </header>
   <main id="stage">
@@ -58,6 +59,18 @@
       const fbWrap = document.getElementById('fallback');
       const fbOut = document.getElementById('fbOut');
       const fbIn = document.getElementById('fbIn');
+      const MODE_LABELS = {
+        tui: 'Assimilis TUI · Live',
+        shared: 'Shared tmux TUI · Live',
+        cli: 'Hermes CLI · Live',
+        shell: 'Repo Shell · Live'
+      };
+      const MODE_BUTTONS = {
+        tui: document.getElementById('btnModeTui'),
+        shared: document.getElementById('btnModeShared'),
+        cli: document.getElementById('btnModeCli'),
+        shell: document.getElementById('btnModeShell')
+      };
       let term = null, fitAddon = null, es = null, currentMode = 'tui';
 
       function headers() {
@@ -68,6 +81,11 @@
       function setStatus(ok, text) {
         dot.classList.toggle('off', !ok);
         lbl.textContent = text;
+      }
+      function markActive(mode) {
+        Object.keys(MODE_BUTTONS).forEach((k) => {
+          if (MODE_BUTTONS[k]) MODE_BUTTONS[k].classList.toggle('active', k === mode);
+        });
       }
       async function sendInput(data) {
         try {
@@ -96,15 +114,26 @@
         if (es) { try { es.close(); } catch (_) {} }
         es = new EventSource('/api/hermes-tui/output', { withCredentials: true });
         es.addEventListener('output', (ev) => {
-          try { const d = JSON.parse(ev.data); if (d && d.data) writeOut(d.data); } catch (_) {}
+          try {
+            const d = JSON.parse(ev.data);
+            const txt = d ? (d.text !== undefined ? d.text : d.data) : '';
+            if (txt) writeOut(txt);
+          } catch (_) {}
         });
-        es.addEventListener('exit', () => setStatus(false, 'Exited — click Restart'));
+        const onClosed = () => setStatus(false, 'Exited — click a mode to restart');
+        es.addEventListener('terminal_closed', onClosed);
+        es.addEventListener('terminal_error', (ev) => {
+          try { const d = JSON.parse(ev.data); if (d && d.error) writeOut('\r\n[Terminal error] ' + d.error + '\r\n'); } catch (_) {}
+          onClosed();
+        });
+        es.addEventListener('exit', onClosed);
         es.onerror = () => setStatus(false, 'Reconnecting…');
-        es.onopen = () => setStatus(true, currentMode === 'shell' ? 'Shell · Live' : 'Hermes TUI · Live');
+        es.onopen = () => setStatus(true, MODE_LABELS[currentMode] || 'Assimilis TUI · Live');
       }
       async function boot(mode, restart) {
         currentMode = mode || 'tui';
-        setStatus(false, 'Starting ' + (currentMode === 'shell' ? 'shell…' : 'Hermes TUI…'));
+        markActive(currentMode);
+        setStatus(false, 'Starting ' + (MODE_LABELS[currentMode] || currentMode).replace(' · Live', '…'));
         const dims = (term && fitAddon) ? (fitAddon.fit(), { rows: term.rows, cols: term.cols }) : { rows: 30, cols: 110 };
         const res = await fetch('/api/hermes-tui/start', {
           method: 'POST', credentials: 'same-origin', headers: headers(),
@@ -116,7 +145,7 @@
           writeOut('\r\n[Error] ' + (data.error || res.statusText) + '\r\n');
           return;
         }
-        setStatus(true, currentMode === 'shell' ? 'Shell · Live' : 'Hermes TUI · Live');
+        setStatus(true, MODE_LABELS[currentMode] || 'Assimilis TUI · Live');
         connectStream();
       }
 
@@ -147,9 +176,18 @@
         });
       }
 
-      document.getElementById('btnRestartTui').onclick = () => { if (term) term.clear(); boot('tui', true); };
-      document.getElementById('btnShell').onclick = () => { if (term) term.clear(); boot('shell', true); };
-      boot('tui', false);
+      Object.keys(MODE_BUTTONS).forEach((k) => {
+        if (MODE_BUTTONS[k]) {
+          MODE_BUTTONS[k].onclick = () => {
+            if (term) term.reset();
+            boot(k, true);
+          };
+        }
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      const initialMode = MODE_BUTTONS[params.get('mode')] ? params.get('mode') : 'tui';
+      boot(initialMode, false);
     })();
   </script>
 </body>

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""assimilis-autotext: Manage allowed auto-text numbers for Assimilis on Wha Gwan WhatsApp lines.
+
+Reads lines dynamically from Wha Gwan's SQLite database (no hardcoded phone numbers or account IDs).
+
+Usage:
+  assimilis-autotext list
+  assimilis-autotext allow +1XXXXXXXXXX [--line <phone_or_account_id|all>]
+  assimilis-autotext remove +1XXXXXXXXXX [--line <phone_or_account_id|all>]
+  assimilis-autotext allow-all [--line <phone_or_account_id|all>]
+"""
+import argparse
+import json
+import os
+import re
+import sqlite3
+import sys
+
+DB_PATH = os.environ.get("ASSIMILIS_WAHGWAN_DB", "/var/lib/assimilis-controlplane/wahgwan/hub.sqlite3")
+E164_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
+
+
+def get_db():
+    if not os.path.exists(DB_PATH):
+        print(f"Error: Database not found at {DB_PATH}", file=sys.stderr)
+        sys.exit(1)
+    con = sqlite3.connect(DB_PATH)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def _account_labels(con):
+    labels = {}
+    try:
+        for r in con.execute("SELECT id, data FROM accounts").fetchall():
+            try:
+                d = json.loads(r["data"])
+            except Exception:
+                d = {}
+            phone = str(d.get("phone") or d.get("number") or d.get("label") or r["id"])
+            digits = re.sub(r"\D+", "", phone)
+            labels[r["id"]] = (phone, digits)
+    except sqlite3.OperationalError:
+        pass
+    return labels
+
+
+def _matches_line(target: str, acc_id: str, phone: str, digits: str, bot_label: str) -> bool:
+    if target == "all":
+        return True
+    t = target.strip()
+    td = re.sub(r"\D+", "", t)
+    if t == acc_id or t.lower() == bot_label.lower() or t == phone:
+        return True
+    if td and digits and (digits == td or digits.endswith(td)):
+        return True
+    return False
+
+
+def list_allowed(con):
+    acc_labels = _account_labels(con)
+    rows = con.execute("SELECT id, account_id, data FROM bots").fetchall()
+    print("=== Assimilis WhatsApp Auto-Text Configuration ===")
+    if not rows:
+        print("No bots configured.")
+        return
+    for r in rows:
+        data = json.loads(r["data"])
+        acc_id = r["account_id"]
+        phone, _ = acc_labels.get(acc_id, (acc_id, ""))
+        label = data.get("label", "Unknown")
+        enabled = data.get("enabled", False)
+        auto_reply = data.get("auto_reply", False)
+        allow = data.get("reply_only_to") or []
+        print(f"\nLine: {phone} ({label}) [account={acc_id}]")
+        print(f"  Bot Enabled: {enabled}")
+        print(f"  Auto-Reply:  {auto_reply}")
+        if allow:
+            print(f"  Allowed Numbers ({len(allow)}): {', '.join(allow)}")
+        else:
+            print("  Allowed Numbers: [ALL INBOUND ALLOWED]")
+
+
+def update_line_allowlist(con, target_lines, action, number=None):
+    norm_number = None
+    if number:
+        norm_number = number.strip()
+        if not norm_number.startswith("+"):
+            norm_number = "+" + norm_number
+        if not E164_RE.match(norm_number):
+            print(f"Error: Invalid E.164 phone number: {number}", file=sys.stderr)
+            sys.exit(1)
+
+    acc_labels = _account_labels(con)
+    rows = con.execute("SELECT id, account_id, data FROM bots").fetchall()
+    updated = 0
+    for r in rows:
+        acc_id = r["account_id"]
+        phone, digits = acc_labels.get(acc_id, (acc_id, ""))
+        data = json.loads(r["data"])
+        bot_label = str(data.get("label", ""))
+        if not _matches_line(target_lines, acc_id, phone, digits, bot_label):
+            continue
+
+        allow = data.get("reply_only_to") or []
+        if action == "allow":
+            if norm_number not in allow:
+                allow.append(norm_number)
+                print(f"Added {norm_number} to allowed list for line {phone}")
+            else:
+                print(f"{norm_number} is already in allowed list for line {phone}")
+        elif action == "remove":
+            if norm_number in allow:
+                allow.remove(norm_number)
+                print(f"Removed {norm_number} from allowed list for line {phone}")
+            else:
+                print(f"{norm_number} was not in allowed list for line {phone}")
+        elif action == "allow-all":
+            allow = []
+            print(f"Set line {phone} to ALLOW ALL inbound numbers")
+
+        data["reply_only_to"] = allow
+        con.execute("UPDATE bots SET data=? WHERE id=?", (json.dumps(data), r["id"]))
+        updated += 1
+
+    if updated:
+        con.commit()
+        print(f"\nSaved changes to {updated} line(s).")
+    else:
+        print("No matching lines found to update.", file=sys.stderr)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Assimilis WhatsApp Auto-Text Manager")
+    subparsers = parser.add_subparsers(dest="command")
+    subparsers.add_parser("list", help="List current auto-text configuration")
+
+    allow_parser = subparsers.add_parser("allow", help="Allow a number to receive auto-text")
+    allow_parser.add_argument("number", help="Phone number in +E.164 format")
+    allow_parser.add_argument("--line", default="all", help="Target line (phone, label, account_id, or all)")
+
+    remove_parser = subparsers.add_parser("remove", help="Remove a number from auto-text allowlist")
+    remove_parser.add_argument("number", help="Phone number in +E.164 format")
+    remove_parser.add_argument("--line", default="all", help="Target line (phone, label, account_id, or all)")
+
+    all_parser = subparsers.add_parser("allow-all", help="Allow all numbers (empty allowlist)")
+    all_parser.add_argument("--line", default="all", help="Target line (phone, label, account_id, or all)")
+
+    args = parser.parse_args()
+    if not args.command or args.command == "list":
+        list_allowed(get_db())
+    elif args.command in ("allow", "remove", "allow-all"):
+        update_line_allowlist(get_db(), args.line, args.command, getattr(args, "number", None))
+    else:
+        parser.print_help()
+
+
+if __name__ == "__main__":
+    main()

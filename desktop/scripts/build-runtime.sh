@@ -114,8 +114,8 @@ if [ "${ASSIMILIS_SKIP_T3CODE:-}" != "1" ] && command -v node >/dev/null 2>&1 &&
     echo "note: T3 Code not built"
   fi
 fi
-# Folders V1 had and V2 may not (runtime/ is gone in V2): copied when they exist.
-for extra in runtime assimilis-memory assimilis-vault; do
+# Folders V1 had and V2 may not (runtime/ is gone in V2): copied when they exist, plus V4 unified bin/ CLI & TUI launchers.
+for extra in bin runtime assimilis-memory assimilis-vault; do
   if [ -d "$REPO/$extra" ]; then copy_tree "$REPO/$extra" "$OUT/$extra"; fi
 done
 copy_tree "$AGENT_SRC" "$OUT/hermes" --exclude='./tests' --exclude='./contributors' --exclude='./website' --exclude='./docs' --exclude='./.venv' --exclude='./venv'

@@ -25123,18 +25123,30 @@ _HERMES_TUI_SID = "assimilis-hermes-tui"
 
 
 def _resolve_hermes_tui_argv(mode: str) -> list[str] | None:
-    if str(mode or "tui").lower() == "shell":
+    m = str(mode or "tui").strip().lower()
+    if m == "shell":
         return None
     repo_root = Path(__file__).resolve().parents[2]
+    if m == "shared":
+        launcher = repo_root / "bin" / "assimilis"
+        if launcher.is_file() and os.access(launcher, os.X_OK):
+            return [str(launcher)]
     candidates = [
         repo_root / "hermes-agent" / ".hermes" / "bin" / "hermes",
         Path.home() / ".local" / "bin" / "hermes",
     ]
+    hermes_bin = None
     for p in candidates:
         if p.is_file() and os.access(p, os.X_OK):
-            return [str(p)]
-    found = shutil.which("hermes")
-    return [found] if found else None
+            hermes_bin = str(p)
+            break
+    if not hermes_bin:
+        hermes_bin = shutil.which("hermes")
+    if not hermes_bin:
+        return None
+    if m == "cli":
+        return [hermes_bin]
+    return [hermes_bin, "--tui"]
 
 
 def _handle_hermes_tui_start(handler, body):
@@ -25143,10 +25155,23 @@ def _handle_hermes_tui_start(handler, body):
         mode = str((body or {}).get("mode") or "tui").strip().lower()
         repo_root = Path(__file__).resolve().parents[2]
         cwd = repo_root if repo_root.is_dir() else Path.home()
-        extra_env = {}
+        extra_env = {
+            "COLORTERM": "truecolor",
+            "TERM": "xterm-256color",
+        }
         for k in ("HERMES_HOME", "ASSIMILIS_HOME", "ASSIMILIS_HUD_URL", "ASSIMILIS_HUD_TOKEN_FILE"):
             if os.environ.get(k):
                 extra_env[k] = os.environ[k]
+        # Ensure Assimilis bin/ and bundled node tools are on PATH for ui-tui.
+        path_parts = [str(repo_root / "bin")]
+        node_bins = sorted((Path.home() / ".hermes" / "tools").glob("node-*/bin"), reverse=True)
+        for nb in node_bins:
+            if nb.is_dir():
+                path_parts.append(str(nb))
+                break
+        if os.environ.get("PATH"):
+            path_parts.append(os.environ["PATH"])
+        extra_env["PATH"] = os.pathsep.join(path_parts)
         term = start_terminal(
             _HERMES_TUI_SID,
             cwd,
@@ -25213,21 +25238,22 @@ def _handle_hermes_tui_output(handler, parsed):
         handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
         handler.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         handler.send_header("X-Accel-Buffering", "no")
-        handler.end_headers()
+        handler.send_header("Connection", "close")
+        end_sse_headers(handler)
+        _sse_set_write_deadline(handler)
         while True:
             try:
-                item = output.get(timeout=15)
+                event_seq, event, data = output.get(timeout=_SSE_HEARTBEAT_INTERVAL_SECONDS)
             except queue.Empty:
-                if not term.is_alive():
-                    _sse(handler, "exit", {"code": 0})
+                _sse_write(handler, b": terminal heartbeat\n\n")
+                if term.closed.is_set() and output.empty():
+                    _sse(handler, "terminal_closed", {"exit_code": term.proc.poll()})
                     break
-                _sse_ping(handler)
                 continue
-            event, data, seq = item if len(item) == 3 else (item[0], item[1], None)
-            _sse(handler, event, data, event_id=seq)
-            if event == "exit":
+            _sse_with_id(handler, event, data, event_id=event_seq)
+            if event in ("terminal_closed", "terminal_error"):
                 break
-    except _CLIENT_DISCONNECT_ERRORS:
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
         pass
     finally:
         term.unsubscribe(output)

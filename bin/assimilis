@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Assimilis V4 — unified CLI & custom Assimilis TUI launcher.
+# Runs entirely from this codebase (VPS & Desktop, no external installs).
+set -euo pipefail
+
+# Resolve repo root even when invoked through a symlink (/usr/local/bin/assimilis).
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  TARGET="$(readlink "$SOURCE")"
+  [[ "$TARGET" = /* ]] && SOURCE="$TARGET" || SOURCE="$DIR/$TARGET"
+done
+BIN_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+REPO_ROOT="$(cd -P "$BIN_DIR/.." >/dev/null 2>&1 && pwd)"
+
+STATE_DIR="${ASSIMILIS_TUI_STATE_DIR:-${HOME}/.local/state/hermes-terminal}"
+SOCKET="$STATE_DIR/tmux.sock"
+SESSION="${ASSIMILIS_TUI_SESSION:-assimilis}"
+PANE_SCRIPT="$BIN_DIR/assimilis-tui-pane"
+HERMES_BIN="$REPO_ROOT/hermes-agent/.hermes/bin/hermes"
+if [ ! -x "$HERMES_BIN" ]; then
+  HERMES_BIN="$(command -v hermes || true)"
+fi
+
+usage() {
+  cat <<'EOF'
+Assimilis V4 — Command Centre CLI & Custom TUI
+
+Usage:
+  assimilis                      Open the custom Assimilis TUI (persistent tmux session)
+  assimilis --direct | tui       Run the custom Assimilis TUI directly (no tmux wrapper)
+  assimilis --cli | --classic    Run Hermes classic readline CLI directly
+  assimilis --status             Show live Assimilis TUI tmux pane status
+  assimilis --reset | --respawn  Restart the persistent Assimilis TUI session
+  assimilis bug <description>    Log a bug into the Assimilis V4 Evolution Engine + Vault
+  assimilis bugs [open|fixed|all] List tracked bugs from the Evolution Engine
+  assimilis memory ...           Workspace memory (facts/recall/learn/add)
+  assimilis accounts ...         Creator setup and single-use access keys
+  assimilis send ...             Send WhatsApp message/attachment via Wha Gwan
+  assimilis hes ...              HES personal OS CLI
+  assimilis autotext ...         Manage Wha Gwan WhatsApp auto-text allowlists
+  assimilis hermes [ARGS...]     Run the bundled Hermes CLI directly
+  assimilis --help               Show this help
+
+Keys inside tmux: Ctrl-b d to detach (keeps Assimilis TUI running in background).
+EOF
+}
+
+export HERMES_HOME="${HERMES_HOME:-${HOME}/.hermes}"
+export ASSIMILIS_REPO_ROOT="$REPO_ROOT"
+
+case "${1:-}" in
+  --help|-h)
+    usage
+    exit 0
+    ;;
+  --direct|tui)
+    shift
+    exec "$PANE_SCRIPT" "$@"
+    ;;
+  --cli|--classic)
+    shift
+    [ -n "$HERMES_BIN" ] || { echo "Error: bundled hermes binary not found under $REPO_ROOT/hermes-agent" >&2; exit 1; }
+    exec "$HERMES_BIN" "$@"
+    ;;
+  hermes)
+    shift
+    [ -n "$HERMES_BIN" ] || { echo "Error: bundled hermes binary not found under $REPO_ROOT/hermes-agent" >&2; exit 1; }
+    exec "$HERMES_BIN" "$@"
+    ;;
+  bug)
+    shift
+    [ $# -gt 0 ] || { echo "Usage: assimilis bug <description>" >&2; exit 2; }
+    exec python3 - "$REPO_ROOT" "$*" <<'PY'
+import sys
+repo_root, text = sys.argv[1], sys.argv[2]
+sys.path.insert(0, repo_root + "/server")
+from api.assimilation_engine import handle_evolution_http
+res, code = handle_evolution_http("log_bug", body={"what": text, "source": "cli"})
+if code >= 400 or not res.get("ok"):
+    print(f"Error: {res.get('error', 'failed to log bug')}", file=sys.stderr)
+    raise SystemExit(1)
+entry = res.get("bug") or res
+print(f"Logged {entry.get('bug_id') or res.get('bug_id')}: {entry.get('what') or text}")
+PY
+    ;;
+  bugs)
+    shift
+    STATUS_FILTER="${1:-open}"
+    exec python3 - "$REPO_ROOT" "$STATUS_FILTER" <<'PY'
+import sys
+repo_root, status = sys.argv[1], sys.argv[2]
+sys.path.insert(0, repo_root + "/server")
+from api.assimilation_engine import handle_evolution_http
+res, code = handle_evolution_http("list_bugs", query={"status": [status]})
+if code >= 400:
+    print(f"Error: {res.get('error', 'failed to list bugs')}", file=sys.stderr)
+    raise SystemExit(1)
+bugs = res.get("bugs") or []
+if not bugs:
+    print(f"No bugs with status={status!r}.")
+    raise SystemExit(0)
+for b in bugs:
+    print(f"[{b.get('status','open')}] {b.get('bug_id') or b.get('id')}: {b.get('what') or b.get('title')}")
+PY
+    ;;
+  memory)
+    shift
+    exec python3 "$REPO_ROOT/controlplane/memory_cli.py" "$@"
+    ;;
+  accounts)
+    shift
+    if [ "$(id -u)" -eq 0 ] && id -u assimilis-account >/dev/null 2>&1; then
+      exec /usr/sbin/runuser -u assimilis-account -- /usr/bin/python3 "$REPO_ROOT/controlplane/accounts_cli.py" --state /var/lib/assimilis-controlplane "$@"
+    else
+      exec python3 "$REPO_ROOT/controlplane/accounts_cli.py" "$@"
+    fi
+    ;;
+  send)
+    shift
+    exec python3 -I "$REPO_ROOT/controlplane/assimilis_send.py" "$@"
+    ;;
+  hes)
+    shift
+    exec python3 -I "$REPO_ROOT/controlplane/assimilis_hes.py" "$@"
+    ;;
+  autotext)
+    shift
+    exec "$BIN_DIR/assimilis-autotext" "$@"
+    ;;
+  --reset|--respawn)
+    command -v tmux >/dev/null 2>&1 || exec "$PANE_SCRIPT"
+    mkdir -p "$STATE_DIR"; chmod 700 "$STATE_DIR"
+    if tmux -S "$SOCKET" has-session -t "=$SESSION" 2>/dev/null; then
+      tmux -S "$SOCKET" respawn-pane -k -t "=$SESSION:0.0" "$PANE_SCRIPT"
+    else
+      tmux -S "$SOCKET" new-session -d -s "$SESSION" -n assimilis -c "$REPO_ROOT" -x 140 -y 36 "$PANE_SCRIPT"
+    fi
+    TMUX= exec tmux -S "$SOCKET" attach-session -t "=$SESSION"
+    ;;
+  --status)
+    command -v tmux >/dev/null 2>&1 || { echo "tmux not installed (use assimilis --direct)"; exit 0; }
+    exec tmux -S "$SOCKET" list-panes -t "=$SESSION" -F 'workspace=#{session_name} program=#{pane_current_command} pid=#{pane_pid} exited=#{pane_dead}'
+    ;;
+  '')
+    ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+# Default action: launch/attach persistent Assimilis TUI via tmux when available, else direct.
+if ! command -v tmux >/dev/null 2>&1; then
+  exec "$PANE_SCRIPT"
+fi
+
+mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"
+
+LOCK_FD_OPEN=0
+if command -v flock >/dev/null 2>&1; then
+  exec 9>"$STATE_DIR/assimilis-launch.lock"
+  flock 9
+  LOCK_FD_OPEN=1
+fi
+
+T() { tmux -S "$SOCKET" "$@"; }
+
+if ! T has-session -t "=$SESSION" 2>/dev/null; then
+  T new-session -d -s "$SESSION" -n assimilis -c "$REPO_ROOT" -x 140 -y 36 "$PANE_SCRIPT"
+fi
+for o in 'remain-on-exit on' 'destroy-unattached off' 'history-limit 50000' 'automatic-rename off'; do
+  T set-option -t "$SESSION" $o 2>/dev/null || true
+done
+if [ "$(T display-message -p -t "$SESSION:0.0" '#{pane_dead}' 2>/dev/null || echo 0)" = "1" ]; then
+  T capture-pane -p -S - -t "$SESSION:0.0" > "$STATE_DIR/assimilis-last-exit.txt" 2>/dev/null || true
+  chmod 600 "$STATE_DIR/assimilis-last-exit.txt" 2>/dev/null || true
+  T respawn-pane -t "$SESSION:0.0" "$PANE_SCRIPT"
+fi
+
+if [ "$LOCK_FD_OPEN" = "1" ]; then
+  flock -u 9
+fi
+
+if [ -n "${TMUX:-}" ] && [ "${TMUX%%,*}" = "$SOCKET" ]; then
+  exec tmux -S "$SOCKET" switch-client -t "=$SESSION"
+fi
+TMUX= exec tmux -S "$SOCKET" attach-session -t "=$SESSION"

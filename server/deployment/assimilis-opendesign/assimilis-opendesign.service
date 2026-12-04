@@ -9,7 +9,7 @@ StopWhenUnneeded=yes
 [Service]
 ExecStart=/opt/assimilis/server/deployment/assimilis-opendesign/run.sh
 Environment=HOME=/var/lib/assimilis-opendesign OD_BIND_HOST=127.0.0.1 OD_PORT=7457 OD_WEB_PORT=7457
-Environment=ASSIMILIS_OPENDESIGN_HOME=/opt/assimilis-opendesign
+Environment=ASSIMILIS_OPENDESIGN_HOME=/opt/assimilis/components/opendesign
 Environment=OPENCODE_CONFIG_DIR=/var/lib/assimilis-code
 Environment=ASSIMILIS_PROVIDER_BASE_URL=http://127.0.0.1:8790/api/public/assimilis/v1
 # This is an owner-only workspace. Select the existing owner Hermes profile in
@@ -20,7 +20,7 @@ Environment=HERMES_BIN=/opt/assimilis/server/deployment/assimilis-opendesign/her
 # Supported knob, not a patch. Comma-separated; http:// and https:// only.
 Environment=OD_ALLOWED_ORIGINS=https://elevedenbot.tech
 StateDirectory=assimilis-opendesign
-WorkingDirectory=/opt/assimilis-opendesign
+WorkingDirectory=/opt/assimilis/components/opendesign
 Restart=on-failure
 RestartSec=5
 # The proxy connects as soon as this unit is active, so hold 'activating' until the port
