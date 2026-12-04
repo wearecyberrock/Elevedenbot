@@ -279,3 +279,17 @@ test('a send to "group:<name>" goes to the group with that name, and an unknown 
     assert.match((await until(() => h.received.find(m => m.op === 'g4'))).error, /no WhatsApp group/);
   } finally { await h.close(); }
 });
+
+test('accepts large attachment lines over 2 MB without dropping the socket', async () => {
+  const h = await harness();
+  try {
+    h.send({type: 'accounts', accounts: [ACCOUNT]});
+    const client = await until(() => h.clients[0]);
+    client.emit('ready');
+    const big = 'A'.repeat(3 * 1024 * 1024);
+    h.send({type: 'send', op: 'big1', account: ACCOUNT, to: '18765550000', text: big});
+    const reply = await until(() => h.received.find(m => m.op === 'big1'));
+    assert.equal(reply.ok, true);
+    assert.equal(client.sent.at(-1).text.length, big.length);
+  } finally { await h.close(); }
+});

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / 'controlplane'), str(ROOT / 'organelle/channels/wahgwan')]
 from storage import Store
 from hub import HubStore
-from wahgwan_link import LinkService, country_for
+from wahgwan_link import Channel, LinkService, country_for
 import assimilis_tools
 
 QR = 'data:image/png;base64,' + 'A' * 200
@@ -1178,6 +1178,33 @@ class AgentTests(LinkEngineTests):
         self.assertEqual(link.sent[-1]['account'], bot_acc['id'])
         self.assertEqual(link.sent[-1]['to'], '18763293677')
         self.assertIn('No recent pending Requests', link.sent[-1]['text'])
+
+    def test_owner_send_and_link_channel_accept_large_attachments(self):
+        # Regression: 2 MB MAX_LINE dropped sockets when sending 4-6 MB attachments.
+        link = self.link()
+        creator = self.store.developer()
+        acc = self.hub.create_account(creator, dict(label='Owner', channel='whatsapp', connection_mode='qr'))
+        self.hub.set_link_enabled(creator, acc['id'], True)
+        self.hub.set_link_state(acc['id'], 'connected', number='+18768090451')
+
+        big_data = 'A' * (5 * 1024 * 1024)
+        res = self.service.owner_send(dict(
+            to='me',
+            text='Notes zip',
+            image=dict(mimetype='application/zip', data=big_data, filename='notes.zip'),
+        ))
+        self.assertTrue(res.get('ok'), res)
+        self.assertEqual(len(link.sent[-1]['image']['data']), 5 * 1024 * 1024)
+
+        left, right = socket.socketpair()
+        received = []
+        ch_left = Channel(left, received.append, lambda _: None)
+        ch_right = Channel(right, lambda _: None, lambda _: None)
+        self.addCleanup(ch_left.close)
+        self.addCleanup(ch_right.close)
+        ch_right.send(dict(type='owner_send', data=big_data))
+        wait(lambda: received, timeout=5)
+        self.assertEqual(len(received[0]['data']), 5 * 1024 * 1024)
 
 
 if __name__ == '__main__':

@@ -15626,20 +15626,21 @@ def _assimilis_runtime_info() -> dict:
         server_ver = ""
     if desktop_local:
         ver = desktop_ver or server_ver
-        badge = f"V3 · Desktop {ver}" if ver else "V3 · Desktop"
+        badge = f"V4 · Desktop {ver}" if ver else "V4 · Desktop"
     else:
         ver = server_ver
-        badge = f"V3 · {ver}" if ver else "V3 · Server"
+        badge = f"V4 · {ver}" if ver else "V4 · Server"
     return {
         "desktopLocal": desktop_local,
-        "version": ver or "3.0.0",
+        "version": ver or "4.0.0",
         "badge": badge,
     }
 
 
 def _serve_world_home(handler, page: str = "notes.html"):
-    """The Assimilis World page (static/notes.html), or the agent navbar shell around it (DAOP2 step 1)."""
-    world = (Path(__file__).parent.parent / "static" / ("assimilis-shell.html" if page == "shell" else "notes.html")).resolve()
+    """The Assimilis World page (static/notes.html), agent navbar shell, or Hermes TUI page."""
+    filename = {"shell": "assimilis-shell.html", "hermes-tui": "hermes-tui.html"}.get(page, "notes.html")
+    world = (Path(__file__).parent.parent / "static" / filename).resolve()
     try:
         handler._frame_same_origin_preset = True
         html, version_token = _stamp_world_asset_versions(world.read_text(encoding="utf-8"))
@@ -16561,6 +16562,8 @@ def handle_get(handler, parsed) -> bool:
         # Hermes v0.23.3 native WebUI & Plugins view behind Assimilis's one login (VPS & Desktop).
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, handler.command, parsed)
+    if parsed.path in ("/hermes-tui", "/hermes-tui/"):
+        return _serve_world_home(handler, page="hermes-tui")
     if parsed.path.startswith("/assets/"):
         from api import hermes_webui_proxy
         if hermes_webui_proxy.serve_asset_fallback(handler, parsed):
@@ -16682,6 +16685,14 @@ def handle_get(handler, parsed) -> bool:
         except ValueError:
             since = -1
         return j(handler, hud_panels.poll(since))
+    if parsed.path == "/api/evolution/bugs":
+        from api import assimilation_engine
+        payload, status = assimilation_engine.handle_evolution_http("list_bugs", query=parse_qs(parsed.query))
+        return j(handler, payload, status=status)
+    if parsed.path == "/api/evolution/journal":
+        from api import assimilation_engine
+        payload, status = assimilation_engine.handle_evolution_http("journal", query=parse_qs(parsed.query))
+        return j(handler, payload, status=status)
     if parsed.path.startswith("/api/public/higgsfield/"):
         # Open Higgsfield's own app asks how a run is going (api/open_higgsfield/platform.py; this server's key).
         from api.open_higgsfield import platform as ohf_platform
@@ -18151,6 +18162,9 @@ def handle_get(handler, parsed) -> bool:
 
     if parsed.path == "/api/terminal/output":
         return _handle_terminal_output(handler, parsed)
+
+    if parsed.path == "/api/hermes-tui/output":
+        return _handle_hermes_tui_output(handler, parsed)
 
     if parsed.path == '/api/sessions/gateway/stream':
         return _handle_gateway_sse_stream(handler, parsed)
@@ -19637,6 +19651,18 @@ def handle_post(handler, parsed) -> bool:
         from api import hud_panels
 
         payload, status = hud_panels.summon(body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/evolution/bug":
+        from api import assimilation_engine
+
+        payload, status = assimilation_engine.handle_evolution_http("log_bug", body=body)
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/evolution/bug/status":
+        from api import assimilation_engine
+
+        payload, status = assimilation_engine.handle_evolution_http("bug_status", body=body)
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/world/studio":
@@ -21515,6 +21541,18 @@ def handle_post(handler, parsed) -> bool:
 
     if parsed.path == "/api/terminal/close":
         return _handle_terminal_close(handler, body)
+
+    if parsed.path == "/api/hermes-tui/start":
+        return _handle_hermes_tui_start(handler, body)
+
+    if parsed.path == "/api/hermes-tui/input":
+        return _handle_hermes_tui_input(handler, body)
+
+    if parsed.path == "/api/hermes-tui/resize":
+        return _handle_hermes_tui_resize(handler, body)
+
+    if parsed.path == "/api/hermes-tui/close":
+        return _handle_hermes_tui_close(handler, body)
 
     # ── Cron API (POST) ──
     # See GET-side comment above: wrap in cron_profile_context so writes go
@@ -25079,6 +25117,121 @@ def _handle_terminal_close(handler, body):
         return j(handler, {"ok": True, "closed": closed})
     except ValueError as e:
         return bad(handler, str(e), 400)
+
+
+_HERMES_TUI_SID = "assimilis-hermes-tui"
+
+
+def _resolve_hermes_tui_argv(mode: str) -> list[str] | None:
+    if str(mode or "tui").lower() == "shell":
+        return None
+    repo_root = Path(__file__).resolve().parents[2]
+    candidates = [
+        repo_root / "hermes-agent" / ".hermes" / "bin" / "hermes",
+        Path.home() / ".local" / "bin" / "hermes",
+    ]
+    for p in candidates:
+        if p.is_file() and os.access(p, os.X_OK):
+            return [str(p)]
+    found = shutil.which("hermes")
+    return [found] if found else None
+
+
+def _handle_hermes_tui_start(handler, body):
+    try:
+        from api.terminal import start_terminal
+        mode = str((body or {}).get("mode") or "tui").strip().lower()
+        repo_root = Path(__file__).resolve().parents[2]
+        cwd = repo_root if repo_root.is_dir() else Path.home()
+        extra_env = {}
+        for k in ("HERMES_HOME", "ASSIMILIS_HOME", "ASSIMILIS_HUD_URL", "ASSIMILIS_HUD_TOKEN_FILE"):
+            if os.environ.get(k):
+                extra_env[k] = os.environ[k]
+        term = start_terminal(
+            _HERMES_TUI_SID,
+            cwd,
+            rows=max(10, min(200, int((body or {}).get("rows") or 30))),
+            cols=max(40, min(400, int((body or {}).get("cols") or 110))),
+            restart=bool((body or {}).get("restart")),
+            argv=_resolve_hermes_tui_argv(mode),
+            extra_env=extra_env,
+        )
+        return j(handler, {"ok": True, "session_id": _HERMES_TUI_SID, "mode": mode, "running": term.is_alive()})
+    except Exception as e:
+        return bad(handler, _sanitize_error(e), 500)
+
+
+def _handle_hermes_tui_input(handler, body):
+    try:
+        data = str((body or {}).get("data", ""))
+        if len(data) > 8192:
+            return bad(handler, "input too large", 413)
+        from api.terminal import write_terminal
+        write_terminal(_HERMES_TUI_SID, data)
+        return j(handler, {"ok": True})
+    except KeyError:
+        return bad(handler, "Hermes TUI not running", 404)
+    except Exception as e:
+        return bad(handler, _sanitize_error(e), 500)
+
+
+def _handle_hermes_tui_resize(handler, body):
+    try:
+        from api.terminal import resize_terminal
+        resize_terminal(
+            _HERMES_TUI_SID,
+            rows=max(10, min(200, int((body or {}).get("rows") or 30))),
+            cols=max(40, min(400, int((body or {}).get("cols") or 110))),
+        )
+        return j(handler, {"ok": True})
+    except KeyError:
+        return bad(handler, "Hermes TUI not running", 404)
+    except Exception as e:
+        return bad(handler, _sanitize_error(e), 500)
+
+
+def _handle_hermes_tui_close(handler, body):
+    from api.terminal import close_terminal
+    return j(handler, {"ok": True, "closed": close_terminal(_HERMES_TUI_SID)})
+
+
+def _handle_hermes_tui_output(handler, parsed):
+    from api.terminal import attach_terminal
+    after_seq = None
+    last_event_id = str(handler.headers.get("Last-Event-ID", "") or "").strip()
+    if last_event_id:
+        try:
+            after_seq = max(0, int(last_event_id))
+        except ValueError:
+            pass
+    attached = attach_terminal(_HERMES_TUI_SID, after_seq=after_seq)
+    if attached is None:
+        return j(handler, {"error": "Hermes TUI not running"}, status=404)
+    term, output = attached
+    try:
+        handler.send_response(200)
+        handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        handler.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+        handler.send_header("X-Accel-Buffering", "no")
+        handler.end_headers()
+        while True:
+            try:
+                item = output.get(timeout=15)
+            except queue.Empty:
+                if not term.is_alive():
+                    _sse(handler, "exit", {"code": 0})
+                    break
+                _sse_ping(handler)
+                continue
+            event, data, seq = item if len(item) == 3 else (item[0], item[1], None)
+            _sse(handler, event, data, event_id=seq)
+            if event == "exit":
+                break
+    except _CLIENT_DISCONNECT_ERRORS:
+        pass
+    finally:
+        term.unsubscribe(output)
+    return True
 
 
 def _handle_terminal_output(handler, parsed):

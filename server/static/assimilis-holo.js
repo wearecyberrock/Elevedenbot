@@ -15,6 +15,7 @@
   let noiseBuf = null;
   let lastSoundAt = 0;
   let seq = -1;
+  let topZ = 20;
   let lastSummon = { key: '', t: 0 };
 
   const ICON_FS_ENTER = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>';
@@ -401,6 +402,51 @@
     setTimeout(() => { p.remove(); syncStageFullscreen(); }, 700);       // in case animationend never comes
   }
   function dismissAll() { document.querySelectorAll('.holo').forEach(dismiss); }
+  function listPanels() {
+    return Array.from(document.querySelectorAll('.holo:not(.dismiss)')).map((p, idx) => {
+      const r = p.getBoundingClientRect();
+      const title = (p.querySelector('.ht')?.textContent || p.getAttribute('aria-label') || '').trim();
+      return { index: idx, title, left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height), fullscreen: p.classList.contains('fullscreen'), el: p };
+    });
+  }
+  function findPanel(ref) {
+    const panels = listPanels();
+    if (!panels.length) return null;
+    if (ref == null || ref === '' || ref === 'latest' || ref === 'last' || ref === 'holo' || ref === 'panel') return panels[panels.length - 1].el;
+    if (typeof ref === 'number' && Number.isFinite(ref)) return (panels[ref] || panels[panels.length - 1]).el;
+    const q = String(ref).trim().toLowerCase();
+    const hit = panels.find((x) => x.title.toLowerCase() === q) || panels.find((x) => x.title.toLowerCase().includes(q));
+    return hit ? hit.el : panels[panels.length - 1].el;
+  }
+  function movePanel(ref, opts) {
+    const p = findPanel(ref);
+    if (!p) return null;
+    const o = opts || {};
+    const r = p.getBoundingClientRect();
+    if (o.fullscreen != null) setFullscreen(p, Boolean(o.fullscreen));
+    if (!p.classList.contains('fullscreen')) {
+      p.classList.add('moved');
+      const curL = Number.isFinite(parseFloat(p.style.left)) ? parseFloat(p.style.left) : r.left;
+      const curT = Number.isFinite(parseFloat(p.style.top)) ? parseFloat(p.style.top) : r.top;
+      const nextL = o.left != null ? Number(o.left) : (o.x != null ? Number(o.x) : curL + (Number(o.dx) || 0));
+      const nextT = o.top != null ? Number(o.top) : (o.y != null ? Number(o.y) : curT + (Number(o.dy) || 0));
+      const w = o.width != null ? Math.max(220, Number(o.width)) : (o.w != null ? Math.max(220, Number(o.w)) : r.width);
+      const h = o.height != null ? Math.max(140, Number(o.height)) : (o.h != null ? Math.max(140, Number(o.h)) : r.height);
+      p.style.left = Math.round(Math.max(-w + 80, Math.min(window.innerWidth - 80, nextL))) + 'px';
+      p.style.top = Math.round(Math.max(0, Math.min(window.innerHeight - 40, nextT))) + 'px';
+      if (o.width != null || o.w != null) p.style.width = Math.round(w) + 'px';
+      if (o.height != null || o.h != null) p.style.height = Math.round(h) + 'px';
+    }
+    p.style.zIndex = String(++topZ);
+    return p;
+  }
+  function closePanel(ref) {
+    if (ref === 'all') { dismissAll(); return true; }
+    const p = findPanel(ref);
+    if (!p) return false;
+    dismiss(p);
+    return true;
+  }
 
   // ---- the engine: panels the AI summoned (Hermes hud_display plugin) ----
   function apiBase() {
@@ -418,6 +464,14 @@
       (d.events || []).forEach((e) => {
         if (e.type === 'dismiss_panels') dismissAll();
         else if (e.type === 'core_react') { if (window.AssimilisWorld && typeof window.AssimilisWorld.coreReact === 'function') window.AssimilisWorld.coreReact(e); }
+        else if (e.type === 'ui_control') {
+          if (e.command && window.AssimilisWorld) {
+            try {
+              if (typeof window.AssimilisWorld.control === 'function') window.AssimilisWorld.control(e.command);
+              else if (typeof window.AssimilisWorld.applyCanvasMutation === 'function') window.AssimilisWorld.applyCanvasMutation(e.command);
+            } catch (_) {}
+          }
+        }
         else if (e.type === 'summon_panel') summon(e);
       });
       if (typeof d.seq === 'number') seq = d.seq;
@@ -477,6 +531,6 @@
       try { if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume(); } catch (_) {}
     }, { passive: true }));
   }
-  window.AssimilisHolo = { summon, dismiss, dismissAll, send, chartSvg, markdown, playSound, setFullscreen };
+  window.AssimilisHolo = { summon, dismiss, dismissAll, list: listPanels, move: movePanel, close: closePanel, send, chartSvg, markdown, playSound, setFullscreen };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();

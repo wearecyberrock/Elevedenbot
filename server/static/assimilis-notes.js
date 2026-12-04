@@ -20,18 +20,17 @@
     holo3d:      { type: 'holo3d' },
     delegation:  { type: 'delegation' },
     'hermes-ui': { app: 'hermes-ui' },
+    'hermes-tui': { app: 'hermes-tui' },
     botkit:      { app: 'botkit' },
-    opencode:    { app: 'opencode' },
-    higgsfield:  { plugin: 'open-higgsfield' },
-    carmic:      { app: 'carmic' }
+    opencode:    { app: 'opencode' }
   };
   const RETIRED_PLUGINS = new Set([
     'open-seo', 'appflowy', 'openproject', 'calcom', 'chatwoot', 'superset',
     'erpnext', 'frappe-hrms', 'open-notebook', 'omniroute', 'strix',
-    'open-generative-ai', 'astryx', 'parallax', 'nod', 'private-agent',
+    'open-generative-ai', 'open-higgsfield', 'astryx', 'parallax', 'nod', 'private-agent',
     'blender-mcp', 'book-to-skill'
   ]);
-  const RETIRED_APPS = new Set(['quantgent', 'chappa', 'chappa-v2']);
+  const RETIRED_APPS = new Set(['quantgent', 'chappa', 'chappa-v2', 'carmic']);
   const RETIRED_TYPES = new Set(['hq', 'setup', 'crew', 'people', 'website', 'engine', 'output', 'holo_morph']);
   function isRetiredObject(obj) {
     if (!obj || typeof obj !== 'object') return false;
@@ -1295,7 +1294,7 @@
 
   // Canonical 4-pillar sidebar group mapping for every object, app, and plugin.
   const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);
-  const SYSTEM_APP_IDS = new Set(['wahgwan', 'hes', 'uwi', 'hermes-ui']);
+  const SYSTEM_APP_IDS = new Set(['wahgwan', 'hes', 'uwi', 'hermes-ui', 'hermes-tui']);
   const TOOL_APP_IDS = new Set(['carmic', 'agent-reach']);
   const AGENT_PLUGIN_IDS = new Set(['roamies', 'hermes-bot-kit']);
   const TOOL_PLUGIN_IDS = new Set(['open-higgsfield', 'voicestudio', 'openwhispr', 'cap']);
@@ -4152,11 +4151,96 @@
     'run_all_automations', 'automate',
     'create_promise', 'complete_promise',
   ]);
+  function applyObjectGeometry(obj) {
+    if (!obj) return;
+    if (typeof document !== 'undefined') {
+      const el = document.getElementById('dom-' + obj.id);
+      if (el && maximizedObjId !== obj.id) {
+        if (Number.isFinite(obj.x)) el.style.left = Math.round(obj.x) + 'px';
+        if (Number.isFinite(obj.y)) el.style.top = Math.round(obj.y) + 'px';
+        if (Number.isFinite(obj.w)) el.style.width = Math.round(obj.w) + 'px';
+        if (Number.isFinite(obj.h)) el.style.height = Math.round(obj.h) + 'px';
+        if (Number.isFinite(obj.z)) el.style.zIndex = obj.type === 'frame' ? '1' : String(Math.round(obj.z));
+        if (Number.isFinite(obj.zDepth)) el.style.setProperty('--obj-z', String(Number(obj.zDepth) || 0) + 'px');
+        el.classList.toggle('collapsed', Boolean(obj.collapsed));
+      }
+    }
+    if (typeof renderWires === 'function') renderWires();
+    if (typeof updateViewportCulling === 'function') updateViewportCulling();
+  }
+
+  function findObjectByRef(ref) {
+    if (!ref) return null;
+    const exact = getObject(ref);
+    if (exact) return exact;
+    const q = String(ref).trim().toLowerCase();
+    if (!q) return null;
+    const byApp = (state.objects || []).find((o) =>
+      o && !o.isConversation && (
+        String(o.appId || '').toLowerCase() === q
+        || String(o.pluginId || '').toLowerCase() === q
+        || String(o.title || '').trim().toLowerCase() === q
+      )
+    );
+    if (byApp) return byApp;
+    const hit = typeof searchObjects === 'function' ? searchObjects(ref)[0] : null;
+    return hit ? hit.o : null;
+  }
+
+  function resolveAppId(raw) {
+    const q = String(raw || '').trim();
+    const lowQ = q.toLowerCase();
+    if (!lowQ) return '';
+    if (typeof APP_SPECS !== 'undefined' && APP_SPECS[lowQ]) return lowQ;
+    if (typeof APP_WORDS !== 'undefined') {
+      const hitWord = APP_WORDS.find(([re]) => re.test(lowQ));
+      if (hitWord) return hitWord[1];
+    }
+    if (typeof APP_SPECS !== 'undefined') {
+      const entry = Object.keys(APP_SPECS).find((k) => String((APP_SPECS[k] && APP_SPECS[k].name) || '').toLowerCase().includes(lowQ));
+      if (entry) return entry;
+    }
+    return '';
+  }
+
+  function hudSelectorFor(name) {
+    const raw = String(name || '').trim();
+    const low = raw.toLowerCase();
+    const hudMap = {
+      'core-thread': ['#awCoreThread', 'core-thread'],
+      'thread': ['#awCoreThread', 'core-thread'],
+      'core-card': ['#awCoreCard', 'core-card'],
+      'card': ['#awCoreCard', 'core-card'],
+      'cmd-panel': ['#cmdPanel', 'cmd-panel'],
+      'chat': ['#cmdPanel', 'cmd-panel'],
+      'command': ['#cmdPanel', 'cmd-panel'],
+      'reminders': ['#awReminders', 'reminders'],
+      'core-say': ['#awCoreSay', 'core-say'],
+      'core-live-chart': ['#awCoreLiveChart', 'core-live-chart'],
+      'read:load': ['.core-read[data-k="load"]', 'read:load'],
+      'read:agents': ['.core-read[data-k="agents"]', 'read:agents'],
+      'read:spend': ['.core-read[data-k="spend"]', 'read:spend'],
+      'read:memory': ['.core-read[data-k="memory"]', 'read:memory'],
+      'read:promises': ['.core-read[data-k="promises"]', 'read:promises'],
+    };
+    if (hudMap[low]) return { sel: hudMap[low][0], id: hudMap[low][1] };
+    if (low.startsWith('read:')) {
+      const k = raw.slice(5);
+      return { sel: `.core-read[data-k="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(k) : k}"]`, id: raw };
+    }
+    return null;
+  }
+
   const COMPANION_ALLOWED_ACTIONS = new Set([
     'hud_control', 'hud', 'draw_visual', 'draw', 'ink', 'clear_visuals', 'clear_ink',
     'declutter', 'clean_gui', 'screen_action', 'desktop_actions',
     'focus', 'navigate', 'show', 'preview', 'open_beside', 'remember',
-    'switch_view', 'open_app', 'launch_app',
+    'switch_view', 'open_app', 'launch_app', 'open_plugin',
+    'open_part', 'open', 'close_part', 'close',
+    'move', 'move_object', 'move_part', 'resize', 'resize_object', 'resize_part',
+    'arrange', 'layout', 'organize', 'pan_zoom', 'viewport', 'camera',
+    'switch_canvas', 'enter_subcanvas', 'exit_subcanvas',
+    'maximize', 'minimize', 'collapse', 'bring_to_front',
     'hud_display', 'holo', 'summon_panel', 'summon', 'hud_dismiss', 'dismiss_panels', 'core_react',
   ]);
 
@@ -4551,8 +4635,417 @@
         if (!obj) throw new Error(`Object "${targetId}" not found for update`);
         const updates = rawMut.updates || rawMut;
         Object.assign(obj, updates);
+        applyObjectGeometry(obj);
         refreshObjectBody(obj.id);
         description = `Mutated properties on "${obj.title}"`;
+        break;
+      }
+      case 'move':
+      case 'move_object':
+      case 'move_part':
+      case 'resize':
+      case 'resize_object':
+      case 'resize_part': {
+        const partName = String(rawMut.part || rawMut.hud || rawMut.target || rawMut.query || '').trim();
+        const lowPart = partName.toLowerCase();
+        // 1. Floating .holo panel
+        if (lowPart === 'holo' || lowPart.startsWith('holo:') || lowPart === 'hologram' || (rawMut.panel && window.AssimilisHolo?.move)) {
+          const ref = rawMut.panel || (lowPart.startsWith('holo:') ? partName.slice(5).trim() : (rawMut.query || 'latest'));
+          const moved = window.AssimilisHolo && typeof window.AssimilisHolo.move === 'function'
+            ? window.AssimilisHolo.move(ref, rawMut) : null;
+          if (!moved) throw new Error(`No floating hologram panel matching "${ref}"`);
+          description = `Moved/resized hologram panel "${ref}"`;
+          break;
+        }
+        // 2. Core HUD overlay / built-in movable overlay (#awCoreThread, #awCoreCard, #cmdPanel, #awReminders, .core-read, companion)
+        const hudHit = hudSelectorFor(partName);
+        if (hudHit && typeof document !== 'undefined') {
+          const hudEl = document.querySelector(hudHit.sel);
+          if (hudEl) {
+            const r = hudEl.getBoundingClientRect();
+            const st = (coreHudState[hudHit.id] = Object.assign({}, coreHudState[hudHit.id]));
+            const baseL = st.left != null ? Number(st.left) : r.left;
+            const baseT = st.top != null ? Number(st.top) : r.top;
+            if (rawMut.left != null || rawMut.x != null) st.left = Math.round(Number(rawMut.left ?? rawMut.x) || 0);
+            else if (rawMut.dx != null) st.left = Math.round(baseL + (Number(rawMut.dx) || 0));
+            if (rawMut.top != null || rawMut.y != null) st.top = Math.round(Number(rawMut.top ?? rawMut.y) || 0);
+            else if (rawMut.dy != null) st.top = Math.round(baseT + (Number(rawMut.dy) || 0));
+            if (rawMut.width != null || rawMut.w != null) st.width = Math.max(140, Math.round(Number(rawMut.width ?? rawMut.w) || 140));
+            if (rawMut.height != null || rawMut.h != null) st.height = Math.max(70, Math.round(Number(rawMut.height ?? rawMut.h) || 70));
+            if (rawMut.scale != null) st.scale = Math.max(0.72, Math.min(1.45, Number(rawMut.scale) || 1));
+            if (rawMut.morph && typeof CORE_MORPHS !== 'undefined' && CORE_MORPHS.includes(String(rawMut.morph))) st.morph = String(rawMut.morph);
+            if (typeof saveCoreHud === 'function') saveCoreHud();
+            if (typeof coreHudApply === 'function') coreHudApply(hudEl, hudHit.id);
+            if (rawMut.fullscreen != null && typeof coreHudToggleFull === 'function') {
+              const isFull = hudEl.classList.contains('hud-fullscreen');
+              if (Boolean(rawMut.fullscreen) !== isFull) coreHudToggleFull(hudEl, hudHit.id);
+            }
+            if (typeof coreAnchors === 'function') coreAnchors();
+            description = `Moved/resized HUD "${hudHit.id}"`;
+            break;
+          }
+        }
+        // 3. Companion floating widget
+        if ((lowPart === 'companion' || lowPart === 'roamies') && typeof jarvisCompEl !== 'undefined' && jarvisCompEl) {
+          const r = jarvisCompEl.getBoundingClientRect();
+          const nx = rawMut.left != null || rawMut.x != null ? Number(rawMut.left ?? rawMut.x) : r.left + (Number(rawMut.dx) || 0);
+          const ny = rawMut.top != null || rawMut.y != null ? Number(rawMut.top ?? rawMut.y) : r.top + (Number(rawMut.dy) || 0);
+          jarvisCompEl.style.left = Math.round(Math.max(8, Math.min(window.innerWidth - 120, nx))) + 'px';
+          jarvisCompEl.style.top = Math.round(Math.max(8, Math.min(window.innerHeight - 80, ny))) + 'px';
+          jarvisCompEl.style.right = 'auto';
+          jarvisCompEl.style.bottom = 'auto';
+          description = 'Moved Companion widget';
+          break;
+        }
+        // 4. Explicit CSS selector or modal/drawer DOM move
+        if ((rawMut.selector || lowPart === 'modal') && typeof document !== 'undefined') {
+          const domEl = document.querySelector(rawMut.selector || '.aw-modal:not(.hidden)');
+          if (domEl) {
+            const r = domEl.getBoundingClientRect();
+            const nx = rawMut.left != null || rawMut.x != null ? Number(rawMut.left ?? rawMut.x) : r.left + (Number(rawMut.dx) || 0);
+            const ny = rawMut.top != null || rawMut.y != null ? Number(rawMut.top ?? rawMut.y) : r.top + (Number(rawMut.dy) || 0);
+            domEl.style.position = 'fixed';
+            domEl.style.margin = '0';
+            domEl.style.transform = 'none';
+            domEl.style.left = Math.round(Math.max(6, Math.min(window.innerWidth - 100, nx))) + 'px';
+            domEl.style.top = Math.round(Math.max(6, Math.min(window.innerHeight - 60, ny))) + 'px';
+            if (rawMut.width != null || rawMut.w != null) domEl.style.width = Math.max(200, Math.round(Number(rawMut.width ?? rawMut.w))) + 'px';
+            if (rawMut.height != null || rawMut.h != null) domEl.style.height = Math.max(120, Math.round(Number(rawMut.height ?? rawMut.h))) + 'px';
+            description = `Moved/resized UI element "${rawMut.selector || 'modal'}"`;
+            break;
+          }
+        }
+        // 5. Canvas object (by id, query, part name, or selected object)
+        let mObj = obj || findObjectByRef(partName) || (selectedObjId ? getObject(selectedObjId) : null);
+        if (!mObj && window.AssimilisHolo?.list?.().length) {
+          const movedHolo = window.AssimilisHolo.move(partName || 'latest', rawMut);
+          if (movedHolo) { description = `Moved/resized hologram panel "${partName || 'latest'}"`; break; }
+        }
+        if (!mObj) throw new Error(`Could not find canvas object or UI part "${targetId || partName || '?'}" to move/resize`);
+        pushHistorySnapshot(`Move "${mObj.title}"`);
+        if (rawMut.relative_to || rawMut.near || rawMut.beside) {
+          const anchor = findObjectByRef(rawMut.relative_to || rawMut.near || rawMut.beside);
+          if (anchor) {
+            const gap = Number.isFinite(Number(rawMut.gap)) ? Number(rawMut.gap) : 48;
+            const place = String(rawMut.placement || rawMut.side || 'right').toLowerCase();
+            const aw = anchor.w || 420, ah = anchor.collapsed ? 44 : (anchor.h || 320);
+            const mw = mObj.w || 420, mh = mObj.collapsed ? 44 : (mObj.h || 320);
+            if (place === 'left') { mObj.x = Math.round(anchor.x - mw - gap); mObj.y = Math.round(anchor.y); }
+            else if (place === 'above' || place === 'top') { mObj.x = Math.round(anchor.x); mObj.y = Math.round(anchor.y - mh - gap); }
+            else if (place === 'below' || place === 'bottom') { mObj.x = Math.round(anchor.x); mObj.y = Math.round(anchor.y + ah + gap); }
+            else if (place === 'center') { mObj.x = Math.round(anchor.x + (aw - mw) / 2); mObj.y = Math.round(anchor.y + (ah - mh) / 2); }
+            else { mObj.x = Math.round(anchor.x + aw + gap); mObj.y = Math.round(anchor.y); }
+          }
+        } else {
+          if (rawMut.x != null || rawMut.left != null) mObj.x = Math.round(Number(rawMut.x ?? rawMut.left) || 0);
+          else if (rawMut.dx != null) mObj.x = Math.round((mObj.x || 0) + (Number(rawMut.dx) || 0));
+          if (rawMut.y != null || rawMut.top != null) mObj.y = Math.round(Number(rawMut.y ?? rawMut.top) || 0);
+          else if (rawMut.dy != null) mObj.y = Math.round((mObj.y || 0) + (Number(rawMut.dy) || 0));
+        }
+        if (rawMut.w != null || rawMut.width != null) mObj.w = Math.max(180, Math.round(Number(rawMut.w ?? rawMut.width) || 320));
+        if (rawMut.h != null || rawMut.height != null) mObj.h = Math.max(100, Math.round(Number(rawMut.h ?? rawMut.height) || 240));
+        if (rawMut.z != null) mObj.z = Math.round(Number(rawMut.z) || 20);
+        else if (rawMut.front) mObj.z = Math.max(20, ...(state.objects || []).map((o) => Number(o.z) || 20)) + 1;
+        if (typeof rawMut.collapsed === 'boolean') mObj.collapsed = rawMut.collapsed;
+        if (rawMut.fullscreen === true && maximizedObjId !== mObj.id) AssimilisWorld.toggleMaximize(mObj.id);
+        else if (rawMut.fullscreen === false && maximizedObjId === mObj.id) AssimilisWorld.toggleMaximize(mObj.id);
+        applyObjectGeometry(mObj);
+        if (rawMut.focus) flyToObject(mObj.id);
+        description = `Moved "${mObj.title}" to (${mObj.x}, ${mObj.y})${rawMut.w || rawMut.width || rawMut.h || rawMut.height ? ` [${mObj.w}×${mObj.h}]` : ''}`;
+        break;
+      }
+      case 'open_part':
+      case 'open':
+      case 'close_part':
+      case 'close': {
+        const wantOpen = action === 'close_part' || action === 'close' ? false : (rawMut.open !== false);
+        const partRaw = String(rawMut.part || rawMut.target || rawMut.app || rawMut.view || rawMut.hud || rawMut.query || rawMut.id || '').trim();
+        const low = partRaw.toLowerCase();
+        // Views / depths
+        if (['core', 'brain', 'world', 'canvas', 'object_world', 'deck', 'room'].includes(low)) {
+          const targetDepth = (low === 'world' || low === 'object_world') ? 'canvas' : (low === 'core' ? 'brain' : low);
+          if (wantOpen) {
+            if (typeof companionMode === 'function' && typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) companionMode(false);
+            depthGo(targetDepth);
+            description = `Opened ${targetDepth} view`;
+          } else {
+            depthGo(targetDepth === 'canvas' ? 'brain' : 'canvas');
+            description = `Closed ${targetDepth} view`;
+          }
+          break;
+        }
+        if (low === 'companion' || low === 'roamies') {
+          if (typeof companionMode === 'function') companionMode(wantOpen, rawMut.task || '');
+          description = wantOpen ? 'Opened Companion' : 'Closed Companion';
+          break;
+        }
+        if (low === 'sidebar' || low === 'objects' || low === 'holo-tab') {
+          if (low === 'objects' || low === 'holo-tab') {
+            AssimilisWorld.setSidebarTab(low === 'objects' ? 'objects' : 'holo');
+            AssimilisWorld.toggleSidebar(true);
+            description = `Opened sidebar (${low === 'objects' ? 'objects' : 'holo'})`;
+          } else {
+            AssimilisWorld.toggleSidebar(wantOpen);
+            description = wantOpen ? 'Opened sidebar' : 'Closed sidebar';
+          }
+          break;
+        }
+        if (low === 'chat' || low === 'command' || low === 'cmd-panel' || low === 'prompt') {
+          openCommandPanel(wantOpen);
+          description = wantOpen ? 'Opened command chat panel' : 'Closed command chat panel';
+          break;
+        }
+        if (low === 'settings' || low === 'preferences') {
+          if (wantOpen) AssimilisWorld.openSettings();
+          else AssimilisWorld.closeModal();
+          description = wantOpen ? 'Opened Settings' : 'Closed Settings';
+          break;
+        }
+        if (low === 'memory' || low === 'vault' || low === 'obsidian') {
+          if (wantOpen) openMemory(rawMut.tab || (low === 'vault' || low === 'obsidian' ? 'vault' : undefined));
+          else AssimilisWorld.closeModal();
+          description = wantOpen ? 'Opened Memory / Vault' : 'Closed Memory / Vault';
+          break;
+        }
+        if (low === 'search' || low === 'find') {
+          if (wantOpen) openSearch();
+          else AssimilisWorld.closeModal();
+          description = wantOpen ? 'Opened Search' : 'Closed Search';
+          break;
+        }
+        if (low === 'object-maker' || low === 'maker' || low === 'make-object') {
+          if (wantOpen) openObjectMaker(rawMut.defId, rawMut.objId);
+          else AssimilisWorld.closeModal();
+          description = wantOpen ? 'Opened Object Maker' : 'Closed Object Maker';
+          break;
+        }
+        if (low === 'run-history' || low === 'runs' || low === 'history') {
+          if (wantOpen) openRunHistory();
+          else AssimilisWorld.closeModal();
+          description = wantOpen ? 'Opened Run History' : 'Closed Run History';
+          break;
+        }
+        if (low === 'bugs' || low === 'bug' || low === 'evolution') {
+          if (wantOpen) openBugsModal();
+          else AssimilisWorld.closeModal();
+          description = wantOpen ? 'Opened Evolution & Bugs tracker' : 'Closed Evolution & Bugs tracker';
+          break;
+        }
+        if (low === 'models' || low === 'model-routing' || low === 'routing') {
+          if (wantOpen) openModelRouting();
+          else AssimilisWorld.closeModal();
+          description = wantOpen ? 'Opened Model Routing' : 'Closed Model Routing';
+          break;
+        }
+        if (low === 'ink' || low === 'draw-mode' || low === 'whiteboard') {
+          AssimilisWorld.toggleInkMode(wantOpen);
+          description = wantOpen ? 'Enabled Ink drawing mode' : 'Disabled Ink drawing mode';
+          break;
+        }
+        if (low === '3d' || low === 'spatial' || low === 'spatial-3d') {
+          if (typeof AssimilisWorld.toggleSpatial3D === 'function') AssimilisWorld.toggleSpatial3D();
+          description = 'Toggled Spatial 3D mode';
+          break;
+        }
+        if (low === 'system' || low === '__system__' || low === 'account' || low === '__account__') {
+          if (wantOpen) {
+            if (typeof coreWanted === 'function' && !coreWanted()) depthGo('brain');
+            if (typeof coreCard === 'function') coreCard(low.includes('account') ? '__account__' : '__system__');
+            description = `Opened ${low.includes('account') ? 'Account' : 'System'} card`;
+          } else {
+            if (typeof coreCard === 'function') coreCard('');
+            description = 'Closed Core card';
+          }
+          break;
+        }
+        if (low === 'modal' || low === 'menus' || low === 'menu') {
+          if (!wantOpen) { closeMenus(); AssimilisWorld.closeModal(); description = 'Closed modal and menus'; break; }
+        }
+        if (low === 'holo' || low.startsWith('holo:') || low === 'hologram') {
+          if (!wantOpen && window.AssimilisHolo) {
+            const ref = low.startsWith('holo:') ? partRaw.slice(5).trim() : (rawMut.query || 'all');
+            window.AssimilisHolo.close(ref);
+            description = `Closed hologram panel (${ref})`;
+            break;
+          }
+        }
+        // Existing canvas object?
+        const foundObj = obj || findObjectByRef(partRaw);
+        if (foundObj) {
+          if (!wantOpen) {
+            if (maximizedObjId === foundObj.id) AssimilisWorld.toggleMaximize(foundObj.id);
+            else { foundObj.collapsed = true; applyObjectGeometry(foundObj); }
+            description = `Closed/minimized "${foundObj.title}"`;
+          } else if (foundObj.type === 'subcanvas' && rawMut.enter !== false) {
+            if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+            enterSubcanvas(foundObj.id);
+            description = `Entered sub-canvas "${foundObj.title}"`;
+          } else if (rawMut.beside) {
+            if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+            AssimilisWorld.openBeside(foundObj.id);
+            description = `Opened "${foundObj.title}" beside the canvas`;
+          } else {
+            if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+            foundObj.collapsed = false;
+            applyObjectGeometry(foundObj);
+            flyToObject(foundObj.id).then(() => {
+              if (rawMut.fullscreen && maximizedObjId !== foundObj.id) AssimilisWorld.toggleMaximize(foundObj.id);
+            });
+            description = `Opened "${foundObj.title}"`;
+          }
+          break;
+        }
+        // Built-in app or plugin
+        const appId = resolveAppId(partRaw);
+        if (appId) {
+          if (!wantOpen) {
+            const appObj = (state.objects || []).find((o) => o && (o.appId === appId || o.type === appId));
+            if (appObj && maximizedObjId === appObj.id) AssimilisWorld.toggleMaximize(appObj.id);
+            description = `Closed app "${appId}"`;
+            break;
+          }
+          if (appId === 'all') {
+            spawnAllTools();
+            if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+            description = 'Opened Tools of Assimilis';
+            break;
+          }
+          const made = spawnApp(appId, { quiet: true });
+          if (made) {
+            if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+            flyToObject(made.id).then(() => {
+              if (rawMut.fullscreen !== false && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id);
+            });
+            description = `Opened app "${made.title || appId}"`;
+            break;
+          }
+        }
+        const plug = typeof plugMatch === 'function' ? plugMatch(partRaw) : null;
+        if (plug && wantOpen) {
+          const made = spawnPlugin(plug.id, { quiet: true });
+          if (made) {
+            if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+            flyToObject(made.id).then(() => {
+              if (rawMut.fullscreen !== false && maximizedObjId !== made.id) AssimilisWorld.toggleMaximize(made.id);
+            });
+            description = `Opened plugin "${made.title || plug.name}"`;
+            break;
+          }
+        }
+        throw new Error(`Could not find part "${partRaw || '?'}" to ${wantOpen ? 'open' : 'close'}`);
+      }
+      case 'arrange':
+      case 'layout':
+      case 'organize': {
+        const mode = String(rawMut.mode || 'grid').toLowerCase();
+        const idSet = Array.isArray(rawMut.ids) && rawMut.ids.length ? new Set(rawMut.ids) : null;
+        const targets = (state.objects || []).filter((o) => o && !o.isConversation && o.type !== 'frame' && (!idSet || idSet.has(o.id)));
+        if (!targets.length) { description = 'No objects on canvas to arrange'; break; }
+        pushHistorySnapshot(`Arrange (${mode})`);
+        const gap = Math.max(16, Number(rawMut.gap) || 48);
+        const originX = Number.isFinite(Number(rawMut.x)) ? Number(rawMut.x) : 80;
+        const originY = Number.isFinite(Number(rawMut.y)) ? Number(rawMut.y) : 80;
+        if (mode === 'row') {
+          let cx = originX;
+          targets.forEach((o) => { o.x = Math.round(cx); o.y = Math.round(originY); cx += (o.w || 420) + gap; applyObjectGeometry(o); });
+        } else if (mode === 'column' || mode === 'stack') {
+          let cy = originY;
+          targets.forEach((o) => { o.x = Math.round(originX); o.y = Math.round(cy); cy += (o.collapsed ? 44 : (o.h || 320)) + gap; applyObjectGeometry(o); });
+        } else if (mode === 'circle') {
+          const radius = Math.max(360, targets.length * 110);
+          const cx = originX + radius, cy = originY + radius;
+          targets.forEach((o, i) => {
+            const a = (i / targets.length) * Math.PI * 2 - Math.PI / 2;
+            o.x = Math.round(cx + Math.cos(a) * radius - (o.w || 420) / 2);
+            o.y = Math.round(cy + Math.sin(a) * radius - (o.h || 320) / 2);
+            applyObjectGeometry(o);
+          });
+        } else {
+          const cols = Math.max(1, Number(rawMut.cols) || Math.ceil(Math.sqrt(targets.length)));
+          const cellW = Math.max(440, ...targets.map((o) => (o.w || 420))) + gap;
+          const cellH = Math.max(320, ...targets.map((o) => (o.collapsed ? 44 : (o.h || 320)))) + gap;
+          targets.forEach((o, i) => {
+            o.x = Math.round(originX + (i % cols) * cellW);
+            o.y = Math.round(originY + Math.floor(i / cols) * cellH);
+            applyObjectGeometry(o);
+          });
+        }
+        if (rawMut.fit !== false) AssimilisWorld.fitWorld();
+        description = `Arranged ${targets.length} object${targets.length === 1 ? '' : 's'} in ${mode} layout`;
+        break;
+      }
+      case 'pan_zoom':
+      case 'viewport':
+      case 'camera': {
+        if (rawMut.fit) {
+          AssimilisWorld.fitWorld();
+          description = 'Fitted all objects into view';
+        } else if (rawMut.reset) {
+          AssimilisWorld.resetView();
+          description = 'Reset canvas camera view';
+        } else {
+          if (rawMut.zoom != null) state.zoom = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, Number(rawMut.zoom) || 1));
+          else if (rawMut.zoomDelta != null) state.zoom = Math.max(MIN_CANVAS_ZOOM, Math.min(MAX_CANVAS_ZOOM, +(state.zoom + Number(rawMut.zoomDelta)).toFixed(2)));
+          if (rawMut.panX != null || rawMut.x != null) state.panX = Math.round(Number(rawMut.panX ?? rawMut.x) || 0);
+          else if (rawMut.dx != null) state.panX = Math.round(state.panX + (Number(rawMut.dx) || 0));
+          if (rawMut.panY != null || rawMut.y != null) state.panY = Math.round(Number(rawMut.panY ?? rawMut.y) || 0);
+          else if (rawMut.dy != null) state.panY = Math.round(state.panY + (Number(rawMut.dy) || 0));
+          applyWorldTransform();
+          description = `Updated camera (zoom ${Math.round(state.zoom * 100)}%, pan ${state.panX}, ${state.panY})`;
+        }
+        break;
+      }
+      case 'switch_canvas': {
+        const list = typeof getCanvasesList === 'function' ? getCanvasesList() : [];
+        const q = String(rawMut.id || rawMut.canvas || rawMut.name || rawMut.query || '').trim();
+        const lowQ = q.toLowerCase();
+        const found = list.find((c) => c.id === q || String(c.name || '').toLowerCase() === lowQ)
+          || list.find((c) => String(c.name || '').toLowerCase().includes(lowQ));
+        if (!found) throw new Error(`Canvas "${q || '?'}" not found`);
+        AssimilisWorld.switchCanvas(found.id);
+        description = `Switched to canvas "${found.name || found.id}"`;
+        break;
+      }
+      case 'enter_subcanvas': {
+        const sc = obj || findObjectByRef(rawMut.part || rawMut.query || rawMut.target);
+        if (!sc || sc.type !== 'subcanvas') throw new Error(`Sub-canvas "${targetId || rawMut.query || '?'}" not found`);
+        if (typeof coreWanted === 'function' && coreWanted()) depthGo('canvas');
+        enterSubcanvas(sc.id);
+        description = `Entered sub-canvas "${sc.title}"`;
+        break;
+      }
+      case 'exit_subcanvas': {
+        exitSubcanvas(Math.max(1, Number(rawMut.levels) || 1));
+        description = 'Exited sub-canvas';
+        break;
+      }
+      case 'maximize':
+      case 'minimize':
+      case 'collapse':
+      case 'bring_to_front': {
+        if (action === 'collapse' && rawMut.all) {
+          AssimilisWorld.toggleCollapseAll();
+          description = 'Toggled collapse on all objects';
+          break;
+        }
+        const tObj = obj || findObjectByRef(rawMut.part || rawMut.query || rawMut.target) || (maximizedObjId ? getObject(maximizedObjId) : null);
+        if (!tObj) throw new Error(`Object "${targetId || rawMut.part || rawMut.query || '?'}" not found for ${action}`);
+        if (action === 'maximize') {
+          if (maximizedObjId !== tObj.id) AssimilisWorld.toggleMaximize(tObj.id);
+          description = `Maximized "${tObj.title}"`;
+        } else if (action === 'minimize') {
+          if (maximizedObjId === tObj.id) AssimilisWorld.toggleMaximize(tObj.id);
+          else { tObj.collapsed = true; applyObjectGeometry(tObj); }
+          description = `Minimized "${tObj.title}"`;
+        } else if (action === 'collapse') {
+          tObj.collapsed = rawMut.collapsed != null ? Boolean(rawMut.collapsed) : !tObj.collapsed;
+          applyObjectGeometry(tObj);
+          description = `${tObj.collapsed ? 'Collapsed' : 'Expanded'} "${tObj.title}"`;
+        } else {
+          tObj.z = Math.max(20, ...(state.objects || []).map((o) => Number(o.z) || 20)) + 1;
+          applyObjectGeometry(tObj);
+          description = `Brought "${tObj.title}" to front`;
+        }
         break;
       }
       case 'undo':
@@ -5026,6 +5519,10 @@
           if (typeof companionMode === 'function' && typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) companionMode(false);
           depthGo('deck');
           description = 'Switched view to Deck';
+        } else if (v === 'room' || v === 'agents') {
+          if (typeof companionMode === 'function' && typeof jarvisCompanionActive !== 'undefined' && jarvisCompanionActive) companionMode(false);
+          depthGo('room');
+          description = 'Switched view to Agent Room';
         } else if (v === 'companion' || v === 'roamies') {
           if (typeof companionMode === 'function') companionMode(true, rawMut.task || '');
           description = 'Switched to Floating Companion';
@@ -5798,7 +6295,8 @@
     `You are Assimilis Core, the highest-privilege orchestrator (above Companion & Object World).\n` +
     `Emit <CANVAS_MUTATE>{...}</CANVAS_MUTATE> or <desktop_actions>{...}</desktop_actions> to automate directly:\n` +
     `• Multi-step batch: {"action":"batch","steps":[...]}\n` +
-    `• Apps/Plugins/Views: {"action":"open_app","app":"opencode|erp|hrms|chatwoot|superset|openproject|openseo|book-to-skill|all-agents-in-one|opendesign|sysmap|wahgwan|..."}, {"action":"open_plugin","plugin":"..."}, {"action":"switch_view","view":"world|core|deck|companion"}\n` +
+    `• Open/Close ANY part of Assimilis: {"action":"open_part","part":"sidebar|settings|chat|memory|vault|search|object-maker|run-history|models|ink|3d|system|account|companion|core|canvas|deck|room|opencode|t3code|opendesign|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|sysmap|<objId or title>","fullscreen":false,"beside":false}, {"action":"close_part","part":"..."}, {"action":"switch_view","view":"world|core|deck|room|companion"}, {"action":"switch_canvas","name":"..."}, {"action":"enter_subcanvas","query":"..."}, {"action":"exit_subcanvas"}\n` +
+    `• Move, Resize, Arrange & Camera: {"action":"move_part","id":"<objId>"|"part":"core-thread|core-card|cmd-panel|reminders|read:load|companion|holo|<title>","x":200,"y":120,"dx":0,"dy":0,"w":460,"h":360,"relative_to":"<other id or title>","placement":"right|left|above|below"}, {"action":"arrange","mode":"grid|row|column|circle","fit":true}, {"action":"pan_zoom","fit":true|"reset":true|"zoom":1.0|"dx":100,"dy":0}, {"action":"maximize|minimize|collapse|bring_to_front","id":"<objId>"}\n` +
     `• Canvas & Server Automations: {"action":"run_all_automations","query":"..."}, {"action":"run_subcanvas","id":"..."}, {"action":"create_cron","name":"...","schedule":"daily 08:00","prompt":"..."}, {"action":"run_cron|pause_cron|resume_cron","job_id":"..."}\n` +
     `• Fleet/Promises/Auto: {"action":"device_control","kind":"ask|shell|open_url|open_path|notify","task":"..."}, {"action":"create_promise|complete_promise",...}, {"action":"full_auto","enabled":true|false}\n` +
     `• HUD/Visual/Declutter: {"action":"hud_control","hud":"core-thread|core-card|read:*|companion|system|account|panel","open":true}, {"action":"draw_visual","kind":"flow|card|bars|table|timeline|math|graph|list","title":"...","items":[...]}, {"action":"declutter","mode":"tidy|zen|clear_ink|reset"}\n` +
@@ -5810,7 +6308,7 @@
     `\n[Assimilis Companion — Floating HUD & Screen Control]\n` +
     `You are Assimilis Companion (lightweight voice/HUD form). Expand to Core for multi-step batch, server crons, or full Object World builds.\n` +
     `• Screen control: <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|open|wait",...}],"done":true}</desktop_actions>\n` +
-    `• HUD/Ink/View: <CANVAS_MUTATE>{"action":"hud_control|draw_visual|declutter|focus|preview|open_app|switch_view",...}</CANVAS_MUTATE>\n` +
+    `• Self-Control (open, close, move, resize, arrange, camera, HUD, Ink, View): <CANVAS_MUTATE>{"action":"open_part|close_part|move_part|resize_part|arrange|pan_zoom|hud_control|draw_visual|declutter|focus|preview|open_app|switch_view",...}</CANVAS_MUTATE>\n` +
     `[/Assimilis Companion — Floating HUD & Screen Control]\n`;
 
   function getWorldMutationProtocol() {
@@ -5850,9 +6348,11 @@
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
-      `• Delegate to ANY specialist agent by type (Personal: openmausbot, botkit, hes; Coding: opencode, all-agents-in-one; Image & Design: opendesign, carmic; Messaging & Ops: wahgwan, agent-reach, quantgent, chappa) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"openmausbot"|"opencode"|"all-agents-in-one"|"opendesign"|"botkit"|"carmic"|"wahgwan"|"hes"|"agent-reach"|"quantgent"|"chappa"|"<objId>", "task":"clear actionable prompt", "bot_name":"optional bot name inside OpenMausBot/BotKit", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
-      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenMausBot, OpenCode, All Agents in One, Open Design, Bot Kit, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation, Crew): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
+      `• Delegate to ANY specialist agent by type (Personal: openmausbot, botkit; Coding: opencode, t3code, all-agents-in-one; Design: opendesign; Systems: wahgwan, hes, uwi, hermes-ui, agent-reach) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"openmausbot"|"opencode"|"t3code"|"all-agents-in-one"|"opendesign"|"botkit"|"wahgwan"|"hes"|"agent-reach"|"<objId>", "task":"clear actionable prompt", "bot_name":"optional bot name inside OpenMausBot/BotKit", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
+      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenMausBot, OpenCode, T3 Code, All Agents in One, Open Design, Bot Kit, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
       `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. Delegate coding/debugging/refactoring to OpenCode ({"action":"delegate","target":"opencode","task":"..."}), UI/brand/design briefs to Open Design ({"action":"delegate","target":"opendesign","task":"..."}), personal/multi-bot browser & routine work to OpenMausBot ({"action":"delegate","target":"openmausbot","task":"..."}), and multi-specialist team jobs to All Agents in One / Bot HQ ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
+      `• Open or close ANY part of Assimilis (views, sidebar, settings, chat, memory, vault, search, models, object-maker, run-history, ink, 3d, system, account, companion, any app/agent, any canvas object, subcanvas, or holo panel): <CANVAS_MUTATE>{"action":"open_part", "part":"sidebar|settings|chat|memory|vault|search|models|opencode|t3code|opendesign|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|core|canvas|deck|room|companion|<objId or title>", "fullscreen":false, "beside":false}</CANVAS_MUTATE> or {"action":"close_part", "part":"..."} or {"action":"switch_canvas", "name":"..."} or {"action":"enter_subcanvas", "query":"..."} or {"action":"exit_subcanvas"}.\n` +
+      `• Move, resize, maximize, minimize, collapse, arrange, or pan/zoom ANY part or canvas object: <CANVAS_MUTATE>{"action":"move_part", "id":"<objId>"|"part":"core-thread|core-card|cmd-panel|reminders|companion|holo|<title>", "x":240, "y":120, "dx":0, "dy":0, "w":460, "h":340, "relative_to":"<other id or title>", "placement":"right|left|above|below"}</CANVAS_MUTATE>, {"action":"arrange", "mode":"grid|row|column|circle", "fit":true}, {"action":"pan_zoom", "fit":true|"reset":true|"zoom":1.0|"dx":0,"dy":0}, {"action":"maximize|minimize|collapse|bring_to_front", "id":"<objId>"}.\n` +
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
       `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
@@ -5864,7 +6364,23 @@
   // ==========================================================================
   // Universal '/' Slash Commands & Hermes Skills Palette (works in every chat)
   // ==========================================================================
+  const _recentUiErrors = [];
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('error', (ev) => {
+      const msg = String(ev && (ev.message || (ev.error && ev.error.message)) || '').slice(0, 220);
+      if (msg) { _recentUiErrors.push(msg); if (_recentUiErrors.length > 5) _recentUiErrors.shift(); }
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      const msg = String(ev && ev.reason && (ev.reason.message || ev.reason) || '').slice(0, 220);
+      if (msg) { _recentUiErrors.push(msg); if (_recentUiErrors.length > 5) _recentUiErrors.shift(); }
+    });
+  }
+
   const WORLD_SLASH_COMMANDS = [
+    { name: 'bug',          arg: '<what broke>',  desc: 'Log a bug straight into the Assimilis V4 Evolution Engine', kind: 'cmd' },
+    { name: 'bugs',         arg: '',              desc: 'Open Assimilis V4 Evolution & Bugs tracker (fix with OpenCode)', kind: 'cmd' },
+    { name: 'hermes-ui',    arg: '',              desc: 'Open native Hermes GUI dashboard (/hermes-ui/)', kind: 'cmd' },
+    { name: 'hermes-tui',   arg: '',              desc: 'Open direct interactive Hermes TUI terminal (/hermes-tui)', kind: 'cmd' },
     { name: 'help',         arg: '',              desc: 'Show all slash commands and Hermes skills', kind: 'cmd' },
     { name: 'skills',       arg: '[query]',       desc: 'List and search installed Hermes skills', kind: 'cmd' },
     { name: 'use',          arg: '<skill-name>',  desc: 'Activate a Hermes skill for this prompt', kind: 'cmd' },
@@ -6100,6 +6616,50 @@
     const cmd = m[1].toLowerCase();
     const arg = (m[2] || '').trim();
 
+    if (cmd === 'bug') {
+      if (!arg) {
+        appendLocalSlashReply(aiObj, trimmed, 'Usage: `/bug <describe what broke>` — stores it immediately in the Assimilis V4 Evolution journal (`~/.assimilis/evolution/journal.jsonl` + Vault `Assimilation/Bugs.md`). Type `/bugs` to view and fix stored bugs.');
+        return { handled: true };
+      }
+      try {
+        const ctx = {
+          view: typeof depthNow === 'function' ? depthNow() : 'canvas',
+          canvas: state.worldName || activeCanvasId || '',
+          model: (aiObj && aiObj.model) || '',
+          url: typeof location !== 'undefined' ? location.pathname : '',
+          version: (window.__ASSIMILIS_RUNTIME__ && window.__ASSIMILIS_RUNTIME__.badge) || 'V4',
+          errors: _recentUiErrors.slice(-5),
+        };
+        const res = await assimilisApi('/api/evolution/bug', { what: arg, source: aiObj && aiObj.isCore ? 'core-chat' : 'world-chat', context: ctx });
+        if (res && res.ok) {
+          toast(`Logged ${res.bug_id} in Evolution Engine`);
+          appendLocalSlashReply(
+            aiObj,
+            trimmed,
+            `Logged **${res.bug_id}** in Assimilis V4 Evolution Engine:\n> ${arg}\n\nStored in \`~/.assimilis/evolution/journal.jsonl\` and Vault \`Assimilation/Bugs.md\`. Type \`/bugs\` to track or send straight to OpenCode.`
+          );
+        } else {
+          appendLocalSlashReply(aiObj, trimmed, `Could not save bug: ${(res && res.error) || 'unknown error'}`);
+        }
+      } catch (e) {
+        appendLocalSlashReply(aiObj, trimmed, `Could not save bug: ${e.message || String(e)}`);
+      }
+      return { handled: true };
+    }
+    if (cmd === 'bugs') {
+      openBugsModal();
+      return { handled: true };
+    }
+    if (cmd === 'hermes-ui' || cmd === 'hermes-gui') {
+      applyCanvasMutation({ action: 'open_app', app: 'hermes-ui', fullscreen: true });
+      toast('Opening Hermes GUI');
+      return { handled: true };
+    }
+    if (cmd === 'hermes-tui' || cmd === 'tui') {
+      applyCanvasMutation({ action: 'open_app', app: 'hermes-tui', fullscreen: true });
+      toast('Opening Hermes TUI');
+      return { handled: true };
+    }
     if (cmd === 'help') {
       const skills = await loadSlashSkills(false);
       const lines = [
@@ -15618,8 +16178,6 @@ Combine it into one answer for the owner: what the team found, the one decision 
                     does: ['Stats', 'Quests', 'Abilities', 'Calendar and money'], url: '/hes', embed: null, live: 'hes', category: 'system' },
     uwi:          { name: 'UWI Academic', tagline: 'Study desk for UWI Mona', glyph: 'cap', color: '#7fa3c4',
                     does: ['Courses', 'Coursework and deadlines', 'Timetable', 'Study planner'], url: '../uwi', embed: '../uwi', category: 'system' },
-    carmic:       { name: 'Carmic Studio', tagline: 'Video & comic editor, proof sheets & clips (Tool Object)', glyph: 'film', color: '#c48b7c',
-                    does: ['Scene editing', 'Design Library images', 'Proof sheets', 'MP4 export'], url: '', embed: null, native: true, category: 'tool' },
     'agent-reach': { name: 'Agent Reach', tagline: 'Multi-platform web & social reader (Tool Object)', glyph: 'radar', color: '#9d8ec7',
                     does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true, category: 'tool' },
     opendesign:   { name: 'Open Design · assimilated', tagline: 'Design agent workspace (Open Design, Apache-2.0)', glyph: 'brush', color: '#b98aa2',
@@ -15630,25 +16188,27 @@ Combine it into one answer for the owner: what the team found, the one decision 
                     does: ['Unified threads for Claude Code, Codex, OpenCode & Cursor', 'Live diffs, approvals & terminals from desktop or phone', 'Proxied behind Assimilis login (/t3code/) with zero second sign-in'], url: '../t3code/', embed: '../t3code/', category: 'agent', agentType: 'coding' },
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
                     does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent', agentType: 'coding' },
-    'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Hermes v0.23.3 admin dashboard & native Plugins view (System Object)', glyph: 'terminal', color: '#00e5ff',
-                    does: ['Full Hermes v0.23.3 dashboard, sessions, skills & memory', 'Native Plugins view with Bot Kit dashboard plugins (Remote CUA, Slack Check, Slack Connect)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'system' },
+    'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Hermes native web dashboard, sessions, skills & plugins (System Object)', glyph: 'terminal', color: '#00e5ff',
+                    does: ['Full Hermes dashboard, sessions, skills & memory', 'Native Plugins view (Bot Kit, Remote CUA, Slack, Evolution)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'system' },
+    'hermes-tui': { name: 'Hermes TUI', tagline: 'Direct interactive Hermes TUI & shell inside Assimilis (System Object)', glyph: 'terminal', color: '#38bdf8',
+                    does: ['Direct live Hermes TUI in your browser', 'Shares the exact same HERMES_HOME, skills, memory & cron jobs', '1-click switch between Hermes TUI, Shell & Hermes GUI'], url: '../hermes-tui', embed: '../hermes-tui', category: 'system' },
     botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack agent (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
                     does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent', agentType: 'personal' },
     openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team agent workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
                     does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
   };
   const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign'];
-  const TOOL_APP_ORDER = ['carmic', 'agent-reach'];
-  const SYSTEM_APP_ORDER = ['wahgwan', 'hes', 'uwi', 'hermes-ui'];
+  const TOOL_APP_ORDER = ['agent-reach'];
+  const SYSTEM_APP_ORDER = ['wahgwan', 'hes', 'uwi', 'hermes-ui', 'hermes-tui'];
   const APP_ORDER = [...AGENT_APP_ORDER, ...TOOL_APP_ORDER, ...SYSTEM_APP_ORDER];
   // Words for the prompt bar: "open opencode", "show the system".
   const APP_WORDS = [
     [/^(open ?maus ?bot|maus ?bot|open ?maus|maus)$/, 'openmausbot'],
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
-    [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'], [/^(carmic|carmic studio|studio)$/, 'carmic'],
+    [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'],
     [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'], [/^(code|coding|assimilis code|open ?code)$/, 'opencode'],
     [/^(all agents( in one)?|bot ?hq|agent team|team of agents|multi[- ]?agent( team)?|squad)$/, 'all-agents-in-one'],
-    [/^(hermes ?(web ?ui|ui|dashboard|plugins?))$/, 'hermes-ui'], [/^(bot ?kit|grok ?bot|email drafts|remote mac|remote cua)$/, 'botkit'],
+    [/^(hermes ?(web ?ui|gui|ui|dashboard|plugins?))$/, 'hermes-ui'], [/^(hermes ?(tui|cli|terminal)|tui)$/, 'hermes-tui'], [/^(bot ?kit|grok ?bot|email drafts|remote mac|remote cua)$/, 'botkit'],
     [/^(memory|assimilis memory|system|system view|system map|live map|the system|galaxy)$/, 'sysmap'],
     [/^(tools|all tools|the tools|my tools|apps)$/, 'all']
   ];
@@ -28662,6 +29222,55 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
   }
 
+  async function openBugsModal(filterStatus) {
+    closeMenus();
+    const host = document.getElementById('modalHost');
+    if (!host) return;
+    const status = filterStatus || 'all';
+    host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-history" role="dialog" aria-label="Assimilis V4 Evolution & Bugs" style="max-width:780px">
+      <div class="aw-modal-head"><strong>Assimilis V4 · Evolution &amp; Bugs</strong><span class="o-muted">Type /bug anywhere (chat or WhatsApp) to log instantly</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
+      <div style="display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)">
+        <input id="awQuickBugInput" class="o-in" style="flex:1" placeholder="Log a new bug… (e.g. OpenCode panel clipped on mobile)" onkeydown="if(event.key==='Enter')AssimilisWorld.logBugFromModal()" />
+        <button class="o-btn primary" onclick="AssimilisWorld.logBugFromModal()">Log /bug</button>
+      </div>
+      <div class="aw-bugs-body" style="max-height:62vh;overflow:auto;padding:12px 14px">${loadingHtml('Loading bugs…', 'div', 'o-muted')}</div>
+    </div></div>`;
+    const body = host.querySelector('.aw-bugs-body');
+    try {
+      const res = await assimilisApi('/api/evolution/bugs?status=' + encodeURIComponent(status));
+      const bugs = (res && res.bugs) || [];
+      const counts = (res && res.counts) || { open: 0, fixed: 0, total: 0 };
+      const header = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px;flex-wrap:wrap">
+        <span class="o-muted">Open: <strong>${counts.open}</strong> · Fixed: <strong>${counts.fixed}</strong> · Total: <strong>${counts.total}</strong> · Vault: <code>Assimilation/Bugs.md</code></span>
+        <div style="display:flex;gap:6px">
+          <button class="o-btn${status === 'all' ? ' primary' : ''}" onclick="AssimilisWorld.openBugsModal('all')">All</button>
+          <button class="o-btn${status === 'open' ? ' primary' : ''}" onclick="AssimilisWorld.openBugsModal('open')">Open</button>
+          <button class="o-btn${status === 'fixed' ? ' primary' : ''}" onclick="AssimilisWorld.openBugsModal('fixed')">Fixed</button>
+        </div>
+      </div>`;
+      if (!bugs.length) {
+        body.innerHTML = header + '<div class="o-muted" style="padding:14px">No bugs recorded here yet. Type <code>/bug &lt;description&gt;</code> in any chat or WhatsApp.</div>';
+        return;
+      }
+      body.innerHTML = header + bugs.map((b) => {
+        const isClosed = b.status === 'fixed' || b.status === 'wontfix';
+        return `<div style="border:1px solid var(--border);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:rgba(255,255,255,0.02)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div><strong>${escHtml(b.bug_id)}</strong> <span class="aw-kind">${escHtml(b.status)}</span>${b.area ? ` <span class="o-muted">[${escHtml(b.area)}]</span>` : ''} <span class="o-muted" style="font-size:11px">${escHtml(b.when || '')}${b.source ? ' · via ' + escHtml(b.source) : ''}</span></div>
+            <div style="display:flex;gap:6px">
+              ${!isClosed ? `<button class="o-btn" onclick="AssimilisWorld.fixBugWithOpenCode('${jsStr(b.bug_id)}', '${jsStr(b.what)}')">Fix with OpenCode</button>` : ''}
+              ${!isClosed ? `<button class="o-btn primary" onclick="AssimilisWorld.setBugStatus('${jsStr(b.bug_id)}', 'fixed')">Mark Fixed</button>` : `<button class="o-btn" onclick="AssimilisWorld.setBugStatus('${jsStr(b.bug_id)}', 'open')">Reopen</button>`}
+            </div>
+          </div>
+          <div style="margin-top:6px;font-size:13px">${escHtml(b.what)}</div>
+          ${b.fix ? `<div class="o-muted" style="margin-top:4px;font-size:12px">Fix: ${escHtml(b.fix)}</div>` : ''}
+        </div>`;
+      }).join('');
+    } catch (e) {
+      body.innerHTML = `<div class="o-muted" style="padding:12px">Could not load bugs: ${escHtml(e.message || String(e))}</div>`;
+    }
+  }
+
   // Nearest position to (x, y) where a w x h box overlaps no object (frames are
   // ignored, objects go inside them). Searches rings outward on a grid.
   function findFreeSpot(x, y, w, h) {
@@ -36376,6 +36985,62 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     cyclePortMode(objId, portId) { return cyclePortMode(objId, portId); },
     openPortMenu(cx, cy, objId, portId) { return openPortContextMenu(cx, cy, objId, portId); },
     applyCanvasMutation(mut, sourceAiObj) { return applyCanvasMutation(mut, sourceAiObj); },
+    control(cmd) { return applyCanvasMutation(cmd); },
+    openBugsModal(status) { return openBugsModal(status); },
+    async logBugFromModal() {
+      const el = document.getElementById('awQuickBugInput');
+      const what = el ? el.value.trim() : '';
+      if (!what) { toast('Describe the bug first'); return; }
+      try {
+        const res = await assimilisApi('/api/evolution/bug', {
+          what,
+          source: 'bugs-modal',
+          context: { view: typeof depthNow === 'function' ? depthNow() : 'canvas', canvas: state.worldName || activeCanvasId || '', errors: _recentUiErrors.slice(-5) },
+        });
+        if (res && res.ok) { toast(`Logged ${res.bug_id}`); openBugsModal('all'); }
+        else toast((res && res.error) || 'Failed to log bug');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    async setBugStatus(bugId, status) {
+      let fix = '';
+      if (status === 'fixed') {
+        fix = window.prompt(`Fix note for ${bugId} (optional — also saved as an Evolution lesson):`, '') || '';
+      }
+      try {
+        const res = await assimilisApi('/api/evolution/bug/status', { bug_id: bugId, status, fix });
+        if (res && res.ok) { toast(`${bugId} marked ${status}`); openBugsModal('all'); }
+        else toast((res && res.error) || 'Could not update bug');
+      } catch (e) { toast(e.message || String(e)); }
+    },
+    fixBugWithOpenCode(bugId, what) {
+      this.closeModal();
+      applyCanvasMutation({
+        action: 'delegate',
+        target: 'opencode',
+        task: `Investigate and fix Assimilis V4 ${bugId}: ${what}. After verifying tests pass, report the root cause and fix summary so ${bugId} can be marked fixed.`,
+      });
+      toast(`Dispatched ${bugId} to OpenCode`);
+    },
+    listParts() {
+      return {
+        view: typeof depthNow === 'function' ? depthNow() : 'canvas',
+        canvasId: activeCanvasId,
+        worldName: state.worldName || '',
+        zoom: state.zoom,
+        panX: state.panX,
+        panY: state.panY,
+        maximizedObjId,
+        views: ['core', 'canvas', 'deck', 'room', 'companion'],
+        panels: ['sidebar', 'chat', 'settings', 'memory', 'vault', 'search', 'object-maker', 'run-history', 'bugs', 'models', 'ink', '3d', 'system', 'account', 'core-thread', 'core-card', 'reminders', 'read:load', 'read:agents', 'read:spend', 'read:memory', 'read:promises'],
+        apps: typeof APP_SPECS !== 'undefined' ? Object.keys(APP_SPECS) : [],
+        objects: (state.objects || []).filter((o) => o && !o.isConversation).map((o) => ({
+          id: o.id, type: o.type, appId: o.appId || '', title: o.title || '', x: o.x, y: o.y, w: o.w, h: o.h, collapsed: Boolean(o.collapsed), maximized: maximizedObjId === o.id
+        })),
+        holoPanels: window.AssimilisHolo && typeof window.AssimilisHolo.list === 'function'
+          ? window.AssimilisHolo.list().map(({ el, ...rest }) => rest) : [],
+        canvases: typeof getCanvasesList === 'function' ? getCanvasesList().map((c) => ({ id: c.id, name: c.name })) : [],
+      };
+    },
     connectObjects(fromId, toId, fromPort, toPort, isBidi) { return connectObjects(fromId, toId, fromPort, toPort, isBidi); },
     getObjectPorts(obj) { return getObjectPorts(obj); },
     wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi) { return wireCompatibility(fromObj, fromPort, toObj, toPort, isBidi); },

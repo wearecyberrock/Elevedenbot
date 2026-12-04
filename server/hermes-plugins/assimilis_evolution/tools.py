@@ -15,7 +15,8 @@ import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-KINDS = ("correction", "bug", "lesson", "research", "idea")
+KINDS = ("correction", "bug", "bug_status", "lesson", "research", "idea")
+BUG_STATUSES = ("open", "in_progress", "fixed", "wontfix")
 _LOCK = threading.Lock()
 # Keys, tokens and passwords never go into the journal (it is injected into prompts and read by people).
 _SECRET = re.compile(
@@ -106,6 +107,225 @@ def evolution_recent(args: dict, **kwargs) -> str:
         e["when"] = datetime.fromtimestamp(e["at"], timezone.utc).strftime("%Y-%m-%d")
         e.pop("at", None)
     return _ok(days=days, counts=counts, entries=rows[-200:])
+
+
+# ── Assimilis V4 /bug tracker (backed by evolution/journal.jsonl + Vault) ───
+
+def _all_journal_rows() -> list[dict]:
+    p = journal_path()
+    if not p.exists():
+        return []
+    rows = []
+    with p.open(encoding="utf-8") as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(e, dict):
+                rows.append(e)
+    return rows
+
+
+def _next_bug_number(rows: list[dict]) -> int:
+    hi = 0
+    for e in rows:
+        bid = str(e.get("bug_id") or "")
+        m = re.fullmatch(r"BUG-(\d+)", bid)
+        if m:
+            hi = max(hi, int(m.group(1)))
+    return hi + 1
+
+
+def list_bugs(status: str | None = None, limit: int = 100) -> list[dict]:
+    """Return bugs merged with any bug_status updates, newest first."""
+    rows = _all_journal_rows()
+    by_id: dict[str, dict] = {}
+    anon_seq = 0
+    for e in rows:
+        kind = e.get("kind")
+        if kind == "bug":
+            bid = str(e.get("bug_id") or "")
+            if not bid:
+                anon_seq += 1
+                bid = f"BUG-J{anon_seq:03d}"
+            ts = float(e.get("at") or 0)
+            by_id[bid] = {
+                "bug_id": bid,
+                "status": str(e.get("status") or "open"),
+                "what": str(e.get("what") or ""),
+                "fix": str(e.get("fix") or ""),
+                "area": str(e.get("area") or ""),
+                "source": str(e.get("source") or ""),
+                "by": str(e.get("by") or "owner"),
+                "context": e.get("context") if isinstance(e.get("context"), dict) else {},
+                "at": ts,
+                "updated_at": ts,
+                "when": datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M UTC") if ts else "",
+            }
+        elif kind == "bug_status":
+            bid = str(e.get("bug_id") or "")
+            if bid in by_id:
+                st = str(e.get("status") or "").lower()
+                if st in BUG_STATUSES:
+                    by_id[bid]["status"] = st
+                if e.get("fix"):
+                    by_id[bid]["fix"] = str(e["fix"])
+                ts = float(e.get("at") or 0)
+                if ts:
+                    by_id[bid]["updated_at"] = ts
+    bugs = sorted(by_id.values(), key=lambda x: x.get("at", 0), reverse=True)
+    if status and status != "all":
+        want = str(status).lower()
+        bugs = [b for b in bugs if b.get("status") == want]
+    return bugs[: max(1, min(500, int(limit or 100)))]
+
+
+def sync_bugs_markdown() -> list[str]:
+    """Mirror all bugs into ~/.assimilis/evolution/bugs.md and <vault>/Assimilation/Bugs.md."""
+    bugs = list_bugs(status="all", limit=500)
+    open_bugs = [b for b in bugs if b.get("status") in ("open", "in_progress")]
+    closed_bugs = [b for b in bugs if b.get("status") in ("fixed", "wontfix")]
+    lines = [
+        "# Assimilis V4 — Evolution Bug Tracker",
+        "",
+        f"Open: **{len(open_bugs)}** · Closed: **{len(closed_bugs)}** · Total: **{len(bugs)}**",
+        "",
+        "## Open Bugs",
+        "",
+    ]
+    if not open_bugs:
+        lines.append("_No open bugs._")
+    else:
+        for b in open_bugs:
+            area = f" `[{b['area']}]`" if b.get("area") else ""
+            src = f" *(via {b['source']})*" if b.get("source") else ""
+            lines.append(f"- **{b['bug_id']}** ({b['status']}){area}: {b['what']} — {b['when']}{src}")
+    lines.extend(["", "## Fixed / Closed Bugs", ""])
+    if not closed_bugs:
+        lines.append("_None yet._")
+    else:
+        for b in closed_bugs:
+            fix = f" → Fix: {b['fix']}" if b.get("fix") else ""
+            lines.append(f"- ~~**{b['bug_id']}**~~ ({b['status']}): {b['what']}{fix} — {b['when']}")
+    body = "\n".join(lines) + "\n"
+    saved = []
+    targets = [home() / "evolution" / "bugs.md"]
+    v = _vault()
+    if v is not None:
+        targets.append(v / "Assimilation" / "Bugs.md")
+    for path in targets:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body, encoding="utf-8")
+            saved.append(str(path))
+        except OSError:
+            pass
+    return saved
+
+
+def _sanitize_context(ctx) -> dict:
+    if not isinstance(ctx, dict):
+        return {}
+    out = {}
+    for k in ("view", "canvas", "model", "provider", "url", "app", "version"):
+        if ctx.get(k) is not None:
+            v = _clean(ctx.get(k), 160)
+            if v and not _SECRET.search(v):
+                out[k] = v
+    errs = ctx.get("errors")
+    if isinstance(errs, list):
+        clean_errs = []
+        for item in errs[:5]:
+            s = _clean(item, 240)
+            if s and not _SECRET.search(s):
+                clean_errs.append(s)
+        if clean_errs:
+            out["errors"] = clean_errs
+    return out
+
+
+def log_bug(what: str, *, area: str = "", source: str = "chat", by: str = "owner",
+            context: dict | None = None, fix: str = "") -> tuple[dict, list[str]]:
+    """Log a bug directly into the Assimilis Evolution journal + Vault markdown."""
+    clean_what = _clean(what, 1000)
+    clean_fix = _clean(fix, 1000)
+    clean_area = _clean(area, 60)
+    clean_source = _clean(source, 80) or "chat"
+    clean_by = _clean(by, 30) or "owner"
+    if not clean_what:
+        raise ValueError("Describe the bug after /bug (e.g. /bug sidebar won't close)")
+    if any(_SECRET.search(s) for s in (clean_what, clean_fix, clean_source)):
+        raise ValueError("That looks like a key, token or password. Never log secrets in /bug.")
+    clean_ctx = _sanitize_context(context)
+    p = journal_path()
+    with _LOCK:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        rows = _all_journal_rows()
+        bug_id = f"BUG-{_next_bug_number(rows):03d}"
+        ts = time.time()
+        entry = {
+            "at": ts,
+            "kind": "bug",
+            "bug_id": bug_id,
+            "status": "open",
+            "what": clean_what,
+            "fix": clean_fix,
+            "area": clean_area,
+            "source": clean_source,
+            "by": clean_by,
+            "context": clean_ctx,
+        }
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    files = sync_bugs_markdown()
+    entry["when"] = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return entry, files
+
+
+def update_bug_status(bug_id: str, status: str, *, fix: str = "", by: str = "owner") -> tuple[dict, list[str]]:
+    """Update a bug's status (open|in_progress|fixed|wontfix) via append-only journal event."""
+    bid = _clean(bug_id, 32).upper()
+    st = _clean(status, 24).lower()
+    clean_fix = _clean(fix, 1000)
+    if st not in BUG_STATUSES:
+        raise ValueError("status must be one of: " + ", ".join(BUG_STATUSES))
+    if clean_fix and _SECRET.search(clean_fix):
+        raise ValueError("Fix note looks like a secret; refusing to store.")
+    existing = {b["bug_id"]: b for b in list_bugs(status="all", limit=500)}
+    if bid not in existing:
+        raise ValueError(f"Bug '{bid}' not found")
+    p = journal_path()
+    with _LOCK:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        ev = {
+            "at": time.time(),
+            "kind": "bug_status",
+            "bug_id": bid,
+            "status": st,
+            "what": existing[bid]["what"],
+            "fix": clean_fix,
+            "area": existing[bid].get("area", ""),
+            "source": "evolution_ui",
+            "by": _clean(by, 30) or "owner",
+        }
+        with p.open("a", encoding="utf-8") as f:
+            f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+        if st == "fixed" and clean_fix:
+            lesson = {
+                "at": time.time(),
+                "kind": "lesson",
+                "what": f"Fixed {bid}: {existing[bid]['what']}",
+                "fix": clean_fix,
+                "area": existing[bid].get("area", ""),
+                "source": bid,
+                "by": _clean(by, 30) or "owner",
+            }
+            with p.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(lesson, ensure_ascii=False) + "\n")
+    files = sync_bugs_markdown()
+    updated = next((b for b in list_bugs(status="all", limit=500) if b["bug_id"] == bid), existing[bid])
+    return updated, files
 
 
 # ── standing corrections (pre_llm_call) ─────────────────────────────────────

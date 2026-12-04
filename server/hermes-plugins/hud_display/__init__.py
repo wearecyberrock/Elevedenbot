@@ -11,3 +11,5 @@ def register(ctx):
                       schema=schemas.HOLO_MODEL, handler=tools.holo_model)
     ctx.register_tool(name="core_react", toolset="hud",
                       schema=schemas.CORE_REACT, handler=tools.core_react)
+    ctx.register_tool(name="ui_control", toolset="hud",
+                      schema=schemas.UI_CONTROL, handler=tools.ui_control)

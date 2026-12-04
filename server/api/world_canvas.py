@@ -209,7 +209,8 @@ def handle(body: dict) -> tuple[dict, int]:
 # tunings and proposals go to the canvas's inbox, which the World merges (tunings and run results at once,
 # proposals when the owner applies them).
 PATCH_KEYS = {"title", "expr", "content", "rolePrompt", "data", "description", "sample", "portName", "schedule", "prompt",
-              "endpoint", "headers", "reqBody", "code", "language", "notes", "action", "trigger"}
+              "endpoint", "headers", "reqBody", "code", "language", "notes", "action", "trigger",
+              "x", "y", "w", "h", "z", "collapsed"}
 MAX_PROPOSALS = 20
 MAX_EVENTS = 200
 HOOK_RE = re.compile(r"^[A-Za-z0-9_-]{20,64}$")

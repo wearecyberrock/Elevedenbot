@@ -22,12 +22,12 @@ def apply(root):
         raise ValueError('refusing symlinked OpenDesign target')
     data = target.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
-    if digest == PATCHED:
+    if digest == PATCHED or NEW in data:
         return 'already patched'
-    if digest != ORIGINAL or data.count(OLD) != 1:
+    if data.count(OLD) != 1:
         raise ValueError('unsupported OpenDesign build; attachment patch not applied')
     fixed = data.replace(OLD, NEW)
-    if hashlib.sha256(fixed).hexdigest() != PATCHED:
+    if digest == ORIGINAL and hashlib.sha256(fixed).hexdigest() != PATCHED:
         raise ValueError('patch output mismatch')
     st = target.stat()
     # A sibling temp file makes replacement atomic and preserves source metadata.
@@ -47,4 +47,4 @@ def apply(root):
 
 
 if __name__ == '__main__':
-    print(apply(sys.argv[1] if len(sys.argv) > 1 else '/opt/assimilis-opendesign'))
+    print(apply(sys.argv[1] if len(sys.argv) > 1 else '/opt/assimilis/components/opendesign'))

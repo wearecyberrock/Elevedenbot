@@ -39,11 +39,11 @@ except Exception:
 from storage import PROVIDERS  # noqa: E402
 
 log = logging.getLogger('wahgwan.link')
-MAX_LINE = 2 * 1024 * 1024
+MAX_LINE = 24 * 1024 * 1024
 MAX_MEMORY_LINE = 256 * 1024  # one owner memory request (a reply with its remember block)
 # Older memories memory_unify.py may import from (see docs/ASSIMILIS_MEMORY.md).
 IMPORT_SOURCES = frozenset({'eden-memory', 'hermes-user', 'hermes-notepad', 'angel-memory'})
-SEND_TIMEOUT = 45
+SEND_TIMEOUT = 90
 INFER_TIMEOUT = 150   # Hermes may try a main provider and two fallbacks
 OWNER_TIMEOUT = 600   # Hermes, agy and Claude Code in turn
 CLIENT_MARK = 'Wha Gwan · '
@@ -1075,7 +1075,7 @@ class LinkService:
             return dict(ok=False, error='nothing to send')
         if image is not None and (not isinstance(image, dict) or set(image) != {'mimetype', 'data', 'filename'}
                                   or not re.fullmatch(r'(image|video|audio|application)/[\w.+-]+', str(image['mimetype']))
-                                  or len(str(image['data'])) > 8 * 1024 * 1024):
+                                  or len(str(image['data'])) > 22 * 1024 * 1024):
             return dict(ok=False, error='invalid attachment')
         lines = []
         for account in self.hub.linked_accounts():

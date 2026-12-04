@@ -27,10 +27,10 @@ def test_four_pillar_taxonomy_strictly_separates_agents_tools_systems_and_extern
 
     # Exactly 8 real autonomous agents (Chappa moved out as a separate external product)
     assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
-    # Tools are studios/editors/readers, NEVER agents (legacy Holo Studio & Holo Output retired)
-    assert {"carmic", "higgsfield", "voicestudio", "openwhispr", "cap", "agent-reach"} == tool_ids
-    # Systems are OS centers/modes (Wha Gwan, Memory, HES, UWI, Hermes WebUI), NEVER agents
-    assert {"wahgwan", "memory", "hes", "uwi", "hermes-ui"} == system_ids
+    # Tools are built-in utilities, NEVER agents (Carmic & Open Higgsfield retired to external repos)
+    assert {"voicestudio", "openwhispr", "cap", "agent-reach"} == tool_ids
+    # Systems are OS centers/modes (Wha Gwan, Memory, HES, UWI, Hermes WebUI, Hermes TUI), NEVER agents
+    assert {"wahgwan", "memory", "hes", "uwi", "hermes-ui", "hermes-tui"} == system_ids
     # Zero overlap across pillars
     assert agent_ids.isdisjoint(tool_ids)
     assert agent_ids.isdisjoint(system_ids)

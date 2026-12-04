@@ -29,6 +29,7 @@ run_pnpm() {
   cd "$SRC"
   run_pnpm install --frozen-lockfile --ignore-scripts --config.engine-strict=false \
     || run_pnpm install --ignore-scripts --config.engine-strict=false
+  run_pnpm --filter "@open-design/daemon" rebuild better-sqlite3 || true
   run_pnpm --filter "@open-design/daemon..." build
   run_pnpm --filter "@open-design/web..." build || true
 )

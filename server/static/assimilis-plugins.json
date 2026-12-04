@@ -18,15 +18,6 @@
       "licence_note": "Our public fork. Changes stay in the fork; its code is never copied into base Assimilis."
     },
     {
-      "id": "open-higgsfield", "software": "Open Higgsfield", "name": "Open Higgsfield · assimilated", "repo": "https://github.com/wide-trace/open-higgsfield",
-      "licence": "none", "comes_in": "code", "replaces": "Higgsfield", "runs": "either", "native": "studio",
-      "tagline": "AI video and image studio: one prompt bar, each model's settings, one gallery",
-      "does": ["Image and video generation, through this server's own models", "Each kind's own settings: shape, and image or video", "Every run in one gallery, placed on the canvas in one click"],
-      "glyph": "film", "color": "#c48b7c",
-      "connect": { "protocol": "page", "url": "", "health": "/", "gui": "../higgsfield", "hint": "Served behind Assimilis login at /higgsfield" },
-      "licence_note": "No licence file: by default the authors keep all rights; it is copied in under the owner's copy-first order and recorded in NOTICE.md. Runs in components/open-higgsfield/ behind Assimilis login at /higgsfield."
-    },
-    {
       "id": "voicestudio", "software": "VoiceStudio", "name": "VoiceStudio · assimilated", "repo": "https://github.com/debpalash/VoiceStudio",
       "licence": "AGPL-3.0", "comes_in": "plugin", "replaces": "ElevenLabs", "runs": "either",
       "tagline": "AI voice studio (Fish Audio + Edge Neural): profiles, stories, transcripts and dubs",

@@ -125,3 +125,11 @@ def holo_model(args: dict, **kwargs) -> str:
     if len(body) > 200_000:
         return json.dumps({"error": "spec is too large (keep it under 200 kB)"})
     return _post({"media": "hologram", "title": title, "body": body})
+
+
+def ui_control(args: dict, **kwargs) -> str:
+    """Send a live UI self-control command (open, close, move, resize, arrange, pan/zoom, switch view) to Assimilis."""
+    if not isinstance(args, dict) or not str(args.get("action") or "").strip():
+        return json.dumps({"error": "ui_control requires an action"})
+    cmd = {k: v for k, v in args.items() if v is not None}
+    return _post({"action": "ui_control", "command": cmd})

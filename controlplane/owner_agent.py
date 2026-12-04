@@ -116,7 +116,39 @@ def run(argv, timeout, cwd, tool_env=None):
     return text, None
 
 
+def _try_evolution_slash(raw_text):
+    """Handle /bug <description> and /bugs directly from owner WhatsApp without needing an LLM."""
+    text = str(raw_text or '').strip()
+    m = re.match(r'^/(bug|bugs)(?:\s+([\s\S]*))?$', text, re.I)
+    if not m:
+        return None
+    cmd, arg = m.group(1).lower(), (m.group(2) or '').strip()
+    try:
+        import importlib.util
+        tools_path = Path(__file__).resolve().parent.parent / 'server' / 'hermes-plugins' / 'assimilis_evolution' / 'tools.py'
+        spec = importlib.util.spec_from_file_location('assimilis_evolution_tools', tools_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if cmd == 'bug':
+            if not arg:
+                return dict(ok=True, text='Usage: /bug <what broke or went wrong>', engine='assimilis-evolution', failed=[])
+            bug, _ = mod.log_bug(arg, source='whatsapp', by='owner')
+            return dict(ok=True, text=f"Logged {bug['bug_id']} in Assimilis Evolution Engine: {bug['what']}", engine='assimilis-evolution', failed=[])
+        bugs = mod.list_bugs(status='open', limit=15)
+        if not bugs:
+            return dict(ok=True, text='No open bugs in Assimilis Evolution Engine. Log one anytime with /bug <description>.', engine='assimilis-evolution', failed=[])
+        lines = [f"Open Assimilis bugs ({len(bugs)}):"]
+        for b in bugs:
+            lines.append(f"• {b['bug_id']}: {b['what'][:120]}")
+        return dict(ok=True, text='\n'.join(lines), engine='assimilis-evolution', failed=[])
+    except Exception as exc:
+        return dict(ok=True, text=f'Could not save bug: {exc}', engine='assimilis-evolution', failed=[])
+
+
 def owner_turn(request, workdir):
+    quick_evo = _try_evolution_slash(request.get('text'))
+    if quick_evo is not None:
+        return quick_evo
     history = '\n'.join('%s: %s' % ('Owner' if m['role'] == 'user' else 'You', m['text'][:800])
                         for m in clean_history(request.get('history', [])))
     clock = str(request.get('now') or '').strip()[:120]

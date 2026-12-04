@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
 
-const MAX_LINE = 2 * 1024 * 1024;
+const MAX_LINE = 24 * 1024 * 1024;
 const INFER_TIMEOUT = 60000;   // one Hermes turn
 const RESTART_DELAY = 15000;
 const CHECK_INTERVAL = 15000;

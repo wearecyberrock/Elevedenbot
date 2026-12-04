@@ -19,20 +19,20 @@ import uuid
 SPOOL = Path('/var/lib/assimilis-owner-agent/outbox')
 
 
-def main(argv=None, spool=SPOOL, wait=90):
+def main(argv=None, spool=SPOOL, wait=120):
     parser = argparse.ArgumentParser(prog='assimilis-send', description=__doc__.splitlines()[0])
     parser.add_argument('--to', required=True, help='+country code and number, me, or "group:<group name>"')
     parser.add_argument('--from', '--from-line', '--line', dest='from_line', help='sender phone number or account ID')
     parser.add_argument('--text', default='')
-    parser.add_argument('--image', help='picture, video, audio or document to attach (up to 6 MB)')
+    parser.add_argument('--image', help='picture, video, audio or document to attach (up to 16 MB)')
     args = parser.parse_args(argv)
     request = dict(to=args.to, text=args.text, image=None)
     if args.from_line:
         request['from'] = args.from_line
     if args.image:
         path = Path(args.image)
-        if path.stat().st_size > 6 * 1024 * 1024:
-            parser.error('attachment over 6 MB')
+        if path.stat().st_size > 16 * 1024 * 1024:
+            parser.error('attachment over 16 MB')
         request['image'] = dict(mimetype=mimetypes.guess_type(path.name)[0] or 'application/octet-stream',
                                 data=base64.b64encode(path.read_bytes()).decode(), filename=path.name)
     if not request['text'] and not request['image']:

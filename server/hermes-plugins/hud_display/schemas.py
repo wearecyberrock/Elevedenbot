@@ -114,3 +114,64 @@ CORE_REACT = {
         "required": ["reaction"],
     },
 }
+
+UI_CONTROL = {
+    "name": "ui_control",
+    "description": (
+        "Directly control ANY part of the live Assimilis UI on the user's screen: open or close any view, panel, "
+        "modal, sidebar, app, agent, subcanvas, canvas, or object; move, resize, maximize, minimize, collapse, "
+        "bring to front, or arrange any canvas object, Core HUD overlay, or floating hologram panel; pan, zoom, "
+        "or fit the canvas camera. ALWAYS use this when the user asks to open, close, switch, move, drag, resize, "
+        "arrange, organize, focus, maximize, minimize, or zoom any part of Assimilis itself."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "action": {
+                "type": "string",
+                "enum": [
+                    "open_part", "close_part", "move_part", "resize_part",
+                    "arrange", "pan_zoom", "switch_view", "switch_canvas",
+                    "enter_subcanvas", "exit_subcanvas", "maximize", "minimize",
+                    "collapse", "bring_to_front", "focus", "hud_control",
+                    "declutter", "batch",
+                ],
+                "description": "UI self-control action to run on the live Assimilis screen",
+            },
+            "part": {
+                "type": "string",
+                "description": (
+                    "Target part name, id, or query: e.g. 'sidebar', 'settings', 'chat', 'memory', 'vault', "
+                    "'search', 'object-maker', 'run-history', 'models', 'appearance', 'ink', 'system', 'account', "
+                    "'companion', 'core', 'canvas', 'deck', 'room', 'opencode', 't3code', 'opendesign', 'openmausbot', "
+                    "'botkit', 'bothq', 'wahgwan', 'hes', 'uwi', 'hermes-ui', 'sysmap', 'core-thread', 'core-card', "
+                    "'reminders', 'read:load', 'holo', or any canvas object id/title"
+                ),
+            },
+            "id": {"type": "string", "description": "Optional exact canvas object ID or canvas ID"},
+            "query": {"type": "string", "description": "Optional search text matching an object title, panel title, or canvas name"},
+            "view": {"type": "string", "description": "Target view for switch_view: core|brain|canvas|world|deck|room|companion"},
+            "x": {"type": "number", "description": "Absolute canvas X coordinate (for canvas objects)"},
+            "y": {"type": "number", "description": "Absolute canvas Y coordinate (for canvas objects)"},
+            "left": {"type": "number", "description": "Absolute viewport left in px (for HUD/holo/DOM panels)"},
+            "top": {"type": "number", "description": "Absolute viewport top in px (for HUD/holo/DOM panels)"},
+            "dx": {"type": "number", "description": "Relative horizontal offset in px"},
+            "dy": {"type": "number", "description": "Relative vertical offset in px"},
+            "w": {"type": "number", "description": "Target width in px"},
+            "h": {"type": "number", "description": "Target height in px"},
+            "relative_to": {"type": "string", "description": "Another object id/title to place near"},
+            "placement": {"type": "string", "enum": ["right", "left", "above", "below", "center"], "description": "Relative placement when relative_to is set"},
+            "mode": {"type": "string", "description": "Layout mode for arrange (grid|row|column|circle|tidy) or declutter (tidy|zen|clear_ink|reset)"},
+            "zoom": {"type": "number", "description": "Absolute canvas zoom (e.g. 1.0) for pan_zoom"},
+            "zoomDelta": {"type": "number", "description": "Relative zoom delta (e.g. 0.2 or -0.2) for pan_zoom"},
+            "fit": {"type": "boolean", "description": "Fit all objects in view for pan_zoom"},
+            "reset": {"type": "boolean", "description": "Reset view or HUD layout"},
+            "open": {"type": "boolean", "description": "Explicit open (true) or close (false)"},
+            "fullscreen": {"type": "boolean", "description": "Maximize/fullscreen target"},
+            "collapsed": {"type": "boolean", "description": "Collapse (true) or expand (false) object"},
+            "beside": {"type": "boolean", "description": "Open object beside the canvas instead of fullscreen"},
+            "steps": {"type": "array", "items": {"type": "object"}, "description": "List of commands when action='batch'"},
+        },
+        "required": ["action"],
+    },
+}

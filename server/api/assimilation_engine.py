@@ -154,3 +154,76 @@ def start() -> dict:
 
 def stop() -> None:
     _STOP.set()
+
+
+# ── Assimilis V4 /bug & Evolution HTTP API ──────────────────────────────────
+
+def _evolution_tools():
+    import importlib.util
+    plugin_tools = Path(__file__).resolve().parent.parent / "hermes-plugins" / "assimilis_evolution" / "tools.py"
+    spec = importlib.util.spec_from_file_location("assimilis_evolution_tools", plugin_tools)
+    if not spec or not spec.loader:
+        raise RuntimeError("assimilis_evolution plugin not found")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def handle_evolution_http(op: str, body: dict | None = None, query: dict | None = None) -> tuple[dict, int]:
+    """Handle Assimilis V4 /api/evolution/* requests (bugs, /bug capture, status updates, journal)."""
+    try:
+        tools = _evolution_tools()
+    except Exception as exc:
+        return {"ok": False, "error": f"Evolution engine unavailable: {exc}"}, 500
+    body = body if isinstance(body, dict) else {}
+    query = query if isinstance(query, dict) else {}
+
+    if op == "list_bugs":
+        status = (query.get("status") or ["all"])[0] if isinstance(query.get("status"), list) else str(query.get("status") or "all")
+        try:
+            limit = int((query.get("limit") or ["100"])[0] if isinstance(query.get("limit"), list) else (query.get("limit") or 100))
+        except (TypeError, ValueError):
+            limit = 100
+        all_bugs = tools.list_bugs(status="all", limit=500)
+        counts = {
+            "open": sum(1 for b in all_bugs if b.get("status") in ("open", "in_progress")),
+            "fixed": sum(1 for b in all_bugs if b.get("status") == "fixed"),
+            "wontfix": sum(1 for b in all_bugs if b.get("status") == "wontfix"),
+            "total": len(all_bugs),
+        }
+        bugs = all_bugs[:limit] if status == "all" else [b for b in all_bugs if b.get("status") == status][:limit]
+        return {"ok": True, "bugs": bugs, "counts": counts}, 200
+
+    if op == "log_bug":
+        what = str(body.get("what") or body.get("description") or body.get("text") or "").strip()
+        area = str(body.get("area") or "").strip()
+        source = str(body.get("source") or "chat").strip()
+        by = str(body.get("by") or "owner").strip()
+        context = body.get("context") if isinstance(body.get("context"), dict) else {}
+        try:
+            bug, files = tools.log_bug(what, area=area, source=source, by=by, context=context)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}, 400
+        return {"ok": True, "bug": bug, "bug_id": bug["bug_id"], "files": files}, 200
+
+    if op == "bug_status":
+        bug_id = str(body.get("bug_id") or body.get("id") or "").strip()
+        status = str(body.get("status") or "").strip()
+        fix = str(body.get("fix") or "").strip()
+        by = str(body.get("by") or "owner").strip()
+        try:
+            bug, files = tools.update_bug_status(bug_id, status, fix=fix, by=by)
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}, 400
+        return {"ok": True, "bug": bug, "files": files}, 200
+
+    if op == "journal":
+        try:
+            days = int((query.get("days") or ["14"])[0] if isinstance(query.get("days"), list) else (query.get("days") or 14))
+        except (TypeError, ValueError):
+            days = 14
+        kind = (query.get("kind") or [None])[0] if isinstance(query.get("kind"), list) else query.get("kind")
+        raw = json.loads(tools.evolution_recent({"days": days, "kind": kind or ""}))
+        return raw, (200 if raw.get("ok") else 400)
+
+    return {"ok": False, "error": "Unknown evolution op"}, 400

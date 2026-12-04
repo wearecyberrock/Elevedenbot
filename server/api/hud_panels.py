@@ -79,6 +79,17 @@ def summon(body: dict) -> tuple[dict, int]:
         return {"error": "body must be an object"}, 400
     if body.get("action") == "dismiss":
         event = {"type": "dismiss_panels"}
+    elif body.get("action") == "ui_control":
+        import json
+        cmd = body.get("command") if isinstance(body.get("command"), dict) else {
+            k: v for k, v in body.items() if k != "action"
+        }
+        if not isinstance(cmd, dict) or not str(cmd.get("action") or "").strip():
+            return {"error": "ui_control requires a command object with an action"}, 400
+        raw_cmd = json.dumps(cmd, ensure_ascii=False)
+        if len(raw_cmd) > 64_000:
+            return {"error": "ui_control command too large"}, 400
+        event = {"type": "ui_control", "command": cmd}
     elif body.get("action") == "core_react":
         reaction = str(body.get("reaction") or body.get("kind") or "sphere").strip()[:24] or "sphere"
         event = {"type": "core_react", "reaction": reaction}

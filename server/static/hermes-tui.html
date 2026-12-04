@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Assimilis V4 — Hermes TUI</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
+  <style>
+    :root { --bg:#080c14; --panel:#0f1624; --line:rgba(0,229,255,.22); --fg:#e5eefc; --muted:#8fa3c0; --accent:#00e5ff; --accent2:#c084fc; }
+    * { box-sizing:border-box; }
+    html,body { margin:0; padding:0; width:100%; height:100%; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; overflow:hidden; display:flex; flex-direction:column; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--line); flex:0 0 auto; }
+    .brand { display:flex; align-items:center; gap:10px; font-size:13px; font-weight:600; letter-spacing:.03em; }
+    .dot { width:8px; height:8px; border-radius:50%; background:#34d399; box-shadow:0 0 8px #34d399; }
+    .dot.off { background:#f59e0b; box-shadow:0 0 8px #f59e0b; }
+    .pill { font-size:11px; color:var(--accent); border:1px solid var(--line); padding:2px 8px; border-radius:999px; }
+    .actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    button, a.btn { background:rgba(255,255,255,.04); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:5px 10px; font-size:12px; cursor:pointer; text-decoration:none; transition:background .15s,border-color .15s; }
+    button:hover, a.btn:hover { background:rgba(0,229,255,.12); border-color:var(--accent); }
+    button.primary { border-color:var(--accent2); color:#f3e8ff; }
+    #stage { flex:1 1 auto; min-height:0; padding:8px; display:flex; flex-direction:column; }
+    #term { flex:1 1 auto; min-height:0; width:100%; height:100%; border:1px solid rgba(255,255,255,.08); border-radius:10px; overflow:hidden; background:#05080f; padding:6px; }
+    #fallback { display:none; flex:1 1 auto; flex-direction:column; gap:8px; }
+    #fbOut { flex:1 1 auto; background:#05080f; color:#dce7f8; border:1px solid var(--line); border-radius:8px; padding:10px; font:12px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace; overflow:auto; white-space:pre-wrap; }
+    #fbIn { background:#0c1322; color:#fff; border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:13px ui-monospace,monospace; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="dot off" id="statusDot"></span>
+      <span>Hermes TUI</span>
+      <span class="pill" id="statusLabel">Connecting…</span>
+    </div>
+    <div class="actions">
+      <button class="primary" id="btnRestartTui">Restart Hermes TUI</button>
+      <button id="btnShell">Shell</button>
+      <a class="btn" href="/hermes-ui/" target="_blank" rel="noopener">Open Hermes GUI ↗</a>
+      <a class="btn" href="/world">Back to Assimilis World</a>
+    </div>
+  </header>
+  <main id="stage">
+    <div id="term"></div>
+    <div id="fallback">
+      <pre id="fbOut"></pre>
+      <input id="fbIn" placeholder="Type command and press Enter…" />
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+  <script>
+    (function () {
+      const cfg = window.__HERMES_CONFIG__ || {};
+      const csrf = cfg.csrfToken || '';
+      const dot = document.getElementById('statusDot');
+      const lbl = document.getElementById('statusLabel');
+      const termHost = document.getElementById('term');
+      const fbWrap = document.getElementById('fallback');
+      const fbOut = document.getElementById('fbOut');
+      const fbIn = document.getElementById('fbIn');
+      let term = null, fitAddon = null, es = null, currentMode = 'tui';
+
+      function headers() {
+        const h = { 'Content-Type': 'application/json' };
+        if (csrf) h['X-Hermes-CSRF-Token'] = csrf;
+        return h;
+      }
+      function setStatus(ok, text) {
+        dot.classList.toggle('off', !ok);
+        lbl.textContent = text;
+      }
+      async function sendInput(data) {
+        try {
+          await fetch('/api/hermes-tui/input', {
+            method: 'POST', credentials: 'same-origin', headers: headers(),
+            body: JSON.stringify({ data })
+          });
+        } catch (_) {}
+      }
+      async function sendResize(rows, cols) {
+        try {
+          await fetch('/api/hermes-tui/resize', {
+            method: 'POST', credentials: 'same-origin', headers: headers(),
+            body: JSON.stringify({ rows, cols })
+          });
+        } catch (_) {}
+      }
+      function writeOut(chunk) {
+        if (term) term.write(chunk);
+        else {
+          fbOut.textContent += String(chunk || '').replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
+          fbOut.scrollTop = fbOut.scrollHeight;
+        }
+      }
+      function connectStream() {
+        if (es) { try { es.close(); } catch (_) {} }
+        es = new EventSource('/api/hermes-tui/output', { withCredentials: true });
+        es.addEventListener('output', (ev) => {
+          try { const d = JSON.parse(ev.data); if (d && d.data) writeOut(d.data); } catch (_) {}
+        });
+        es.addEventListener('exit', () => setStatus(false, 'Exited — click Restart'));
+        es.onerror = () => setStatus(false, 'Reconnecting…');
+        es.onopen = () => setStatus(true, currentMode === 'shell' ? 'Shell · Live' : 'Hermes TUI · Live');
+      }
+      async function boot(mode, restart) {
+        currentMode = mode || 'tui';
+        setStatus(false, 'Starting ' + (currentMode === 'shell' ? 'shell…' : 'Hermes TUI…'));
+        const dims = (term && fitAddon) ? (fitAddon.fit(), { rows: term.rows, cols: term.cols }) : { rows: 30, cols: 110 };
+        const res = await fetch('/api/hermes-tui/start', {
+          method: 'POST', credentials: 'same-origin', headers: headers(),
+          body: JSON.stringify({ mode: currentMode, restart: Boolean(restart), rows: dims.rows, cols: dims.cols })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          setStatus(false, data.error || 'Failed to start');
+          writeOut('\r\n[Error] ' + (data.error || res.statusText) + '\r\n');
+          return;
+        }
+        setStatus(true, currentMode === 'shell' ? 'Shell · Live' : 'Hermes TUI · Live');
+        connectStream();
+      }
+
+      if (window.Terminal) {
+        term = new window.Terminal({
+          cursorBlink: true, fontSize: 13,
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+          theme: { background: '#05080f', foreground: '#e5eefc', cursor: '#00e5ff', selectionBackground: 'rgba(0,229,255,0.28)' }
+        });
+        if (window.FitAddon && window.FitAddon.FitAddon) {
+          fitAddon = new window.FitAddon.FitAddon();
+          term.loadAddon(fitAddon);
+        }
+        term.open(termHost);
+        if (fitAddon) fitAddon.fit();
+        term.onData((data) => sendInput(data));
+        window.addEventListener('resize', () => {
+          if (fitAddon) { fitAddon.fit(); sendResize(term.rows, term.cols); }
+        });
+      } else {
+        termHost.style.display = 'none';
+        fbWrap.style.display = 'flex';
+        fbIn.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            sendInput(fbIn.value + '\n');
+            fbIn.value = '';
+          }
+        });
+      }
+
+      document.getElementById('btnRestartTui').onclick = () => { if (term) term.clear(); boot('tui', true); };
+      document.getElementById('btnShell').onclick = () => { if (term) term.clear(); boot('shell', true); };
+      boot('tui', false);
+    })();
+  </script>
+</body>
+</html>
