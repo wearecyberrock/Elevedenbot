@@ -14309,7 +14309,7 @@
     // Open shows it; "Assimilis studio" goes back to the card's own version.
     // Owner, 2026-11-21: "if they have an already existing GUI, use it; that is law." Any plugin whose real app runs
     // on this server (catalog connect.real_app, api/world/real-apps) opens that app's own GUI the same way.
-    const own = (native && native.own ? native.own(obj, spec) : '') || (spec.connect && 'real_app' in spec.connect ? realAppFor(spec.id) : '');
+    const own = (native && native.own ? native.own(obj, spec) : '') || (spec.connect && 'real_app' in spec.connect && typeof realAppFor === 'function' ? realAppFor(spec.id) : '');
     if (own && obj.id === maximizedObjId && obj.plugOwn !== false) return plugOwnHtml(obj, spec, own);
     const isMax = obj.id === maximizedObjId;
     const desktopUri = (spec.connect && spec.connect.desktop_uri) || '';
@@ -25908,17 +25908,48 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
   }
 
-  async function queryModelDirect(sessionId, promptText) {
-    return new Promise(async (resolve) => {
-      try {
-        const streamRes = await assimilisApiStream('/api/chat', {
-          session_id: sessionId,
-          message: promptText
-        }, () => {});
-        resolve(streamRes || 'Completed');
-      } catch (_) {
-        resolve(`Synthesized output for: ${promptText.slice(0, 60)}...`);
-      }
+  // One prompt to the model through the Hermes chat stream; resolves with the full reply. Throws when the model
+  // could not be reached or said nothing, so callers report the failure instead of showing made-up output.
+  async function queryModelDirect(sessionId, promptText, timeoutMs = 120000) {
+    const startRes = await assimilisApi('/api/chat/start', { session_id: sessionId, message: promptText, goal_continuation_id: '' });
+    const streamId = startRes && startRes.stream_id;
+    if (!streamId) throw new Error('No stream_id from /api/chat/start');
+    return new Promise((resolve, reject) => {
+      const source = new EventSource(apiRoot() + 'api/chat/stream?stream_id=' + encodeURIComponent(streamId), { withCredentials: true });
+      let text = '';
+      let settled = false;
+      const end = (err) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try { source.close(); } catch (_) {}
+        if (err) {
+          assimilisApi('/api/chat/cancel?stream_id=' + encodeURIComponent(streamId), undefined, 'GET').catch(() => {});
+          reject(err);
+        } else if (!text.trim()) reject(new Error('the model returned nothing'));
+        else resolve(text);
+      };
+      const timer = setTimeout(() => end(new Error(`no answer after ${Math.round(timeoutMs / 1000)}s`)), timeoutMs);
+      const data = (e) => { try { return JSON.parse(e.data || '{}'); } catch (_) { return {}; } };
+      source.addEventListener('token', (e) => { const d = data(e); if (d.text) text += d.text; });
+      source.addEventListener('interim_assistant', (e) => {
+        const d = data(e);
+        if (d.text && !d.already_streamed) text += (text ? '\n\n' : '') + d.text;
+      });
+      source.addEventListener('done', (e) => {
+        const d = data(e);
+        if (!text.trim() && d.session && Array.isArray(d.session.messages)) {
+          const last = [...d.session.messages].reverse().find((m) => m && m.role === 'assistant');
+          if (last && typeof last.content === 'string') text = last.content;
+        }
+        end(null);
+      });
+      source.addEventListener('cancel', () => end(new Error('cancelled')));
+      source.addEventListener('apperror', (e) => {
+        const d = data(e);
+        end(new Error(String(d.message || d.error || d.detail || 'model error')));
+      });
+      source.onerror = () => { if (source.readyState === EventSource.CLOSED) end(text.trim() ? null : new Error('stream closed')); };
     });
   }
 

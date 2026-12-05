@@ -21,7 +21,10 @@ from business import BusinessService  # noqa: E402
 from storage import Store  # noqa: E402
 
 PASSWORD = 'Disposable-business-password-123'
-CATALOG = json.loads(business.PLUGIN_CATALOG.read_text(encoding='utf-8'))
+# The rules are tested on a fixed catalog of their own: the shipped one changes as plugins come and go.
+CATALOG = {'version': 1, 'plugins': [
+    {'id': 'appflowy', 'name': 'AppFlowy'}, {'id': 'calcom', 'name': 'Cal.com'},
+    {'id': 'strix', 'name': 'Strix', 'owner_only': True}, {'id': 'roamies', 'name': 'Roamies'}]}
 IDS = [p['id'] for p in CATALOG['plugins']]
 
 
@@ -29,6 +32,10 @@ class PluginAccessTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR'))
         self.addCleanup(self.tmp.cleanup)
+        catalog = Path(self.tmp.name) / 'assimilis-plugins.json'
+        catalog.write_text(json.dumps(CATALOG), encoding='utf-8')
+        old_catalog, business.PLUGIN_CATALOG = business.PLUGIN_CATALOG, catalog
+        self.addCleanup(setattr, business, 'PLUGIN_CATALOG', old_catalog)
         self.s = Store(Path(self.tmp.name) / 'accounts', 'SHAKIRCREATOR')
         self.creator = self.s.developer()
         self.b = BusinessService(self.s, self.s.root / 'business')
@@ -139,3 +146,13 @@ class PluginAccessTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ShippedCatalogTests(unittest.TestCase):
+    def test_the_shipped_catalog_reads_and_its_ids_are_unique_and_path_safe(self):
+        ids = [p['id'] for p in json.loads(business.PLUGIN_CATALOG.read_text(encoding='utf-8'))['plugins']]
+        self.assertTrue(ids)
+        self.assertEqual(len(ids), len(set(ids)))
+        for pid in ids:
+            self.assertRegex(pid, r'^[a-z0-9][a-z0-9-]*$')
+

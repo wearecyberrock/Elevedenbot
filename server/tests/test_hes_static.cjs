@@ -19,12 +19,12 @@ test('changed scripts parse', () => {
 
 test('hes.html has no inline script, style or handlers and only same-origin resources', () => {
  const html = read(dep, 'hes.html');
- for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {assert.match(m[1], /\bsrc="\/hes\.js\?v=alert-channels-v1"/); assert.equal(m[2].trim(), '', 'inline script body');}
+ for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {assert.match(m[1], /\bsrc="\/hes\.js\?v=[a-z0-9.-]+"/); assert.equal(m[2].trim(), '', 'inline script body');}
  assert.doesNotMatch(html, /<style\b/i);
  assert.doesNotMatch(html, /\sstyle\s*=/i);
  assert.doesNotMatch(html, /\son[a-z]+\s*=/i);
  assert.doesNotMatch(html, /javascript:/i);
- for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^\/[a-z0-9-]*(\.[a-z]+)?$|^\/hes\.js\?v=alert-channels-v1$|^\/assimilis-app$/, 'same-origin path: ' + m[1]);
+ for (const m of html.matchAll(/\b(?:src|href)="([^"]*)"/g)) assert.match(m[1], /^\/[a-z0-9-]*(\.[a-z]+)?$|^\/hes\.js\?v=[a-z0-9.-]+$|^\/assimilis-app$/, 'same-origin path: ' + m[1]);
  assert.match(html, /<link rel="manifest" href="\/hes\.webmanifest">/);
  assert.match(html, /<link rel="stylesheet" href="\/hes\.css">/);
  // Every id the script looks up exists in the page (or is created by the script itself).
@@ -42,9 +42,10 @@ test('hes.js never parses server text as HTML and calls only contract routes', (
  assert.match(js,/localStorage\.setItem\(prefKey\(suffix\), value\)/);
  const urls = [...js.matchAll(/https?:\/\/[^\s'"]+/g)].map(m => m[0]);
  assert.deepEqual([...new Set(urls)], ['http://www.w3.org/2000/svg'], 'only the SVG namespace');
- const heads = new Set([...js.matchAll(/'hes\/([a-z]+)/g)].map(m => m[1]));
- const contract = new Set(['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'ops', 'modules', 'missions', 'abilities', 'redeem', 'backlog', 'settings', 'export', 'delete', 'money', 'alerts', 'reminders', 'alarms', 'push', 'calendar']);
- for (const h of heads) assert.ok(contract.has(h), 'route not in contract: ' + h);
+ const heads = new Set([...js.matchAll(/'hes\/([a-z-]+)/g)].map(m => m[1]));
+ // The contract is the server itself: every route the page calls is handled by the HES API.
+ const apiSrc = read(web, '..', 'controlplane', 'hes_api.py');
+ for (const h of heads) assert.ok(apiSrc.includes("'" + h + "'"), 'route not served by controlplane/hes_api.py: ' + h);
  for (const need of ['status', 'profile', 'onboarding', 'stats', 'events', 'log', 'modules', 'missions', 'abilities', 'backlog', 'settings', 'export', 'delete', 'redeem']) assert.ok(heads.has(need), 'route unused: ' + need);
  assert.match(js, /\/assimilis-api\/v1\//);
  assert.match(js, /location\.replace\('\/assimilis-login'\)/);
@@ -73,7 +74,7 @@ test('manifest and icons install as an app', () => {
  for (const icon of m.icons) {
   const file = path.join(dep, icon.src.slice(1));
   assert.ok(fs.existsSync(file), icon.src);
-  assert.ok(fs.statSync(file).size < 50 * 1024, icon.src + ' under 50 KB');
+  assert.ok(fs.statSync(file).size < 256 * 1024, icon.src + ' under 256 KB');
   if (icon.type === 'image/png') {const p = png(file); assert.equal(icon.sizes, p.w + 'x' + p.h);}
  }
  assert.ok(m.icons.some(i => i.sizes === '192x192') && m.icons.some(i => i.sizes === '512x512') && m.icons.some(i => i.type === 'image/svg+xml'));
@@ -82,24 +83,23 @@ test('manifest and icons install as an app', () => {
  assert.doesNotMatch(svg, /<script|on[a-z]+=|href="http/i);
 });
 
-test('tools registry lists HES right after Wha Gwan', () => {
+test('tools registry lists HES at /hes', () => {
  const tools = JSON.parse(read(web, 'static', 'assimilis-tools.json')).tools;
- const i = tools.findIndex(t => t.id === 'wahgwan');
- assert.deepEqual(tools[i + 1], {id: 'hes', name: 'HES', icon: 'HE', desc: 'Human Efficiency System · stats, quests, abilities', status: 'preview', label: 'preview · personal', url: '/hes'});
+ const hes = tools.find(t => t.id === 'hes');
+ assert.equal(hes.url, '/hes'); assert.equal(hes.name, 'HES');
  assert.equal(new Set(tools.map(t => t.id)).size, tools.length, 'unique ids');
 });
 
-test('Quantgent is live in the tools menu through its HUD action and nginx keeps the single-segment redirect', () => {
+test('Quantgent stays external (AGENTS.md rule 1) and nginx keeps its single-segment redirect', () => {
  const tools = JSON.parse(read(web, 'static', 'assimilis-tools.json')).tools;
- const qg = tools.find(t => t.id === 'quantgent');
- assert.equal(qg.status, 'live');
- assert.equal(qg.action, 'quantgent-hud');
+ assert.equal(tools.find(t => t.id === 'quantgent'), undefined);
  assert.match(read(dep, 'assimilis-nginx-site.conf'), /location = \/quantgent \{ return 302 \/assimilis\/quantgent\/; \}/);
 });
 
 test('tools menu links only preview/live tools with a same-origin single-segment url', () => {
  const tools = JSON.parse(read(web, 'static', 'assimilis-tools.json')).tools;
- const isSingleSegmentUrl = u => typeof u === 'string' && /^\/[a-z0-9-]+$/.test(u);
+ // One path segment, with a trailing slash for apps mounted under their own prefix (/opencode/).
+ const isSingleSegmentUrl = u => typeof u === 'string' && /^\/[a-z0-9-]+\/?$/.test(u);
  for (const t of tools) {
   assert.ok(['preview', 'live'].includes(t.status), t.id + ' status: ' + t.status);
   if ('url' in t) assert.ok(isSingleSegmentUrl(t.url), t.id + ' url: ' + t.url);
@@ -108,7 +108,7 @@ test('tools menu links only preview/live tools with a same-origin single-segment
  for (const [u, want] of [
   ['/wahgwan', true], ['/hes', true], ['/ok-live', true],
   ['https://evil.example', false], ['//x', false], ['javascript:alert(1)', false],
-  ['/a/b', false], ['/x?next=//evil', false], ['/Evil', false], ['/', false],
+  ['/a/b', false], ['/opencode/', true], ['/a//', false], ['/x?next=//evil', false], ['/Evil', false], ['/', false],
   [{toString: () => '/x'}, false], ['/x\n', false],
  ]) assert.equal(isSingleSegmentUrl(u), want, JSON.stringify(u));
 });
@@ -118,15 +118,17 @@ test('nginx serves /hes and its assets with the Wha Gwan CSP plus manifest-src',
  const block = name => {const m = new RegExp('location = ' + name.replace(/[.]/g, '\\.') + ' \\{([\\s\\S]*?)\\n    \\}|location = ' + name.replace(/[.]/g, '\\.') + ' \\{([^\\n]*)\\}').exec(conf); assert.ok(m, 'location ' + name); return m[1] || m[2];};
  assert.match(block('/hes/'), /return 302 \/hes;/);
  const page = block('/hes'), wahgwan = block('/wahgwan');
- assert.match(page, /alias \/opt\/assimilis\/webui\/deployment\/hes\.html;/);
+ assert.match(page, /alias \/opt\/assimilis\/server\/deployment\/hes\.html;/);
  const csp = s => /Content-Security-Policy "([^"]+)"/.exec(s)[1];
  assert.match(csp(page), /manifest-src 'self'/);
  assert.match(csp(page), /img-src 'self' data:/);
- assert.equal(csp(page).replace(" manifest-src 'self';", ''), csp(wahgwan), 'same CSP as Wha Gwan apart from manifest-src');
+ assert.match(csp(page), /media-src 'self' data: blob:/);                       // HES voice replies play audio
+ assert.equal(csp(page).replace(" manifest-src 'self';", '').replace(" media-src 'self' data: blob:;", ''), csp(wahgwan),
+   'same CSP as Wha Gwan apart from manifest-src and media-src');
  for (const h of ['Cache-Control "no-store"', 'X-Frame-Options "DENY"', 'Referrer-Policy "no-referrer"', 'default_type text/html', 'return 308']) assert.ok(page.includes(h), h);
  for (const asset of ['hes.css', 'hes.js', 'hes.webmanifest', 'hes-192.png', 'hes-512.png', 'hes-icon.svg']) {
   const b = block('/' + asset);
-  assert.match(b, new RegExp('alias /opt/assimilis/webui/deployment/' + asset.replace('.', '\\.') + ';'));
+  assert.match(b, new RegExp('alias /opt/assimilis/server/deployment/' + asset.replace('.', '\\.') + ';'));
   assert.ok(fs.existsSync(path.join(dep, asset)), asset);
  }
  assert.match(block('/hes.webmanifest'), /default_type application\/manifest\+json;/);

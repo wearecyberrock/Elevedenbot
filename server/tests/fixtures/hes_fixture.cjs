@@ -185,6 +185,8 @@ function createApi(options = {}) {
    }
    const readers = {modules: 'modules', missions: 'missions', abilities: 'abilities', backlog: 'backlog', settings: 'settings'};
    if (parts.length === 1 && readers[head]) return {status: 200, data: {[head]: state[readers[head]]}};
+   // As organelle/hes/store.py get_evolution: the code backlog travels with the evolution state.
+   if (path === 'hes/evolution') return {status: 200, data: {evolution: {domains: [], candidates: [], layout: {}, backlog: state.backlog}}};
    if (path === 'hes/export') return {status: 200, data: {export: {profile: state.profile, events: state.events, modules: state.modules}}};
   }
   if (method === 'POST') {
