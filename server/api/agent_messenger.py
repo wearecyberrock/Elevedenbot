@@ -140,8 +140,7 @@ def list_state(*, thread_id: str = "", agent: str = "", limit: int = 80) -> dict
         "messages": msgs[: max(1, min(limit, MAX_MESSAGES))],
         "agents": [
             {"id": a["id"], "label": a["label"], "multi_agent": bool(a.get("multi_agent")), "category": a["category"]}
-            for a in agent_registry.AGENTS
-            if a.get("delegatable")
+            for a in agent_registry.delegatable_agents()
         ],
     }
 

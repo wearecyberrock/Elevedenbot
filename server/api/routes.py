@@ -16633,6 +16633,11 @@ def handle_get(handler, parsed) -> bool:
         except ValueError:
             lim = 30
         return j(handler, agent_delegation.list_delegations(limit=lim))
+    if parsed.path == "/api/agents/delegation/board":
+        # The Delegation Hub's Board: a task queue the agents pull from (api/delegation_board.py).
+        from api import delegation_board
+        delegation_board.reconcile()
+        return j(handler, delegation_board.board())
     if parsed.path == "/api/agents/delegation/state":
         # Assimilis V2: full live Delegation Object snapshot (agents, chosen manager, active & recent runs).
         from api import agent_delegation
@@ -19711,6 +19716,18 @@ def handle_post(handler, parsed) -> bool:
             show_panel=bool(b.get("show_panel")),
             wait=bool(b.get("wait")),
         )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/board":
+        # Board: {op: "add", title, agent, goal} or {op: "move", id, status: todo|done|delete}.
+        from api import delegation_board
+
+        b = body if isinstance(body, dict) else {}
+        if str(b.get("op") or "add") == "move":
+            payload, status = delegation_board.move(str(b.get("id") or ""), str(b.get("status") or ""))
+        else:
+            payload, status = delegation_board.add(str(b.get("title") or ""), agent=str(b.get("agent") or "auto"),
+                                                   goal=bool(b.get("goal")))
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegation/manager":

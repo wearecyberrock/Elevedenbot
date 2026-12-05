@@ -408,13 +408,17 @@ SYSTEMS: list[dict[str, Any]] = [
     },
 ]
 
-AGENT_BY_ID: dict[str, dict[str, Any]] = {a["id"]: a for a in AGENTS}
+# Claude Code, Codex and Antigravity: the owner's own CLIs. They join the delegation loop only on a machine where
+# they are installed and signed in (api/cli_engines.py); they resolve by name everywhere so a run can name them.
+from api.cli_engines import ENGINE_AGENTS  # noqa: E402
+
+AGENT_BY_ID: dict[str, dict[str, Any]] = {a["id"]: a for a in (*AGENTS, *ENGINE_AGENTS)}
 TOOL_BY_ID: dict[str, dict[str, Any]] = {t["id"]: t for t in TOOLS}
 SYSTEM_BY_ID: dict[str, dict[str, Any]] = {s["id"]: s for s in SYSTEMS}
 OBJECT_BY_ID: dict[str, dict[str, Any]] = {**AGENT_BY_ID, **TOOL_BY_ID, **SYSTEM_BY_ID}
 
 _ALIAS_MAP: dict[str, str] = {}
-for _a in AGENTS:
+for _a in (*AGENTS, *ENGINE_AGENTS):
     _ALIAS_MAP[_a["id"].lower()] = _a["id"]
     _ALIAS_MAP[_a["label"].lower()] = _a["id"]
     if _a.get("app_id"):
@@ -456,6 +460,23 @@ def resolve_agent_id(name: str) -> str | None:
 def resolve_object_id(name: str) -> str | None:
     """Resolve an Agent, Tool, or System object id by name or alias."""
     return _resolve_from(_OBJECT_ALIAS_MAP, name)
+
+
+def delegatable_agents() -> list[dict[str, Any]]:
+    """Every agent that can take work here: the built-in ones, then the coding CLIs detected on this machine."""
+    from api import cli_engines
+    return [a for a in AGENTS if a.get("delegatable")] + [a for a in ENGINE_AGENTS if cli_engines.is_ready(a["id"])]
+
+
+def is_delegatable(agent_id: str) -> bool:
+    """True for a built-in delegatable agent, or a coding CLI that is installed and signed in here."""
+    a = AGENT_BY_ID.get(str(agent_id or ""))
+    if not a or not a.get("delegatable"):
+        return False
+    if a.get("cli_engine"):
+        from api import cli_engines
+        return cli_engines.is_ready(a["id"])
+    return True
 
 
 def get_agent(name: str) -> dict[str, Any] | None:
@@ -511,6 +532,16 @@ def list_registry(*, include_live: bool = True) -> dict[str, Any]:
             row["running"] = live_map[a["id"]]
         agents_out.append(row)
         grouped.setdefault(a["category"], []).append(row)
+    try:  # the coding CLIs detected on this machine join the roster (and the office) as agents of their own
+        from api import cli_engines
+        for row in cli_engines.detected_agents():
+            m = assigned.get(row["id"]) or {}
+            row["model"] = str(m.get("model") or "")
+            row["provider"] = str(m.get("provider") or "")
+            agents_out.append(row)
+            grouped.setdefault(row["category"], []).append(row)
+    except Exception:
+        pass
 
     tools_out = [dict(t) for t in TOOLS]
     systems_out: list[dict[str, Any]] = []

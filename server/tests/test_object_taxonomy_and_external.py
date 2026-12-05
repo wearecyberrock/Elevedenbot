@@ -18,6 +18,8 @@ from api import agent_delegation, agent_registry, world_external  # noqa: E402
 
 def test_four_pillar_taxonomy_strictly_separates_agents_tools_systems_and_external(tmp_path, monkeypatch):
     monkeypatch.setenv("ASSIMILIS_EXTERNAL_DIR", str(tmp_path / "ext"))
+    from api import cli_engines
+    monkeypatch.setattr(cli_engines, "detect", lambda force=False: {})   # no coding CLIs (they add agents: test_cli_engines)
     reg = agent_registry.list_registry(include_live=False)
 
     assert [p["id"] for p in reg["pillars"]] == ["agent", "tool", "system", "external"]

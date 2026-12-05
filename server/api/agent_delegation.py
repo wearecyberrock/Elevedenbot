@@ -225,7 +225,20 @@ def _emit(event_type: str, data: dict[str, Any]) -> dict[str, Any]:
                 dead.append(q)
         for q in dead:
             _SUBSCRIBERS.discard(q)
+    if event_type == "run.completed" and isinstance(data, dict):
+        _board_after(data)
     return ev
+
+
+def _board_after(run: dict[str, Any]) -> None:
+    """A run ended: the Board settles its card and pulls the next task (api/delegation_board.py), off this thread."""
+    def go() -> None:
+        try:
+            from api import delegation_board
+            delegation_board.on_run_completed(run)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("board after run: %s", exc)
+    threading.Thread(target=go, name="assimilis-board", daemon=True).start()
 
 
 def subscribe() -> queue.Queue[dict[str, Any]]:
@@ -309,7 +322,17 @@ def get_live_state(limit: int = 20) -> dict[str, Any]:
         "timeline": timeline,
         "airlock": airlock,
         "emergency_stopped": emergency,
+        "engines": _engines(),
     }
+
+
+def _engines() -> list[dict[str, Any]]:
+    """The engines bar: Hermes, OpenCode and the coding CLIs on this machine (api/cli_engines.py)."""
+    try:
+        from api import cli_engines
+        return cli_engines.status()
+    except Exception:
+        return []
 
 
 # ── Thought & Summary Parsing ────────────────────────────────────────────────
@@ -375,6 +398,12 @@ def _summarize_text(text: str, max_len: int = 220) -> str:
 def choose_agent_for_task(task: str) -> tuple[str, str]:
     """Classify a free-form task and return (canonical_agent_id, reason) using ONLY real Agents."""
     s = f" {str(task or '').lower()} "
+    # A coding CLI named in the task goes straight to it when it is on this machine (api/cli_engines.py).
+    from api import cli_engines
+    for aid, pat, label in (("claude", r"\b(claude\s*code|claude)\b", "Claude Code"), ("codex", r"\bcodex\b", "Codex"),
+                            ("antigravity", r"\b(antigravity|agy)\b", "Antigravity")):
+        if re.search(pat, s) and cli_engines.is_ready(aid):
+            return aid, f"Asked for {label}, which is installed and signed in on this machine"
     if re.search(r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b", s):
         return "t3code", "Multi-CLI coding session routed to T3 Code"
     if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign|image|video|comic|storyboard|hologram|3d\s+model)\b", s):
@@ -403,14 +432,14 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
     def _add(aid: str, task_text: str, reason: str) -> None:
         if aid in seen or aid not in agent_registry.AGENT_BY_ID:
             return
-        if not agent_registry.AGENT_BY_ID[aid].get("delegatable"):
+        if not agent_registry.is_delegatable(aid):
             return
         seen.add(aid)
         subtasks.append({"agent": aid, "task": task_text, "reason": reason})
 
     # Explicit mentions of real agents by name/alias
-    for a in agent_registry.AGENTS:
-        if not a.get("delegatable") or a["id"] == "hermes":
+    for a in agent_registry.delegatable_agents():
+        if a["id"] == "hermes":
             continue
         names = [a["id"], a["label"].lower()]
         for n in names:
@@ -475,7 +504,7 @@ def _plan_with_manager(
         clean_agents: list[str] = []
         for raw in preferred_agents:
             rid = agent_registry.resolve_agent_id(str(raw or ""))
-            if rid and rid not in clean_agents and agent_registry.AGENT_BY_ID[rid].get("delegatable"):
+            if rid and rid not in clean_agents and agent_registry.is_delegatable(rid):
                 clean_agents.append(rid)
         if clean_agents:
             mgr_label = agent_registry.AGENT_BY_ID.get(manager_id, {}).get("label", manager_id)
@@ -511,8 +540,7 @@ def _plan_with_manager(
         mgr_model = _effective_model_for(manager_id, override=model_override)
         roster_lines = [
             f"- {a['id']} ({a['label']}, {a['category_label']}): {a['info']}"
-            for a in agent_registry.AGENTS
-            if a.get("delegatable")
+            for a in agent_registry.delegatable_agents()
         ]
         planner_sys = (
             f"You are {mgr_spec['label']}, currently acting as the Assimilis Delegation Manager.\n"
@@ -541,7 +569,7 @@ def _plan_with_manager(
                         continue
                     aid = agent_registry.resolve_agent_id(str(item.get("agent") or ""))
                     t_txt = str(item.get("task") or "").strip()
-                    if aid and t_txt and aid not in seen and agent_registry.AGENT_BY_ID[aid].get("delegatable"):
+                    if aid and t_txt and aid not in seen and agent_registry.is_delegatable(aid):
                         seen.add(aid)
                         valid_subs.append({
                             "agent": aid,
@@ -1068,7 +1096,7 @@ def delegate(
     else:
         resolved = agent_registry.resolve_agent_id(raw_agent)
         if not resolved:
-            valid = ", ".join(a["id"] for a in agent_registry.AGENTS if a.get("delegatable"))
+            valid = ", ".join(a["id"] for a in agent_registry.delegatable_agents())
             return {"ok": False, "error": f"Unknown agent '{raw_agent}'. Available agents: {valid}"}, 400
         agent_id = resolved
 
@@ -1468,10 +1496,10 @@ def relay_run(
         chain: list[str] = [mgr_id]
         for raw in agents:
             aid = agent_registry.resolve_agent_id(str(raw or ""))
-            if aid and aid not in chain and agent_registry.AGENT_BY_ID.get(aid, {}).get("delegatable"):
+            if aid and aid not in chain and agent_registry.is_delegatable(aid):
                 chain.append(aid)
     else:
-        others = [a["id"] for a in agent_registry.AGENTS if a.get("delegatable") and a["id"] != mgr_id]
+        others = [a["id"] for a in agent_registry.delegatable_agents() and a["id"] != mgr_id]
         chain = [mgr_id, *others]
 
     relay_id = "relay_" + uuid.uuid4().hex[:10]
@@ -1873,7 +1901,7 @@ def manager_standup(question: str = "") -> tuple[dict[str, Any], int]:
         )
         b1 = f"Active Work ({len(active)} run{'s' if len(active) != 1 else ''}, {len(working_steps)} pod{'s' if len(working_steps) != 1 else ''}): {active_desc}."
     else:
-        b1 = f"Active Work: All {len(agent_registry.AGENTS)} agent pods are currently idle and standing by under {mgr_spec['label']}."
+        b1 = f"Active Work: All {len(agent_registry.delegatable_agents())} agent pods are currently idle and standing by under {mgr_spec['label']}."
 
     # Bullet 2: Recent completions / momentum
     if recent_done:

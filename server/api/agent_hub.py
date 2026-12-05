@@ -205,8 +205,8 @@ def submit(agent: str, task: str, *, context: str = "", parent: str = "", from_a
         agent_id, reason = agent_delegation.choose_agent_for_task(task)
     else:
         agent_id = agent_registry.resolve_agent_id(raw) or ""
-        if not agent_id or not agent_registry.AGENT_BY_ID.get(agent_id, {}).get("delegatable"):
-            valid = ", ".join(a["id"] for a in agent_registry.AGENTS if a.get("delegatable"))
+        if not agent_id or not agent_registry.is_delegatable(agent_id):
+            valid = ", ".join(a["id"] for a in agent_registry.delegatable_agents())
             raise HubError(400, f"Unknown agent '{raw}'. Agents: {valid}")
     from_agent = str(from_agent or "").strip()[:40]
 
@@ -384,7 +384,7 @@ def retry(run_id: str) -> dict:
 def agents() -> list[dict]:
     """The agents a run can be handed to, with what they are for."""
     return [{"id": a["id"], "label": a["label"], "category": a["category"], "info": a.get("info", "")}
-            for a in agent_registry.AGENTS if a.get("delegatable")]
+            for a in agent_registry.delegatable_agents()]
 
 
 # ── one HTTP entry point ─────────────────────────────────────────────────────────────────────────────────────

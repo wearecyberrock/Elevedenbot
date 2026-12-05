@@ -298,13 +298,14 @@ def _run_cli(cmd: list[str], *, cwd: str, env: dict, timeout: int) -> tuple[int,
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-def run_claude_code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
+def run_claude_code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop,
+                    hub_agent: str = "t3code") -> dict:
     """Claude Code, headless (``claude -p``), signed in with the owner's own Claude plan. Edits stay in workdir."""
     exe = _cli("claude")
     if not exe:
         raise AgentUnavailable("claude-code", "Claude Code is not installed on this server",
                                "install it (npm i -g @anthropic-ai/claude-code) and run `claude` once to sign in")
-    mcp = hub_mcp_command("t3code", run_id)
+    mcp = hub_mcp_command(hub_agent, run_id)
     servers = {}
     for name, spec in _vault_mcp().items():
         servers[name] = ({"type": "http", "url": spec["url"], "headers": spec.get("headers", {})} if spec.get("url")
@@ -362,14 +363,14 @@ def local_model(model: str) -> tuple[str, str]:
     return ((m.group(1).lower().replace("lm-studio", "lmstudio"), m.group(2)) if m else ("", ""))
 
 
-def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
+def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop, hub_agent: str = "t3code") -> dict:
     """Codex, headless (``codex exec``), signed in with the owner's ChatGPT plan, or on a local model (Ollama / LM
     Studio, Codex's --oss mode, no plan needed). Writes stay in workdir."""
     exe = _cli("codex")
     if not exe:
         raise AgentUnavailable("codex", "Codex is not installed on this server",
                                "install it (npm i -g @openai/codex) and run `codex login`")
-    mcp = hub_mcp_command("t3code", run_id)
+    mcp = hub_mcp_command(hub_agent, run_id)
     out_file = Path(tempfile.mkdtemp(prefix="hub-codex-")) / "last.txt"
     cfg = [
         "-c", f"mcp_servers.assimilis-hub.command={json.dumps(mcp['command'])}",
@@ -413,6 +414,83 @@ def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: No
         raise RuntimeError(f"Codex failed: {msg}")
     return {"text": text or out.strip()[-4000:], "via": "codex", "model": model or "codex (your plan)",
             **({"local": True} if provider else {})}
+
+
+def run_antigravity(task: str, *, workdir: str, model: str = "", note: Note = _noop) -> dict:
+    """Google Antigravity (``agy``), headless, signed in with the owner's Google account. Tool steps go to ``note``.
+
+    Same stream-json turn as the chat (api/antigravity_stream.py), without the chat's session plumbing.
+    """
+    from api import cli_engines
+    exe = cli_engines.find_bin(["agy"])
+    if not exe:
+        raise AgentUnavailable("antigravity", "Antigravity is not installed on this machine",
+                               "install it (Settings → Agent CLIs → Antigravity) and sign in with Google")
+    token = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+    try:
+        from api.oauth import refresh_antigravity_token_if_needed
+        refresh_antigravity_token_if_needed()
+    except Exception:
+        pass
+    if not token.exists():
+        raise AgentUnavailable("antigravity", "not signed in", "Settings → Providers → Antigravity → Sign in with Google")
+    try:
+        from api.antigravity_stream import _resolve_antigravity_model
+        target = _resolve_antigravity_model(model)
+    except Exception:
+        target = model or "Gemini 4 Hydrogen (Low)"
+    cmd = [exe, "--model", target, "--input-format", "stream-json", "--output-format", "stream-json",
+           "--dangerously-skip-permissions"]
+    note("Antigravity is working (your Google account)…")
+    proc = subprocess.Popen(cmd, cwd=workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, bufsize=1)
+    try:
+        from api import agent_delegation
+        agent_delegation.register_active_pid(proc.pid)  # the hub's emergency stop can end it
+    except Exception:
+        pass
+    timer = threading.Timer(CLI_TIMEOUT_S, proc.kill)
+    timer.start()
+    parts: list[str] = []
+    final = ""
+    try:
+        proc.stdin.write(json.dumps({"event": "user", "message": {"content": task}}) + "\n")
+        proc.stdin.close()
+        for line in proc.stdout:
+            try:
+                data = json.loads(line)
+            except ValueError:
+                continue
+            kind = data.get("event")
+            if kind == "step_update":
+                step = data.get("step_update") or {}
+                if step.get("step_type") == "agent_response" and step.get("text_delta"):
+                    parts.append(str(step["text_delta"]))
+                elif step.get("step_type") == "tool" and step.get("state") == "ACTIVE":
+                    name = (step.get("tool_info") or {}).get("name") or step.get("tool_name") or "tool"
+                    note(f"Antigravity tool: {name}")
+            elif kind == "result":
+                final = str((data.get("result") or {}).get("response") or "")
+        proc.wait(timeout=10)
+        err = proc.stderr.read() if proc.stderr else ""
+    finally:
+        timer.cancel()
+        if proc.poll() is None:
+            proc.kill()
+        try:
+            from api import agent_delegation
+            agent_delegation.unregister_active_pid(proc.pid)
+        except Exception:
+            pass
+    text = "".join(parts).strip() or final.strip()
+    if proc.returncode not in (0, None) and not text:
+        msg = (err or "").strip()[-400:]
+        if USAGE_LIMIT_RE.search(msg):
+            raise AgentUnavailable("antigravity", "usage limit reached", "it resets on your Google plan's schedule")
+        if re.search(r"(log ?in|sign ?in|auth|credential|oauth)", msg, re.I):
+            raise AgentUnavailable("antigravity", "not signed in", "Settings → Providers → Antigravity → Sign in with Google")
+        raise RuntimeError(f"Antigravity failed: {msg or 'exit ' + str(proc.returncode)}")
+    return {"text": text, "via": "antigravity", "model": target}
 
 
 def _opencode_cli_model(model: str) -> str:
@@ -817,11 +895,36 @@ def run(agent_id: str, task: str, *, model: str = "", run_id: str = "", depth: i
     return res
 
 
+def cli_model(model: str, cli: str) -> str:
+    """The part of a picked model a coding CLI understands, or "" (its own default) for anything else.
+
+    Claude Code takes claude-*/sonnet/opus/haiku; Codex takes gpt-*/o*/codex-* and local models (ollama:/lmstudio:).
+    A Hermes model such as "glm-5" means nothing to either CLI, so it is dropped rather than failing the run.
+    """
+    m = str(model or "").strip()
+    if not m or m in ("auto", "default"):
+        return ""
+    if cli == "codex" and local_model(m)[0]:
+        return m
+    bare = m.split(":", 1)[1] if m.startswith("@") and ":" in m else m
+    low = bare.lower()
+    if cli == "claude":
+        return bare if low.startswith(("claude", "sonnet", "opus", "haiku")) else ""
+    return bare if low.startswith(("gpt", "o1", "o3", "o4", "codex")) else ""
+
+
 def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str, bot_name: str, bots, note: Note,
               workdir: str, post, board, on_delta: Callable[[str], None] | None = None) -> dict:
     if agent_id == "hermes":
         return run_hermes_agent(prompt, system_prompt=HERMES_SYSTEM, model=model,
                                 session_id=f"hub-{run_id}" if run_id else "", note=note, on_delta=on_delta, workdir=workdir)
+    if agent_id == "claude":
+        return run_claude_code(prompt, run_id=run_id, workdir=workdir, model=cli_model(model, "claude"), note=note,
+                               hub_agent="claude")
+    if agent_id == "codex":
+        return run_codex(prompt, run_id=run_id, workdir=workdir, model=cli_model(model, "codex"), note=note, hub_agent="codex")
+    if agent_id == "antigravity":
+        return run_antigravity(prompt, workdir=workdir, model=model, note=note)
     if agent_id == "t3code":
         return run_t3code(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
     if agent_id == "opencode":
