@@ -170,7 +170,26 @@ def _fish_secret_file() -> Path:
     return _root() / "assimilis-voice" / ".fish-key"
 
 
+def _fish_disabled_file() -> Path:
+    return _root() / "assimilis-voice" / ".fish-disabled"
+
+
 def fish_key() -> str:
+    # Honor explicit UI disconnect/clear even when FISH_API_KEY exists in ~/.hermes/.env
+    try:
+        if _fish_disabled_file().is_file():
+            return ""
+    except OSError:
+        pass
+    # Prefer UI-saved secret key over ambient env so Settings updates always take effect
+    try:
+        p = _fish_secret_file()
+        if p.is_file():
+            ui_k = p.read_text(encoding="utf-8").strip()
+            if ui_k:
+                return ui_k
+    except OSError:
+        pass
     env_k = os.getenv("FISH_API_KEY", "").strip()
     if env_k:
         return env_k
@@ -181,12 +200,6 @@ def fish_key() -> str:
         if env_k:
             return env_k
     except Exception:
-        pass
-    try:
-        p = _fish_secret_file()
-        if p.is_file():
-            return p.read_text(encoding="utf-8").strip()
-    except OSError:
         pass
     return ""
 
@@ -238,10 +251,18 @@ def eleven_speak(text: str, voice_id: str = "", model: str = "") -> bytes:
 
 def _set_fish_key(key: str | None) -> None:
     p = _fish_secret_file()
+    disabled = _fish_disabled_file()
     val = str(key or "").strip()
     if not val:
         p.unlink(missing_ok=True)
+        disabled.parent.mkdir(parents=True, exist_ok=True)
+        disabled.write_text("1\n", encoding="utf-8")
+        try:
+            os.chmod(disabled, 0o600)
+        except OSError:
+            pass
         return
+    disabled.unlink(missing_ok=True)
     p.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=".tmp-fk-")
     try:

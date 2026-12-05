@@ -116,7 +116,36 @@
   };
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const api = (path) => new URL('../' + path.replace(/^\//, ''), document.baseURI).href;
-  const csrf = () => ((window.__HERMES_CONFIG__ || {}).csrfToken || '');
+  let cachedCsrf = '';
+  const readWindowCsrf = () => {
+    try {
+      if (window.__HERMES_CONFIG__ && window.__HERMES_CONFIG__.csrfToken) return String(window.__HERMES_CONFIG__.csrfToken);
+      if (window.parent && window.parent !== window && window.parent.__HERMES_CONFIG__ && window.parent.__HERMES_CONFIG__.csrfToken) {
+        return String(window.parent.__HERMES_CONFIG__.csrfToken);
+      }
+      if (window.opener && window.opener.__HERMES_CONFIG__ && window.opener.__HERMES_CONFIG__.csrfToken) {
+        return String(window.opener.__HERMES_CONFIG__.csrfToken);
+      }
+    } catch (_) {}
+    return '';
+  };
+  async function ensureCsrf(force) {
+    if (!force && cachedCsrf) return cachedCsrf;
+    if (!force) {
+      const fromWin = readWindowCsrf();
+      if (fromWin) { cachedCsrf = fromWin; return cachedCsrf; }
+    }
+    try {
+      const r = await fetch(api('api/auth/status'), { credentials: 'same-origin' });
+      const d = await r.json().catch(() => ({}));
+      if (d && d.csrf_token) {
+        cachedCsrf = String(d.csrf_token);
+        window.__HERMES_CONFIG__ = Object.assign(window.__HERMES_CONFIG__ || {}, { csrfToken: cachedCsrf });
+        return cachedCsrf;
+      }
+    } catch (_) {}
+    return cachedCsrf || readWindowCsrf() || '';
+  }
   function urlFor(a) {
     if (!a || !a.url) return '';
     if (/^https?:\/\//i.test(a.url)) return a.url;
@@ -127,12 +156,20 @@
   function catNow() { const c = store(CAT_KEY); return AGENT_CATEGORIES.some((x) => x.id === c) ? c : 'all'; }
 
   async function getJSON(path) { const r = await fetch(api(path), { credentials: 'same-origin' }); if (!r.ok) throw new Error(path + ' ' + r.status); return r.json(); }
-  async function postJSON(path, body) {
+  async function postJSON(path, body, _isRetry) {
+    const tok = await ensureCsrf(false);
+    const headers = { 'Content-Type': 'application/json' };
+    if (tok) headers['X-Hermes-CSRF-Token'] = tok;
     const r = await fetch(api(path), {
       method: 'POST', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', 'X-Hermes-CSRF-Token': csrf() },
+      headers,
       body: JSON.stringify(body || {})
     });
+    if (r.status === 403 && !_isRetry) {
+      cachedCsrf = '';
+      const fresh = await ensureCsrf(true);
+      if (fresh) return postJSON(path, body, true);
+    }
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
     return d;

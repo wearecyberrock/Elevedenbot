@@ -1703,6 +1703,16 @@ def peer_handoff(
     if not clean_task:
         return {"ok": False, "error": "A handoff task is required"}, 400
 
+    if dispatch:
+        with _BUS_LOCK:
+            if _EMERGENCY_LOCKED:
+                return {
+                    "ok": False,
+                    "emergency_stopped": True,
+                    "dispatched": False,
+                    "error": "Emergency Kill Switch is active. Resume operations before dispatching peer handoffs.",
+                }, 423
+
     hid = "ho_" + uuid.uuid4().hex[:10]
     src_spec = agent_registry.AGENT_BY_ID[src]
     dst_spec = agent_registry.AGENT_BY_ID[dst]
@@ -1730,7 +1740,19 @@ def peer_handoff(
         source=f"peer-handoff:{src}->{dst}",
         wait=False,
     )
-    return {"ok": code < 400, "handoff": payload, "dispatched": True, "run": res.get("run")}, code
+    ok_dispatch = code < 400
+    out: dict[str, Any] = {
+        "ok": ok_dispatch,
+        "handoff": payload,
+        "dispatched": ok_dispatch,
+        "run": res.get("run"),
+    }
+    if not ok_dispatch:
+        if res.get("error"):
+            out["error"] = res["error"]
+        if res.get("emergency_stopped"):
+            out["emergency_stopped"] = True
+    return out, code
 
 
 def handle_airlock(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
@@ -1768,6 +1790,13 @@ def handle_airlock(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         }
         with _BUS_LOCK:
             _AIRLOCK[aid] = rec
+            if len(_AIRLOCK) > 200:
+                resolved_ids = sorted(
+                    (k for k, v in _AIRLOCK.items() if v.get("status") != "pending"),
+                    key=lambda k: str(_AIRLOCK[k].get("created_at") or ""),
+                )
+                for old_id in resolved_ids[: max(0, len(_AIRLOCK) - 200)]:
+                    _AIRLOCK.pop(old_id, None)
             if rec["run_id"] in _RUNS and rec["step_id"]:
                 for st in _RUNS[rec["run_id"]].get("steps") or []:
                     if st.get("step_id") == rec["step_id"]:
@@ -1780,18 +1809,31 @@ def handle_airlock(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         aid = str(body.get("id") or body.get("airlock_id") or "").strip()
         note = str(body.get("note") or "").strip()[:300]
         with _BUS_LOCK:
+            if op == "approve" and _EMERGENCY_LOCKED:
+                return {
+                    "ok": False,
+                    "emergency_stopped": True,
+                    "error": "Emergency Kill Switch is active. Resume operations before approving airlock actions.",
+                }, 423
             rec = _AIRLOCK.get(aid)
             if not rec:
                 return {"ok": False, "error": f"Unknown airlock item '{aid}'"}, 404
+            if rec.get("status") != "pending":
+                return {
+                    "ok": False,
+                    "error": f"Airlock item '{aid}' is already {rec.get('status')} and cannot be {op}d.",
+                    "item": _copy_run(rec),
+                }, 409
             rec["status"] = "approved" if op == "approve" else "rejected"
             rec["resolved_at"] = _utc_now()
             rec["note"] = note
             if rec.get("run_id") in _RUNS and rec.get("step_id"):
                 for st in _RUNS[rec["run_id"]].get("steps") or []:
                     if st.get("step_id") == rec["step_id"]:
-                        st["status"] = "working" if op == "approve" else "error"
-                        if op == "reject":
-                            st["error"] = note or "Rejected in HITL Approval Airlock"
+                        if st.get("status") != "cancelled":
+                            st["status"] = "working" if op == "approve" else "error"
+                            if op == "reject":
+                                st["error"] = note or "Rejected in HITL Approval Airlock"
                         break
             snap = _copy_run(rec)
         _emit("airlock.resolved", snap)

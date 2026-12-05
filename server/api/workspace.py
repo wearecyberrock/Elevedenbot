@@ -2089,11 +2089,13 @@ def raw_authorized_escape_target(workspace: Path, session_id: str, token: str, r
 # ── Git detection ──────────────────────────────────────────────────────────
 
 def _run_git(args, cwd, timeout=3):
-    """Run a git command and return stdout, or None on failure."""
+    """Run a read-only git command and return stdout, or None on failure."""
     try:
+        env = dict(os.environ)
+        env['GIT_OPTIONAL_LOCKS'] = '0'
         r = subprocess.run(
             ['git'] + args, cwd=str(cwd), capture_output=True,
-            text=True, timeout=timeout,
+            text=True, timeout=timeout, env=env,
             creationflags=windows_hide_flags(),
         )
         return r.stdout.strip() if r.returncode == 0 else None

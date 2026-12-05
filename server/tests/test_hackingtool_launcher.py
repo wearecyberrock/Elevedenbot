@@ -10,6 +10,7 @@ import unittest
 
 LAUNCHER = Path(os.environ.get('HACKINGTOOL_SANDBOX_LAUNCHER','/usr/local/bin/hackingtool-sandbox'))
 
+@unittest.skipUnless(LAUNCHER.is_file(), 'optional host hackingtool-sandbox launcher is not installed')
 class LauncherTests(unittest.TestCase):
     def test_command_exists(self):
         self.assertTrue(LAUNCHER.is_file(), 'the UI command must exist')

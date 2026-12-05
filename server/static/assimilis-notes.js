@@ -4497,12 +4497,7 @@
         const payload = Object.assign({}, rawMut.payload && typeof rawMut.payload === 'object' ? rawMut.payload : rawMut);
         delete payload.action;
         if (!payload.op) payload.op = 'state';
-        fetch(`../api/world/${domainKey}`, {
-          method: 'POST',
-          credentials: 'same-origin',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        }).then((r) => r.json()).catch((e) => toast(`${domainKey}: ${e.message || e}`));
+        assimilisApi(`/api/world/${domainKey}`, payload).catch((e) => toast(`${domainKey}: ${e.message || e}`));
         description = `Executing ${domainKey} (${payload.op})`;
         break;
       }
@@ -29638,7 +29633,6 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       pop.style.left = Math.max(12, Math.min(window.innerWidth - 290, cx)) + 'px';
       pop.style.top = Math.max(60, Math.min(window.innerHeight - 320, cy)) + 'px';
       pop.style.width = '276px';
-      const idJs = jsStr(obj.id);
       const meta = TYPE_META[obj.type] || TYPE_META.note;
       const zv = Math.round(Number(obj.zDepth) || 0);
       pop.innerHTML = `
@@ -29653,18 +29647,18 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="hs-ctx-sec">
             <div class="hs-ctx-k">3D Spatial Depth</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn" style="flex:1" onclick="AssimilisWorld.nudgeObjectZ('${idJs}',-40)">Push Back (Z-)</button>
-              <button type="button" class="hs-btn" style="flex:1" onclick="AssimilisWorld.nudgeObjectZ('${idJs}',40)">Pull Front (Z+)</button>
+              <button type="button" class="hs-btn" style="flex:1" onclick="AssimilisWorld.nudgeObjectZ('${jsStr(obj.id)}',-40)">Push Back (Z-)</button>
+              <button type="button" class="hs-btn" style="flex:1" onclick="AssimilisWorld.nudgeObjectZ('${jsStr(obj.id)}',40)">Pull Front (Z+)</button>
             </div>
           </div>
           <div class="hs-ctx-sec">
             <div class="hs-ctx-k">Actions</div>
             <div class="hs-ctx-row">
-              <button type="button" class="hs-btn" onclick="AssimilisWorld.renameObject('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Rename</button>
-              <button type="button" class="hs-btn" onclick="AssimilisWorld.openBeside('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Beside</button>
-              <button type="button" class="hs-btn" onclick="AssimilisWorld.toggleMaximize('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Full View</button>
-              <button type="button" class="hs-btn" onclick="AssimilisWorld.toggleCollapse('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">${obj.collapsed ? 'Expand' : 'Collapse'}</button>
-              <button type="button" class="hs-btn danger" onclick="AssimilisWorld.deleteObject('${idJs}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Delete</button>
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.renameObject('${jsStr(obj.id)}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Rename</button>
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.openBeside('${jsStr(obj.id)}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Beside</button>
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.toggleMaximize('${jsStr(obj.id)}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Full View</button>
+              <button type="button" class="hs-btn" onclick="AssimilisWorld.toggleCollapse('${jsStr(obj.id)}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">${obj.collapsed ? 'Expand' : 'Collapse'}</button>
+              <button type="button" class="hs-btn danger" onclick="AssimilisWorld.deleteObject('${jsStr(obj.id)}');const p=document.getElementById('hsCtxPopover');if(p)p.remove()">Delete</button>
             </div>
           </div>
         </div>`;
@@ -36906,12 +36900,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       // If specific quizId provided, export directly
       if (quizId) {
         try {
-          const res = await fetch('/api/assimilis/uwi/quiz/export-world', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ quiz_id: quizId })
-          });
-          const exp = await res.json();
+          const exp = await assimilisApi('/api/assimilis/uwi/quiz/export-world', { quiz_id: quizId });
           if (exp && exp.status === 'ok' && exp.topology && exp.topology.objects) {
             state = createEmptyWorldState(canvasName);
             state.worldName = canvasName;
@@ -36932,20 +36921,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       // Try fetching active generated quiz for this course from API
       let quizData = null;
       try {
-        const res = await fetch(`/api/assimilis/uwi/quizzes?course=${encodeURIComponent(code)}`);
-        const d = await res.json();
+        const d = await assimilisApi(`/api/assimilis/uwi/quizzes?course=${encodeURIComponent(code)}`, undefined, 'GET');
         if (d && d.quizzes && d.quizzes.length) quizData = d.quizzes[0];
       } catch (_) {}
 
       // If no quiz, generate one
       if (!quizData) {
         try {
-          const res = await fetch('/api/assimilis/uwi/quiz/generate', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ course_code: code, num_questions: 10 })
-          });
-          const d = await res.json();
+          const d = await assimilisApi('/api/assimilis/uwi/quiz/generate', { course_code: code, num_questions: 10 });
           if (d && d.quiz) quizData = d.quiz;
         } catch (_) {}
       }
@@ -36953,12 +36936,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       // If we have a quiz, export directly to world topology
       if (quizData && quizData.quiz_id) {
         try {
-          const res = await fetch('/api/assimilis/uwi/quiz/export-world', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ quiz_id: quizData.quiz_id })
-          });
-          const exp = await res.json();
+          const exp = await assimilisApi('/api/assimilis/uwi/quiz/export-world', { quiz_id: quizData.quiz_id });
           if (exp && exp.status === 'ok' && exp.topology && exp.topology.objects) {
             state = createEmptyWorldState(canvasName);
             state.worldName = canvasName;

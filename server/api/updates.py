@@ -279,6 +279,15 @@ def _run_git(args, cwd, timeout=10):
     if not git_executable:
         return 'git executable not found', False
     env = clean_git_env()
+    is_readonly_command = bool(args and args[0] in {
+        'describe', 'diff-index', 'diff', 'status', 'rev-parse', 'rev-list',
+        'log', 'branch', 'tag', 'ls-remote', 'show', 'config', 'for-each-ref',
+        'symbolic-ref', 'merge-base', 'cat-file',
+    })
+    if is_readonly_command:
+        # Prevent read-only status/describe probes from creating .git/index.lock,
+        # which can leave stale 0-byte locks if a short timeout kills git mid-refresh.
+        env['GIT_OPTIONAL_LOCKS'] = '0'
     if repository_git_proxy_blocks(args, cwd, env, executable=git_executable):
         return 'repository-configured core.gitProxy is not allowed for git:// update remotes', False
     is_network_command = bool(args and args[0] in {'fetch', 'pull', 'push', 'ls-remote'})
@@ -291,12 +300,17 @@ def _run_git(args, cwd, timeout=10):
         )
         env = noninteractive_git_env(cwd, env, executable=git_executable, args=args)
     try:
-        r = subprocess.run(
+        cmd_argv = (
             noninteractive_git_argv(
                 args,
                 executable=git_executable,
                 credential_config=credential_config,
-            ) if is_network_command else [git_executable] + args,
+            )
+            if is_network_command
+            else ([git_executable, '--no-optional-locks'] + args if is_readonly_command else [git_executable] + args)
+        )
+        r = subprocess.run(
+            cmd_argv,
             cwd=str(cwd),
             capture_output=True,
             text=True,

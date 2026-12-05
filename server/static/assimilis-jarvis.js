@@ -513,6 +513,13 @@
         try { const v = opts.getCsrfToken(); if (v) return String(v); } catch (_) {}
       }
       try {
+        if (win && win.__HERMES_CONFIG__ && win.__HERMES_CONFIG__.csrfToken) return String(win.__HERMES_CONFIG__.csrfToken);
+        if (win && win.parent && win.parent !== win && win.parent.__HERMES_CONFIG__ && win.parent.__HERMES_CONFIG__.csrfToken) {
+          return String(win.parent.__HERMES_CONFIG__.csrfToken);
+        }
+        if (win && win.opener && win.opener.__HERMES_CONFIG__ && win.opener.__HERMES_CONFIG__.csrfToken) {
+          return String(win.opener.__HERMES_CONFIG__.csrfToken);
+        }
         if (win && win.__HERMES_CSRF__) return String(win.__HERMES_CSRF__);
         if (doc) {
           const m = doc.cookie.match(/(?:^|;\s*)(?:hermes_csrf|csrf_token)=([^;]+)/i);

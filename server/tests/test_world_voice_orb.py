@@ -144,9 +144,15 @@ class VoiceOrbWiringTests(unittest.TestCase):
 
     def test_one_eye_file_for_the_world_and_the_desktop(self):
         self.assertFalse((DESKTOP / 'app' / 'eye.js').exists())
-        for page in ('buddy.html', 'setup.html', 'welcome.html'):
+        for page in ('setup.html', 'welcome.html'):
             text = (DESKTOP / 'app' / page).read_text(encoding='utf-8')
             self.assertIn('<script src="brand/assimilis-eye.js"></script>', text, page)
+        buddy = (DESKTOP / 'app' / 'buddy.html').read_text(encoding='utf-8')
+        self.assertTrue(
+            '<script src="brand/assimilis-eye.js"></script>' in buddy
+            or '<script src="roamies/12-sidekick.js"></script>' in buddy,
+            'buddy.html must load either the shared eye or the Roamies sidekick runtime',
+        )
         self.assertIn("'assimilis-eye.js'", (DESKTOP / 'scripts' / 'sync-brand.js').read_text(encoding='utf-8'))
         eye = EYE.read_text(encoding='utf-8')
         self.assertIn("matchMedia('(prefers-reduced-motion: reduce)')", eye)

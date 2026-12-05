@@ -373,6 +373,52 @@ class TestHolographicCommandOffice(unittest.TestCase):
             conf_txt = (SERVER_DIR / "deployment" / conf_name).read_text(encoding="utf-8")
             self.assertNotIn("/opt/assimilis/webui/", conf_txt, f"Legacy path left in {conf_name}")
 
+    def test_bug_008_009_010_012_regressions(self):
+        # BUG-008: read-only git calls set GIT_OPTIONAL_LOCKS=0
+        updates_py = (SERVER_DIR / "api" / "updates.py").read_text(encoding="utf-8")
+        workspace_py = (SERVER_DIR / "api" / "workspace.py").read_text(encoding="utf-8")
+        self.assertIn("GIT_OPTIONAL_LOCKS", updates_py)
+        self.assertIn("GIT_OPTIONAL_LOCKS", workspace_py)
+
+        # BUG-009 & BUG-010: CSRF wiring in command.js, jarvis.js, notes.js, shared-models.js
+        static = SERVER_DIR / "static"
+        cmd_js = (static / "assimilis-command.js").read_text(encoding="utf-8")
+        jarvis_js = (static / "assimilis-jarvis.js").read_text(encoding="utf-8")
+        notes_js = (static / "assimilis-notes.js").read_text(encoding="utf-8")
+        shared_js = (static / "assimilis-shared-models.js").read_text(encoding="utf-8")
+
+        self.assertIn("async function ensureCsrf(", cmd_js)
+        self.assertIn("win.__HERMES_CONFIG__ && win.__HERMES_CONFIG__.csrfToken", jarvis_js)
+        self.assertNotIn("fetch(`../api/world/${domainKey}`", notes_js)
+        self.assertNotIn("fetch('/api/assimilis/uwi/quiz/export-world'", notes_js)
+        self.assertIn("X-Hermes-CSRF-Token", shared_js)
+
+        # BUG-012: peer_handoff & handle_airlock honor Emergency Kill Switch & non-pending rejection
+        req, code = agent_delegation.handle_airlock({
+            "op": "request",
+            "agent": "opencode",
+            "action": "rm -rf /tmp/demo",
+        })
+        self.assertEqual(code, 200)
+        aid = req["item"]["id"]
+
+        agent_delegation.emergency_stop("Lockdown for BUG-012")
+        ho_res, ho_code = agent_delegation.peer_handoff("opencode", "opendesign", "blocked task", dispatch=True)
+        self.assertEqual(ho_code, 423)
+        self.assertFalse(ho_res["ok"])
+        self.assertFalse(ho_res["dispatched"])
+        self.assertTrue(ho_res["emergency_stopped"])
+
+        app_res, app_code = agent_delegation.handle_airlock({"op": "approve", "id": aid})
+        self.assertEqual(app_code, 423)
+        self.assertFalse(app_res["ok"])
+
+        agent_delegation.clear_emergency_lock()
+        # Item was rejected by emergency_stop; re-approving must fail with 409
+        re_res, re_code = agent_delegation.handle_airlock({"op": "approve", "id": aid})
+        self.assertEqual(re_code, 409)
+        self.assertFalse(re_res["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

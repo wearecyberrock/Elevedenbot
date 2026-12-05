@@ -192,6 +192,12 @@ def _run_git(
 ) -> subprocess.CompletedProcess[str]:
     cwd = ctx_or_cwd.repo_root if isinstance(ctx_or_cwd, GitContext) else ctx_or_cwd
     run_env = _clean_git_env(env)
+    if args and args[0] in {
+        "status", "diff", "diff-index", "describe", "rev-parse", "rev-list",
+        "log", "branch", "tag", "show", "ls-files", "config", "for-each-ref",
+        "symbolic-ref", "merge-base", "cat-file",
+    }:
+        run_env["GIT_OPTIONAL_LOCKS"] = "0"
     if repository_git_proxy_blocks(args, cwd, run_env):
         raise GitWorkspaceError(
             "Repository-configured core.gitProxy is not allowed for git:// remotes",
