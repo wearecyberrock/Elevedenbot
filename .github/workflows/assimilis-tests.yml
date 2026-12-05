@@ -1,0 +1,67 @@
+name: Assimilis tests
+
+# The server side of Assimilis and HES: the control plane (accounts, business, HES API), the HES engine
+# (organelle/hes), channels, the HES web page in a real browser, the Command Office and the PPU model call.
+# Tests that need the built Hermes runtime, nginx or the server's own files are left to the server.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assimilis-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r server/requirements.txt pytest pytest-xdist cryptography
+
+      - name: Control plane (accounts, business, HES API)
+        working-directory: controlplane
+        run: >
+          python -m pytest -q -n 4 tests
+          --ignore=tests/test_egress_policy.py
+          --ignore=tests/test_wahgwan_broker_transport.py
+          --ignore=tests/test_subscriptions.py
+          --ignore=tests/test_shared_proxy.py
+          --ignore=tests/test_wahgwan_callback_nginx.py
+          --deselect tests/test_assimilis_tools.py::ToolKeyTests::test_catalog_names_are_real_hermes_keys
+          --deselect tests/test_native_workspace.py::IdentityTests::test_identifiers_are_stable_opaque_and_path_safe
+
+      - name: HES engine and channels
+        run: python -m pytest -q organelle/hes organelle/channels
+
+      - name: Command Office, PPU and HES voice
+        working-directory: server
+        run: python -m pytest -q tests/test_office_scale_and_subagents.py tests/test_ppu_model_call.py tests/test_hes_gateway_voice.py
+
+      - name: HES page (static checks)
+        working-directory: server
+        run: node --test tests/test_hes_static.cjs
+
+      - name: HES page in a real browser
+        working-directory: server
+        run: |
+          mkdir -p "$RUNNER_TEMP/pptr"
+          (cd "$RUNNER_TEMP/pptr" && npm init -y >/dev/null && PUPPETEER_SKIP_DOWNLOAD=1 npm install --no-audit --no-fund puppeteer-core@23)
+          PUPPETEER_PATH="$RUNNER_TEMP/pptr/node_modules/puppeteer-core" CHROME_PATH="$(command -v google-chrome)" node --test tests/test_hes_ui.cjs
