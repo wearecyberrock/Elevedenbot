@@ -379,6 +379,9 @@ def forward(handler, method: str, path_and_query: str) -> bool:
         "/assimilis-api/v1/hes/voice/reply",
     ) and method in ("GET", "POST"):
         return _handle_hes_voice(handler, method, path_only)
+    from api import assimilis_link
+    if assimilis_link.handles(path_only):  # the Assimilis Link: shared models for linked devices (api/assimilis_link.py)
+        return assimilis_link.handle(handler, method, path_only, accounts_request=_accounts_request, max_body=MAX_BODY)
     target = urlparse(ACCOUNTS_URL)
     sub = "/" + path_and_query[len(API_PREFIX):]
     try:
@@ -521,10 +524,35 @@ def authorize(handler, method: str) -> int:
     return 204
 
 
+def _self_checked(path: str) -> bool:
+    """Paths that check their own caller (a device token, the account login, a public token) or are public files."""
+    return bool(path in OPEN_PATHS or path.startswith("/api/public/") or path in PAGES or path.rstrip("/") in PAGES
+                or path.startswith(API_PREFIX) or BRAND_RE.match(path) or path in STATIC_PAGES)
+
+
 def owner_ok(handler, method: str, parsed) -> bool:
     """True: go on. False: the gate already answered (sign-in redirect or an error)."""
     if not login_required():
-        return True
+        # A desktop listens on the network only for HES and the Assimilis Link (Setup: "Allow HES Mobile to connect
+        # over Wi-Fi / LAN / Tailscale"). Its own screen is loopback and passes; another machine reaches only what
+        # checks its own token (/assimilis-api/..., the HES and sign-in pages), and the rest needs the owner's sign-in.
+        desktop_lan = (os.environ.get("ASSIMILIS_DESKTOP_LOCAL") == "1"
+                       and handler.client_address[0] not in ("127.0.0.1", "::1", "::ffff:127.0.0.1"))
+        if not desktop_lan or _self_checked(parsed.path):
+            return True
+        from api.auth import is_auth_enabled
+        if is_auth_enabled():  # the owner set an app password (Settings): the engine checks it on every request
+            return True
+        data = json.dumps({"error": "lan_needs_password", "message": (
+            "This Assimilis Desktop answers other devices through the Assimilis Link only (pair them in HES > Connect). "
+            "To open the full app from another device, set an app password in Settings first.")}).encode()
+        handler.send_response(401)
+        handler.send_header("Content-Type", "application/json")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", str(len(data)))
+        handler.end_headers()
+        handler.wfile.write(data)
+        return False
     # The engine trusts this header as "who is signed in" (HERMES_WEBUI_TRUSTED_AUTH_HEADER, as V1's nginx set it after
     # its owner check). Nobody outside may send it: strip it, and set it only once this gate has checked the owner.
     trusted = os.environ.get("HERMES_WEBUI_TRUSTED_AUTH_HEADER", "").strip()
@@ -537,9 +565,7 @@ def owner_ok(handler, method: str, parsed) -> bool:
         return True
     if trusted:
         del handler.headers[trusted]
-    path = parsed.path
-    if (path in OPEN_PATHS or path.startswith("/api/public/") or path in PAGES or path.rstrip("/") in PAGES
-            or path.startswith(API_PREFIX) or BRAND_RE.match(path) or path in STATIC_PAGES):
+    if _self_checked(parsed.path):
         return True
     status = authorize(handler, method)
     if status == 204:

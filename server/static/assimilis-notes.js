@@ -30296,6 +30296,31 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     catch (_) { settingsDevices = { devices: [], recent: [], tokens: [] }; }
   }
 
+  // ---- The Assimilis Link (api/assimilis_link.py): what this install lends to linked devices, and other installs it
+  // borrows from. One code links everything: the pairing JSON from HES > Connect.
+  let settingsLink = null;
+  async function loadLink() {
+    try { settingsLink = await assimilisApi('/api/assimilis-link', { op: 'status' }); }
+    catch (e) { settingsLink = { error: 'The Assimilis Link is unavailable: ' + (e.message || String(e)) }; }
+  }
+  function linkHtml() {
+    const l = settingsLink;
+    if (!l) return loadingHtml('Loading…', 'p', 'o-muted');
+    if (l.error) return `<p class="o-muted">${escHtml(l.error)}</p>`;
+    const lent = (l.models || []).map((m) => `<button type="button" class="aw-btn" onclick="AssimilisWorld.linkUnlend('${jsStr(m)}')" title="Stop lending this model" aria-label="Stop lending ${escHtml(m)}">${escHtml(m)} ${svgIcon('close', 10)}</button>`).join('');
+    const rows = (l.borrowed || []).map((b) => `<div class="aw-set-row"><span><i class="aw-dot on"></i>${escHtml(b.name)} <small class="o-muted">${escHtml((b.models || []).join(', '))}</small></span>
+        <button type="button" class="aw-btn danger-text" onclick="AssimilisWorld.linkUnborrow('${jsStr(b.name)}')">Unlink</button></div>`).join('');
+    return `<label class="aw-set-check"><input type="checkbox" ${l.lend ? 'checked' : ''} onchange="AssimilisWorld.linkLend(this.checked)"> Lend this Assimilis's models to my linked devices (HES and my other Assimilis installs)</label>
+      <div class="aw-set-row"><span>Lent: <b>assimilis</b> (the default model)</span><div class="aw-theme-row">${lent}</div></div>
+      <form class="aw-set-row" onsubmit="event.preventDefault();AssimilisWorld.linkAddLent(this)"><span>Lend another model too</span>
+        <div class="aw-theme-row"><input name="model" class="aw-input" maxlength="200" placeholder="model id, as in the model picker"><button type="submit" class="aw-btn">Lend</button></div></form>
+      ${rows || '<p class="o-muted">No other Assimilis is linked here.</p>'}
+      <form class="aw-set-row" onsubmit="event.preventDefault();AssimilisWorld.linkBorrow(this)"><span>Use another Assimilis's models</span>
+        <div class="aw-theme-row"><input name="name" class="aw-input" maxlength="40" placeholder="Name, e.g. VPS"><textarea name="code" class="aw-input" rows="2" placeholder="Paste the pairing code from that install's HES > Connect"></textarea><button type="submit" class="aw-btn primary">Link</button></div></form>
+      <p class="o-muted">On the other install, open HES > Connect and make a pairing code for "Another Assimilis". Its lent models then show here in every model picker as "Assimilis Link: name". HES Mobile uses the same code. Revoking the device there ends the link.</p>`;
+  }
+  function paintLink() { const box = document.getElementById('awLink'); if (box) box.innerHTML = linkHtml(); }
+
   // ---- Phones (DAOP 6.4): pair your own phone, see what it allows, stop the agent in one tap ----
   // Every rule lives in the core (api/phone_link.py). The World can switch a capability off but never on, and can stop
   // the agent but never turn it back on: both are done on the phone. docs/PHONE-LINK.md.
@@ -30432,6 +30457,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
+        <section id="set-link"><h3>Assimilis Link (share models with HES and my other installs) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshLink()" title="Refresh" aria-label="Refresh the Assimilis Link">${svgIcon('redo', 12)}</button></h3><div id="awLink">${linkHtml()}</div></section>
         <section id="set-agent-models"><h3>Models for every agent</h3>${agentModelsHtml(settingsAgentModels)}</section>
         <section><h3>Backup models</h3>${fallbackHtml(models)}</section>
         <section id="set-local"><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
@@ -30691,6 +30717,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
     await loadDevices();                                    // always fresh: a device may have linked since
     await loadPhones();                                     // and a phone may have paired
+    await loadLink();
     if (force || !settingsFallback) {
       try { settingsFallback = (await assimilisApi('/api/fallback-chain')) || { chain: [] }; } catch (_) { settingsFallback = { chain: [] }; }
     }
@@ -31195,6 +31222,41 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       } catch (e) { toast('Could not revoke token: ' + (e.message || String(e))); }
     },
     async refreshPhones() { await loadPhones(); paintPhones(); },
+    async refreshLink() { await loadLink(); paintLink(); },
+    async linkLend(on) {
+      try { await assimilisApi('/api/assimilis-link', { op: 'lend', lend: !!on }); toast(on ? 'Lending models to linked devices' : 'Lending stopped'); }
+      catch (e) { toast('Not changed: ' + (e.message || String(e))); }
+      await loadLink(); paintLink();
+    },
+    async linkAddLent(form) {
+      const m = form && form.model ? form.model.value.trim() : '';
+      if (!m || !settingsLink) return;
+      try { await assimilisApi('/api/assimilis-link', { op: 'lend', models: (settingsLink.models || []).concat([m]) }); form.model.value = ''; }
+      catch (e) { toast('Not lent: ' + (e.message || String(e))); }
+      await loadLink(); paintLink();
+    },
+    async linkUnlend(m) {
+      if (!settingsLink) return;
+      try { await assimilisApi('/api/assimilis-link', { op: 'lend', models: (settingsLink.models || []).filter((x) => x !== m) }); }
+      catch (e) { toast('Not changed: ' + (e.message || String(e))); }
+      await loadLink(); paintLink();
+    },
+    async linkBorrow(form) {
+      const name = form && form.name ? form.name.value.trim() : '', code = form && form.code ? form.code.value.trim() : '';
+      if (!name || !code) { toast('Give a name and paste the pairing code'); return; }
+      try {
+        const res = await assimilisApi('/api/assimilis-link', { op: 'borrow', name, code });
+        if (res && res.error) throw new Error(res.error);
+        form.code.value = ''; form.name.value = '';
+        toast('Linked: its models are in the model picker');
+      } catch (e) { toast('Not linked: ' + (e.message || String(e))); }
+      await loadLink(); paintLink();
+    },
+    async linkUnborrow(name) {
+      try { await assimilisApi('/api/assimilis-link', { op: 'unborrow', name }); toast('Unlinked'); }
+      catch (e) { toast('Not unlinked: ' + (e.message || String(e))); }
+      await loadLink(); paintLink();
+    },
     async pairPhone(form) {
       const label = (form && form.label ? form.label.value.trim() : '') || 'My phone';
       try {
