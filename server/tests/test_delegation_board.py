@@ -75,3 +75,17 @@ def test_a_run_ending_in_the_hub_settles_its_card(hub, monkeypatch):
                         lambda target, **k: type("T", (), {"start": lambda self: target()})())
     agent_delegation._emit("run.completed", {"id": "run_9", "ok": True})
     assert seen == ["run_9"]
+
+
+def test_the_hub_shows_engines_a_swarm_counter_board_routines_missions_and_goal_mode():
+    from pathlib import Path
+    static = Path(__file__).resolve().parents[1] / "static"
+    js = (static / "assimilis-delegation.js").read_text(encoding="utf-8")
+    css = (static / "assimilis-delegation.css").read_text(encoding="utf-8")
+    for needle in ('data-dl-mode="${key}"', "modeBtn('board', 'Board')", "modeBtn('routines', 'Routines')",
+                   "/api/agents/delegation/board", "/api/crons/run", "data-dl-board-goal", "data-dl-goal",
+                   "osStripHtml", "done today", "payload.engines", "MISSIONS"):
+        assert needle in js, needle
+    for cls in (".dl-os", ".dl-engine", ".dl-swarm", ".dl-cols", ".dl-card", ".dl-routine", ".dl-mission"):
+        assert cls in css, cls
+    assert "prefers-reduced-motion" in css.split("Agent OS")[1]          # the new pulse stops for reduced motion
