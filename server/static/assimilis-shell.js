@@ -61,7 +61,7 @@
     { id: 'opencode',    label: 'OpenCode',     icon: 'code',    full: [OPENCODE_FULL], builtIn: 'opencode' },
     { id: 't3code',      label: 'T3 Code',      icon: 'code',    full: ['/t3code/'] },
     { id: 'opendesign',  label: 'Open Design',  icon: 'brush',   full: ['/design/'] },
-    { id: 'higgsfield',  label: 'Higgsfield',   icon: 'film',    full: ['/higgsfield'], builtIn: 'higgsfield' },
+    { id: 'higgsfield',  label: 'Higgsfield',   icon: 'film',    full: ['/higgsfield'] },   // external app: no built-in World
     { id: 'openmausbot', label: 'OpenMausBot',  icon: 'users',   full: ['/mausbot/'] },
     { id: 'botkit',      label: 'Bot Kit',      icon: 'spark',   full: ['/botkit'] },
     { id: 'hermesui',    label: 'Hermes UI',    icon: 'code',    full: ['/hermes-ui/'] },

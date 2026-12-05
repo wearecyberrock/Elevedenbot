@@ -9572,7 +9572,7 @@ async function _autosavePreferencesSettings(payload){
     if(payload&&payload.show_conversation_outline!==undefined){
       window._showConversationOutline=!!(saved&&saved.show_conversation_outline);
       document.documentElement.dataset.conversationOutline=window._showConversationOutline?'enabled':'disabled';
-      if(typeof applyConversationOutlinePreference==='function') applyConversationOutlinePreference();
+      if(typeof window.applyConversationOutlinePreference==='function') window.applyConversationOutlinePreference();
     }
     if(payload&&payload.default_message_mode!==undefined){
       // #5170 mirror write on autosave, under the #5145 rename: persist the
@@ -10131,12 +10131,12 @@ async function loadSettingsPanel(){
       showConversationOutlineCb.checked=settings.show_conversation_outline===true;
       window._showConversationOutline=showConversationOutlineCb.checked;
       document.documentElement.dataset.conversationOutline=window._showConversationOutline?'enabled':'disabled';
-      if(typeof applyConversationOutlinePreference==='function') applyConversationOutlinePreference();
+      if(typeof window.applyConversationOutlinePreference==='function') window.applyConversationOutlinePreference();
       showConversationOutlineCb.addEventListener('change',()=>{
         _schedulePreferencesAutosave();
         window._showConversationOutline=showConversationOutlineCb.checked;
         document.documentElement.dataset.conversationOutline=window._showConversationOutline?'enabled':'disabled';
-        if(typeof applyConversationOutlinePreference==='function') applyConversationOutlinePreference();
+        if(typeof window.applyConversationOutlinePreference==='function') window.applyConversationOutlinePreference();
       },{once:false});
     }
     const showTpsCb=$('settingsShowTps');
@@ -13061,7 +13061,7 @@ function _applySavedSettingsUi(saved, body, opts){
   window._showQuotaChip=showQuotaChip===true;
   window._showConversationOutline=showConversationOutline===true;
   document.documentElement.dataset.conversationOutline=window._showConversationOutline?'enabled':'disabled';
-  if(typeof applyConversationOutlinePreference==='function') applyConversationOutlinePreference();
+  if(typeof window.applyConversationOutlinePreference==='function') window.applyConversationOutlinePreference();
   window._showBusyPlaceholderHint=showBusyPlaceholderHint===true;
   window._showTps=showTps;
   window._fadeTextEffect=!!fadeTextEffect;

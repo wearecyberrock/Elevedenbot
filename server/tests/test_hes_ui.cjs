@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const puppeteer = require('/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
+// Puppeteer and Chrome: the server's copies by default; PUPPETEER_PATH / CHROME_PATH point elsewhere (CI, a laptop).
+const puppeteer = require(process.env.PUPPETEER_PATH || '/opt/Elevedenbot/ElevEden Platform/gemini-whatsapp-bot-clean/node_modules/puppeteer');
 const {createApi} = require('./fixtures/hes_fixture.cjs');
 // Test the checkout under review, never the live deploy tree.
 const root = path.join(__dirname, '..', 'deployment') + '/';
@@ -26,7 +27,7 @@ before(async () => {
  });
  await new Promise(r => server.listen(0, '127.0.0.1', r));
  origin = `http://127.0.0.1:${server.address().port}`;
- browser = await puppeteer.launch({executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage']});
+ browser = await puppeteer.launch({executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage']});
 });
 after(async () => {if (browser) await browser.close(); if (server) await new Promise(r => server.close(r));});
 

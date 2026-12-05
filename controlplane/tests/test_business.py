@@ -15,7 +15,29 @@ from storage import Store  # noqa: E402
 from business import BusinessService  # noqa: E402
 
 PASSWORD = 'Disposable-business-password-123'
-KITS = json.loads((Path(__file__).resolve().parents[2] / 'server/static/assimilis-business-kits.json').read_text())
+# The two record kinds these tests use (business kits now ship outside this repo, AGENTS.md rule 1).
+KITS = {'templates': {
+    'parts_catalog': {'fields': [
+        {'key': 'part_no', 'label': 'Part no.', 'type': 'text', 'required': True},
+        {'key': 'name', 'label': 'Part', 'type': 'text', 'required': True},
+        {'key': 'make', 'label': 'Make', 'type': 'text'},
+        {'key': 'model', 'label': 'Model', 'type': 'text'},
+        {'key': 'years', 'label': 'Years', 'type': 'text'},
+        {'key': 'condition', 'label': 'Condition', 'type': 'choice', 'options': ['New', 'Used', 'Refurbished']},
+        {'key': 'qty', 'label': 'In stock', 'type': 'number'},
+        {'key': 'cost', 'label': 'Cost', 'type': 'money'},
+        {'key': 'price', 'label': 'Price', 'type': 'money'},
+        {'key': 'bin', 'label': 'Shelf / bin', 'type': 'text'},
+        {'key': 'reorder_at', 'label': 'Reorder at', 'type': 'number'},
+        {'key': 'parts', 'label': 'Kit contains', 'type': 'parts'}]},
+    'sales': {'fields': [
+        {'key': 'date', 'label': 'Date', 'type': 'date'},
+        {'key': 'items', 'label': 'Items', 'type': 'longtext'},
+        {'key': 'customer', 'label': 'Customer', 'type': 'text'},
+        {'key': 'total', 'label': 'Total', 'type': 'money'},
+        {'key': 'status', 'label': 'Status', 'type': 'choice', 'options': ['paid', 'unpaid', 'refunded']},
+        {'key': 'note', 'label': 'Note', 'type': 'text'}]},
+}}
 
 
 class BusinessTests(unittest.TestCase):
