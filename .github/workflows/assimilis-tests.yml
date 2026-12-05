@@ -63,6 +63,12 @@ jobs:
         working-directory: server
         run: python -m pytest -q tests/test_office_scale_and_subagents.py tests/test_ppu_model_call.py tests/test_hes_gateway_voice.py
 
+      - name: Browser scripts have no undefined references
+        working-directory: server
+        run: |
+          npm install -g eslint@10.1.0
+          python -m pytest -q tests/test_static_js_scope_undef.py
+
       - name: HES page (static checks)
         working-directory: server
         run: node --test tests/test_hes_static.cjs
