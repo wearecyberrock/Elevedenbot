@@ -82,6 +82,7 @@ BROWSER_GLOBALS = [
     "HTMLElement", "Element", "Text", "AbortController", "AbortSignal", "TextDecoder",
     "TextEncoder", "caches", "self", "CSS", "Notification", "Response", "Request",
     "Headers", "getSelection", "scrollTo", "scrollBy", "postMessage", "indexedDB",
+    "Path2D", "innerWidth", "innerHeight", "Worker", "OfflineAudioContext", "MediaStream",
     # ECMAScript builtins
     "Promise", "Map", "Set", "WeakMap", "WeakSet", "Symbol", "Proxy", "Reflect", "JSON",
     "Math", "Date", "RegExp", "Array", "Object", "String", "Number", "Boolean", "Error",
@@ -104,6 +105,9 @@ PROJECT_DYNAMIC_GLOBALS = {
     "placeLiveToolCardsHost": "typeof-guarded optional (ui/sessions/messages call sites)",
     "watchInflightSession": "typeof-guarded optional fallback (sessions.js)",
     "_applyMediaPlaybackPreferences": "typeof-guarded optional (ui.js / workspace.js)",
+    # Node/CommonJS exports and imports, always behind typeof (the Holo modules also run under node tests).
+    "module": "typeof-guarded CommonJS export (assimilis-core/holo/jarvis)",
+    "require": "typeof-guarded CommonJS import (assimilis-core.js)",
 }
 
 
