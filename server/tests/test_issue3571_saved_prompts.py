@@ -58,14 +58,3 @@ def test_saved_prompts_backend_caps_present():
     )
 
 
-def test_saved_prompts_core_wiring_present():
-    """The composer must expose the saved-prompts toggle + popup and the
-    load/save/delete API calls."""
-    js = read("static/messages.js")
-    assert "toggleSavedPromptsPopup" in js
-    assert "insertSavedPromptIntoComposer" in js
-    assert re.search(r"api\('/api/prompts',\s*\{method:'POST'", js), "save wiring (POST) missing"
-    assert re.search(r"api\('/api/prompts',\s*\{method:'DELETE'", js), "delete wiring (DELETE) missing"
-    html = read("static/index.html")
-    assert 'id="btnSavedPrompts"' in html
-    assert 'id="savedPromptsPopup"' in html

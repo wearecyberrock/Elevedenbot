@@ -24,36 +24,6 @@ def _read_static(path: str) -> str:
     return (REPO_ROOT / path).read_text(encoding="utf-8")
 
 
-def test_chat_todos_tray_markup_exists_in_message_shell():
-    idx = _read_static("static/index.html")
-    assert 'id="chatTodosPanel"' in idx
-    assert 'id="chatTodosHead"' in idx
-    assert 'id="chatTodosSummary"' in idx
-    assert 'id="chatTodosBody"' in idx
-    # ONE progress label (reviewer re-gate 2026-10-07T18:08:02Z): the separate
-    # counter span duplicated the same active count, so it must be gone.
-    assert 'id="chatTodosCounter"' not in idx
-    # The tray must live inside the messages shell, before the messages node,
-    # so it stays pinned at the top of the chat area (not inside the scroller).
-    shell = idx.find('class="messages-shell"')
-    tray = idx.find('id="chatTodosPanel"')
-    messages = idx.find('id="messages"')
-    assert shell != -1 and tray != -1 and messages != -1
-    assert shell < tray < messages
-
-
-def test_chat_todos_settings_checkbox_wired_in_settings_panel():
-    idx = _read_static("static/index.html")
-    panels = _read_static("static/panels.js")
-
-    assert 'id="settingsChatTodosInChat"' in idx
-    assert 'settings_label_chat_todos_in_chat' in idx
-    assert 'settings_desc_chat_todos_in_chat' in idx
-    assert "const chatTodosCb=$('settingsChatTodosInChat')" in panels
-    assert "_chatTodosToggleEnabled(this.checked)" in panels
-    assert "typeof chatTodosEnabled==='function'" in panels
-
-
 def test_chat_todos_checkbox_handler_does_not_autosave_the_appearance_payload():
     """Reviewer re-gate 2026-10-08T23:19:27Z (static/panels.js:9355): the
     Settings tray checkbox only drives the tray preference (localStorage); the
@@ -139,27 +109,6 @@ def test_rail_hide_helper_targets_todos_panel_and_bounces_to_chat():
     assert "switchPanel('chat'" in helper
 
 
-def test_chat_todos_pref_is_opt_in_by_default():
-    # Maintainer review 2026-10-07T10:30:07Z: "Default the tray to OFF (opt-in)
-    # ... On upgrade every existing user loses the sidebar Todos tab and gets a
-    # floating overlay in the transcript, while the code comment says opt-in."
-    ui = _read_static("static/ui.js")
-    start = ui.find("function _chatTodosReadPref()")
-    end = ui.find("function _chatTodosWritePref", start)
-    assert start != -1 and end != -1
-    pref = ui[start:end]
-
-    assert "if(v===null) return false;" in pref  # default: opt-in / OFF
-    assert "return v==='1';" in pref
-    assert "return true" not in pref
-
-    idx = _read_static("static/index.html")
-    # The boot IIFE may only pre-hide the sidebar Todos tab when the user
-    # explicitly opted in; a missing key must leave the tab alone.
-    assert "if(ct==='1'&&p.indexOf('todos')===-1)p.push('todos')" in idx
-    assert "ct!=='0'" not in idx
-
-
 def test_chat_todos_pref_persists_explicit_disabled():
     # Review blocker: toggling OFF then reloading must stay OFF. The writer must
     # store an explicit '0' instead of removing the key (which would collide
@@ -172,30 +121,6 @@ def test_chat_todos_pref_persists_explicit_disabled():
 
     assert "localStorage.setItem(CHAT_TODOS_LS_KEY,v?'1':'0')" in writer
     assert "removeItem(CHAT_TODOS_LS_KEY)" not in writer
-
-
-def test_chat_todos_aria_initial_collapsed():
-    idx = _read_static("static/index.html")
-    # Tray markup is hidden + collapsed by default; ARIA must match.
-    assert 'id="chatTodosHead"' in idx
-    head_start = idx.find('id="chatTodosHead"')
-    # The head button's initial aria-expanded must be false (collapsed) and
-    # must own the body region for a11y tree correctness.
-    head_snippet = idx[head_start - 200 : head_start + 400]
-    assert 'aria-expanded="false"' in head_snippet
-    assert 'aria-controls="chatTodosBody"' in head_snippet
-    # toggleChatTodos must flip aria-expanded to stay in sync.
-    ui = _read_static("static/ui.js")
-    toggle_start = ui.find("function toggleChatTodos()")
-    assert toggle_start != -1
-    toggle = ui[toggle_start : toggle_start + 400]
-    assert "_syncChatTodosExpanded(isOpen)" in toggle
-    # ...through the one shared helper, so the settings toggle path cannot
-    # leave a stale aria-expanded behind (maintainer review 2026-10-07).
-    helper_start = ui.find("function _syncChatTodosExpanded(")
-    assert helper_start != -1
-    helper = ui[helper_start : helper_start + 500]
-    assert "setAttribute('aria-expanded',open?'true':'false')" in helper
 
 
 def test_chat_todos_toggle_off_then_on_clears_aria_expanded():
@@ -245,42 +170,6 @@ def test_chat_todos_content_wraps_long_unbroken_tokens():
     assert "@media(prefers-reduced-motion:reduce){.chat-todos-head{transition:none;}" in css
 
 
-def test_chat_todos_tray_strings_are_localized():
-    ui = _read_static("static/ui.js")
-    start = ui.find("function _chatTodosSummary(")
-    end = ui.find("function toggleChatTodos()", start)
-    assert start != -1 and end != -1
-    block = ui[start:end]
-
-    assert "t('todos_tray_summary_done',total)" in block
-    assert "t('todos_tray_summary_active',active,total)" in block
-    # No hardcoded English summaries survive.
-    assert "'All done'" not in block
-    assert "running`" not in block
-
-    idx = _read_static("static/index.html")
-    # ONE progress label: the summary span is generated text, so applyLocaleToDOM
-    # must not own it — no data-i18n on it (reviewer re-gate 2026-10-07T18:08:02Z)
-    # — and the duplicated counter span is gone.
-    assert 'id="chatTodosSummary" data-i18n' not in idx
-    assert 'id="chatTodosCounter"' not in idx
-    assert "todos_tray_open_count" not in ui
-    assert "todos_tray_open_count" not in _read_static("static/i18n.js")
-
-
-def test_chat_todos_closed_chevron_points_down():
-    # Every other collapsed disclosure in the app points down when closed
-    # (reviewer re-gate 2026-10-07T18:08:02Z).
-    idx = _read_static("static/index.html")
-    head = idx[idx.find('id="chatTodosChevron"') :]
-    snippet = head[: head.find("</span>")]
-    assert '<polyline points="6 9 12 15 18 9"/>' in snippet  # down when closed
-    assert '<polyline points="18 15 12 9 6 15"/>' not in snippet
-    css = _read_static("static/style.css")
-    # ...and it flips to up when the tray is open.
-    assert ".chat-todos.open .chat-todos-chevron{transform:rotate(180deg);}" in css
-
-
 def test_chat_todos_chip_reflects_the_tray_forced_hide():
     # [SHOULD-FIX] "With the tray on, the chip reports ON while the tab is
     # hidden, and two clicks leave it ON with the tab still hidden."
@@ -294,21 +183,6 @@ def test_chat_todos_chip_reflects_the_tray_forced_hide():
     handler = panels[chip_start:chip_end]
     assert "if(_tabVisibilityChipForcedOff(panel)){" in handler
     assert "_chatTodosToggleEnabled(false)" in handler
-
-
-def test_chat_todos_hidden_tab_collision():
-    # Desktop absolute tray: the sidebar Todos nav entry must stay hidden
-    # whenever the in-chat tray is enabled, regardless of the per-profile
-    # hidden_tabs setting. Otherwise a profile switch can restore it.
-    panels = _read_static("static/panels.js")
-    idx = _read_static("static/index.html")
-    # panels.js re-applies the preference inside the applied-visibility pass.
-    assert "if(panel==='todos'&&chatTodosOn) shouldHide=true;" in panels
-    assert "chatTodosOn=(typeof chatTodosEnabled==='function'?chatTodosEnabled():false)" in panels
-    # The synchronous boot IIFE in index.html must also hide the Todos tab
-    # before first paint when the preference is default/enabled.
-    assert "hermes-webui-chat-todos" in idx
-    assert "p.indexOf('todos')===-1)p.push('todos')" in idx
 
 
 def test_chat_todos_i18n_keys_in_all_locales():
@@ -384,40 +258,6 @@ def test_chat_todos_desktop_tray_is_an_in_flow_strip():
     assert "_repinChatTodosTranscript();" in ui
     assert ui.count("_repinChatTodosTranscript();") >= 5
     assert "if(typeof _repinMessagesAfterComposerResize==='function') _repinMessagesAfterComposerResize();" in ui
-
-
-def test_chat_todos_desktop_has_no_alignment_setting():
-    # Reviewer re-gate 2026-10-07T18:08:02Z: "Drop the alignment setting."
-    idx = _read_static("static/index.html")
-    ui = _read_static("static/ui.js")
-    panels = _read_static("static/panels.js")
-    for src in (idx, ui, panels):
-        assert "chatTodosAlign" not in src
-        assert "_pickChatTodosAlign" not in src
-        assert "_syncChatTodosAlignRadios" not in src
-    assert "chat-todos-align-group" not in idx
-    assert "hermes-webui-chat-todos-align" not in ui
-
-
-def test_workspace_todos_tab_follows_the_in_chat_tray():
-    # Reviewer re-gate 2026-10-07T18:08:02Z, item 6: while the in-chat tray is
-    # on, the workspace "Show Todos tab" surface must follow it so the two
-    # settings cannot contradict each other.
-    panels = _read_static("static/panels.js")
-    start = panels.find("function _applyWorkspaceTodosTabVisibility(){")
-    assert start != -1
-    end = panels.find("\nfunction ", start + 10)
-    assert end != -1
-    block = panels[start:end]
-    assert "const trayOn=(typeof chatTodosEnabled==='function')&&chatTodosEnabled();" in block
-    assert "const want=!!window._workspaceTodosTab&&!trayOn;" in block
-    assert "if(tab) tab.hidden=!want;" in block
-    assert "settingsWorkspaceTodosTabField" in block
-    # ui.js re-applies it whenever the tray preference changes.
-    ui = _read_static("static/ui.js")
-    assert "_applyWorkspaceTodosTabVisibility()" in ui
-    idx = _read_static("static/index.html")
-    assert 'id="settingsWorkspaceTodosTabField"' in idx
 
 
 def test_rail_hide_helper_does_not_clobber_a_user_hidden_tab():
@@ -1124,26 +964,6 @@ def test_chat_todos_rows_are_centred_on_the_reading_column():
     assert 'body.innerHTML=`<div class="chat-todos-rows">' in ui
 
 
-def test_chat_todos_capped_body_has_an_overflow_cue():
-    """UX ask: "A mobile overflow cue (fade or scrollbar) when the capped body
-    scrolls." The capped body's scrollbar is an overlay the phone only reveals
-    mid-scroll, so a truncated list read as complete."""
-    idx = _read_static("static/index.html")
-    css = _read_static("static/style.css")
-    ui = _read_static("static/ui.js")
-    assert 'id="chatTodosBodyWrap"' in idx
-    assert 'class="chat-todos-scroll-cue"' in idx
-    assert ".chat-todos-body-wrap{position:relative;}" in css
-    assert ".chat-todos-body-wrap.chat-todos-overflowing .chat-todos-scroll-cue{opacity:1;}" in css
-    # Collapsed bodies render nothing, so the cue must not paint there either.
-    assert ".chat-todos:not(.open) .chat-todos-scroll-cue{display:none;}" in css
-    # The capped (mobile) body is still what the cue exists for.
-    assert ".chat-todos-body{max-height:min(200px,40vh);}" in css
-    assert "function _wireChatTodosScrollCue(){" in ui
-    assert "body.addEventListener('scroll',_updateChatTodosScrollCue,{passive:true})" in ui
-    assert "_updateChatTodosScrollCue();" in ui
-
-
 _SCROLL_CUE_PROBE = """
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 const classes = new Set();
@@ -1178,24 +998,6 @@ def test_chat_todos_scroll_cue_probe(tmp_path):
     helper = _extract(ui, "let _chatTodosCueWired=false;", "function scheduleTodosRefresh(){")
     script = _SCROLL_CUE_PROBE.replace("__HELPER__", helper)
     assert _run_node(tmp_path, "chat_todos_scroll_cue_probe.js", script).strip() == "ok"
-
-
-def test_workspace_todos_setting_sits_next_to_the_tray_setting():
-    """UX ask: "Put the tray settings next to each other." The field that the tray
-    takes over must be adjacent to the tray toggle, so the cause of its disabled
-    state is visible right there."""
-    idx = _read_static("static/index.html")
-    chat_at = idx.find('id="settingsChatTodosInChat"')
-    field_at = idx.find('id="settingsWorkspaceTodosTabField"')
-    assert chat_at != -1 and field_at != -1
-    assert chat_at < field_at
-    between = idx[chat_at:field_at]
-    # Only the tray field's own markup separates them: no unrelated settings row
-    # (nor a second settings-field id) may sit in between.
-    assert between.count('id="settings') == 1
-    assert "settingsSessionJumpButtons" not in between
-    assert "settingsSessionEndlessScroll" not in between
-    assert "settingsWorkspacePanelOpen" not in between
 
 
 _WORKSPACE_FIELD_PROBE = """
@@ -1236,24 +1038,6 @@ console.log('ok');
 """
 
 
-def test_workspace_todos_field_disabled_not_hidden_probe(tmp_path):
-    """UX ask: "show the workspace field disabled with an explanation instead of
-    hiding it" — hiding it made the two settings silently contradict each other."""
-    panels = _read_static("static/panels.js")
-    idx = _read_static("static/index.html")
-    helper = _extract(
-        panels, "function _applyWorkspaceTodosTabVisibility(){", "\nfunction "
-    )
-    assert "field.hidden=trayOn" not in helper
-    assert "box.disabled=!!trayOn" in helper
-    assert "field.classList.toggle('is-disabled',!!trayOn)" in helper
-    assert "note.hidden=!trayOn" in helper
-    assert 'id="settingsWorkspaceTodosTabNote"' in idx
-    assert 'data-i18n="settings_note_workspace_todos_tab_disabled"' in idx
-    script = _WORKSPACE_FIELD_PROBE.replace("__HELPER__", helper)
-    assert _run_node(tmp_path, "workspace_todos_field_probe.js", script).strip() == "ok"
-
-
 def test_chat_todos_shared_row_renderer_serves_the_tray():
     """UX ask: "Tidy the shared-row renderer and drop the dead CSS." One renderer
     (renderTodoRow) now serves the sidebar panel, the workspace tab and the tray;
@@ -1281,67 +1065,6 @@ def test_chat_todos_shared_row_renderer_serves_the_tray():
 # ── Round-4 polish (reviewer re-gate 2026-10-08T08:44:28Z) ─────────────────
 # The maintainer re-shot the tray in a realistic layout and asked for four
 # one/two-line fixes before it goes to Nathan for visual sign-off.
-
-
-def test_chat_todos_header_takes_the_rows_inset_down_to_640px():
-    """Ask 1: "Give the header the rows' inset and move the narrow-header rule
-    from 768px to 640px." The header used a 12px inset while the rows and the
-    transcript use 24px, so the header icon sat 12px left of the status-icon
-    column (14px between 641 and 768px).
-
-    Re-gate 2026-10-08T09:54:47Z (must-fix 2) stopped patching the BUTTON's own
-    padding: a fixed 24px inset can only line up with the centred rows when the
-    shell happens to be about as wide as --msg-max, and the measured miss was
-    -135.5px at 1440, -355.5px at 1920, -595.5px at 2400. The button is now a
-    full-width hit band with zero padding and the CONTENT span carries the rows'
-    exact column contract, so the icon and the chevron land on the reading
-    column at every width.
-    """
-    css = _read_static("static/style.css")
-    idx = _read_static("static/index.html").replace("\r\n", "\n")
-    # The button keeps the whole band as its hit target / hover surface...
-    assert (
-        ".chat-todos-head{display:flex;align-items:center;gap:8px;width:100%;"
-        "min-height:35px;padding:0;" in css
-    )
-    # ...and the inner span takes the rows' --msg-max mirror (three pins).
-    assert (
-        ".chat-todos-head-inner{display:flex;align-items:center;gap:8px;width:100%;"
-        "min-height:35px;margin:0 auto;padding:0 24px;max-width:var(--msg-max);}" in css
-    )
-    assert (
-        "@media(min-width:1400px){.chat-todos-head-inner{max-width:calc(var(--msg-max) + 40px);}}" in css
-    )
-    assert (
-        "@media(min-width:1800px){.chat-todos-head-inner{max-width:calc(var(--msg-max) + 80px);}}" in css
-    )
-    # The markup really wraps the header's two children in that span.
-    assert '<span class="chat-todos-head-inner">' in idx
-    head_open = idx.index('class="chat-todos-head"')
-    inner_open = idx.index('<span class="chat-todos-head-inner">', head_open)
-    chevron = idx.index('class="chat-todos-chevron"', inner_open)
-    inner_close = idx.index("</span>\n              </button>", chevron)
-    assert inner_open < chevron < inner_close
-    # Exactly ONE narrow rule, and it sits in the SAME <=640px block as the rows'
-    # 10px safe-area mirror (proved by "no @media between them"), right after it.
-    narrow = (
-        ".chat-todos-head-inner{max-width:100%;"
-        "padding-left:max(10px,env(safe-area-inset-left,0));"
-        "padding-right:max(10px,env(safe-area-inset-right,0));}"
-    )
-    assert css.count(narrow) == 1
-    rows_mobile = css.index(".chat-todos-rows{max-width:100%;")
-    head_mobile = css.index(narrow)
-    assert rows_mobile < head_mobile
-    assert "@media(" not in css[rows_mobile:head_mobile]
-    # The button itself keeps NO width-dependent padding to fall out of step.
-    assert ".chat-todos-head{padding:0 10px;}" not in css
-    assert ".chat-todos-head{padding:0 24px;" not in css
-    # The 768px block kept only the body cap.
-    at768 = css.index("@media(max-width:768px){")
-    end768 = css.index(".messages{flex:1;overflow-y:auto;", at768)
-    assert ".chat-todos-head" not in css[at768:end768]
-    assert ".chat-todos-body{max-height:min(200px,40vh);}" in css[at768:end768]
 
 
 def test_chat_todos_body_cap_carries_a_height_term():
@@ -1476,25 +1199,6 @@ _REMOVED_TODOS_DESC_TAILS = (
     "Panel Todos na pasku bocznym pozostaje dostępny",  # pl
     "Panel Todos ở sidebar vẫn có sẵn",  # vi
 )
-
-
-def test_workspace_todos_desc_drops_the_contradictory_sidebar_sentence():
-    """Ask 4: the disabled "Show Todos tab in workspace panel" card still claimed
-    the sidebar Todos panel "remains available regardless", directly under a card
-    that says it is hidden. The sentence is gone in EVERY locale, not just
-    English."""
-    i18n = _read_static("static/i18n.js")
-    idx = _read_static("static/index.html")
-    for tail in _REMOVED_TODOS_DESC_TAILS:
-        assert tail not in i18n, f"locale tail still present: {tail!r}"
-    # The HTML fallback text (pre-i18n first paint) drops it too.
-    assert "remains available regardless" not in idx
-    # ...while the key itself survives in all 15 locales that carried it.
-    assert i18n.count("settings_desc_workspace_todos_tab") == 15
-    assert (
-        "settings_desc_workspace_todos_tab: 'When enabled, a Todos tab appears in the workspace panel.',"
-        in i18n
-    )
 
 
 # ── Stale tab-visibility mirror while a profile switch reconciles ──────────

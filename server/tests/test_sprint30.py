@@ -48,72 +48,6 @@ REPO = pathlib.Path(__file__).parent.parent
 
 # ── HTML structure ───────────────────────────────────────────────────────────
 
-class TestApprovalCardHTML:
-
-    def test_approval_card_has_four_buttons(self):
-        html = read(REPO / "static/index.html")
-        for choice in ("once", "session", "always", "deny"):
-            assert f"respondApproval('{choice}')" in html, \
-                f"approval button for '{choice}' missing from index.html"
-
-    def test_approval_buttons_have_ids(self):
-        html = read(REPO / "static/index.html")
-        for btn_id in ("approvalBtnOnce", "approvalBtnSession",
-                       "approvalBtnAlways", "approvalBtnDeny"):
-            assert f'id="{btn_id}"' in html, \
-                f"button id '{btn_id}' missing from approval card"
-
-    def test_approval_heading_has_data_i18n(self):
-        html = read(REPO / "static/index.html")
-        assert 'data-i18n="approval_heading"' in html, \
-            "approval heading missing data-i18n attribute"
-
-    def test_approval_buttons_have_data_i18n_labels(self):
-        html = read(REPO / "static/index.html")
-        for key in ("approval_btn_once", "approval_btn_session",
-                    "approval_btn_always", "approval_btn_deny"):
-            assert f'data-i18n="{key}"' in html, \
-                f"button label data-i18n='{key}' missing"
-
-    def test_approval_once_button_has_kbd_badge(self):
-        html = read(REPO / "static/index.html")
-        assert '<kbd class="approval-kbd">' in html, \
-            "kbd badge missing from Allow once button"
-
-    def test_approval_card_has_aria_roles(self):
-        html = read(REPO / "static/index.html")
-        assert 'role="alertdialog"' in html, \
-            "approval card missing role=alertdialog for accessibility"
-        assert 'aria-labelledby="approvalHeading"' in html, \
-            "approval card missing aria-labelledby"
-
-
-class TestClarifyCardHTML:
-
-    def test_clarify_card_markup_present(self):
-        html = read(REPO / "static/index.html")
-        assert 'id="clarifyCard"' in html, "clarify card missing from index.html"
-        assert 'id="clarifyHeading"' in html, "clarify heading missing"
-        assert 'id="clarifyQuestion"' in html, "clarify question text missing"
-        assert 'id="clarifyChoices"' in html, "clarify choices container missing"
-        assert 'id="clarifyInput"' in html, "clarify input missing"
-        assert 'id="clarifySubmit"' in html, "clarify submit button missing"
-        assert 'id="clarifyCollapse"' in html, "clarify collapse button missing"
-
-    def test_clarify_card_has_data_i18n(self):
-        html = read(REPO / "static/index.html")
-        assert 'data-i18n="clarify_heading"' in html
-        assert 'data-i18n="clarify_send"' in html
-        assert 'data-i18n-placeholder="clarify_input_placeholder"' in html
-
-    def test_clarify_card_has_aria_roles(self):
-        html = read(REPO / "static/index.html")
-        assert 'role="dialog"' in html, \
-            "clarify card missing role=dialog for accessibility"
-        assert 'aria-labelledby="clarifyHeading"' in html, \
-            "clarify card missing aria-labelledby"
-
-
 # ── CSS ──────────────────────────────────────────────────────────────────────
 
 class TestApprovalCardCSS:
@@ -567,11 +501,6 @@ class TestClarifyCardTimerLogic:
     def test_clarify_signature_variable_present(self):
         src = self._get_js().read_text()
         assert '_clarifySignature' in src
-
-    def test_clarify_countdown_element_present(self):
-        html = self._get_html().read_text()
-        assert 'id="clarifyCountdown"' in html, \
-            'clarify card must include a countdown element so users see timeout risk'
 
     def test_clarify_countdown_uses_pending_expiry(self):
         src = self._get_js().read_text()

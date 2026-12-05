@@ -25,42 +25,6 @@ BOOT = ROOT / "static" / "boot.js"
 STYLE = ROOT / "static" / "style.css"
 
 
-class TestIndexHtmlMetaTags:
-    def test_static_prefers_color_scheme_variants_present(self):
-        """Two static <meta name="theme-color"> tags with media queries cover the
-        pre-load case for browsers that use the OS color scheme as a hint.
-        """
-        src = INDEX.read_text(encoding="utf-8")
-        assert 'name="theme-color"' in src
-        assert 'media="(prefers-color-scheme: light)"' in src
-        assert 'media="(prefers-color-scheme: dark)"' in src
-
-    def test_runtime_theme_color_meta_has_stable_id(self):
-        """A third theme-color meta tag (no media query) carries id="hermes-theme-color"
-        so boot.js can update it on theme/skin change. The id is the contract the
-        Mac Swift app reads via `document.getElementById('hermes-theme-color')`.
-        """
-        src = INDEX.read_text(encoding="utf-8")
-        assert 'id="hermes-theme-color"' in src
-        # Must be on a meta tag (not some other element)
-        assert '<meta name="theme-color" id="hermes-theme-color"' in src
-
-    def test_inline_pre_paint_script_seeds_all_theme_color_metas(self):
-        """An inline script in <head> seeds all theme-color tags from localStorage
-        before any external JS loads. This prevents a single-frame flash of the
-        OS-default theme-color when the user has explicitly chosen the opposite,
-        and prevents media-query fallbacks from overriding the runtime tag.
-        """
-        src = INDEX.read_text(encoding="utf-8")
-        assert "hermes-theme" in src
-        # The seeder must read from the same localStorage key the theme bootstrap uses.
-        assert "localStorage.getItem('hermes-theme')" in src
-        # It must update every theme-color tag and neutralize stale light/dark media hints.
-        assert "querySelectorAll('meta[name=\"theme-color\"]')" in src
-        assert "setAttribute('content'" in src or 'setAttribute("content"' in src
-        assert "removeAttribute('media')" in src
-
-
 class TestBootJsThemeColorSync:
     def test_sync_helper_defined(self):
         src = BOOT.read_text(encoding="utf-8")

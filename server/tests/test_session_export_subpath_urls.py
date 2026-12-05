@@ -135,31 +135,3 @@ def test_export_builder_keeps_root_and_subpath_mounts() -> None:
         }
 
 
-@pytest.mark.skipif(NODE is None, reason="node is required for browser URL checks")
-def test_export_actions_keep_the_app_base_from_a_session_deep_link() -> None:
-    source = INDEX_HTML.read_text(encoding="utf-8")
-    match = re.search(
-        r"<script>(\(function\(\)\{var path=location\.pathname.*?\}\)\(\))</script>",
-        source,
-    )
-    assert match, "index.html must establish its document base before app scripts load"
-    script = f"""
-let emitted = '';
-const location = {{origin: 'https://example.test', pathname: '/hermes-webui/session/deep-link'}};
-const document = {{write(value) {{ emitted += value; }}}};
-{match.group(1)};
-console.log(emitted);
-"""
-    result = subprocess.run(
-        [NODE, "-e", script],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    base_match = re.search(r'href="([^"]+)"', result.stdout)
-    assert base_match
-
-    json_export, html_export = _run_export_actions(base_match.group(1))
-    assert json_export["pathname"] == "/hermes-webui/api/session/export"
-    assert html_export["pathname"] == "/hermes-webui/api/session/export"

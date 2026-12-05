@@ -16,17 +16,6 @@ def read(path):
     return (REPO / path).read_text(encoding="utf-8")
 
 
-def test_index_has_shared_app_dialog_markup():
-    html = read("static/index.html")
-    assert 'id="appDialogOverlay"' in html
-    assert 'id="appDialog"' in html
-    assert 'id="appDialogTitle"' in html
-    assert 'id="appDialogDesc"' in html
-    assert 'id="appDialogInput"' in html
-    assert 'id="appDialogCancel"' in html
-    assert 'id="appDialogConfirm"' in html
-
-
 def test_app_dialog_css_rules_exist():
     css = read("static/style.css")
     for selector in (

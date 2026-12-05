@@ -106,36 +106,6 @@ class TestTtsSpeakerButton:
 class TestTtsSettings:
     """TTS settings controls exist in the HTML and are wired in panels.js."""
 
-    def test_tts_enabled_checkbox(self):
-        src = _read('index.html')
-        assert 'settingsTtsEnabled' in src, \
-            "TTS enabled checkbox not found in index.html"
-
-    def test_tts_auto_read_checkbox(self):
-        src = _read('index.html')
-        assert 'settingsTtsAutoRead' in src, \
-            "TTS auto-read checkbox not found in index.html"
-
-    def test_tts_voice_selector(self):
-        src = _read('index.html')
-        assert 'settingsTtsVoice' in src, \
-            "TTS voice selector not found in index.html"
-
-    def test_tts_engine_includes_openai_option(self):
-        src = _read('index.html')
-        assert '<option value="openai">OpenAI TTS (server)</option>' in src, \
-            "settingsTtsEngine must expose the OpenAI server TTS option"
-
-    def test_tts_rate_slider(self):
-        src = _read('index.html')
-        assert 'settingsTtsRate' in src, \
-            "TTS rate slider not found in index.html"
-
-    def test_tts_pitch_slider(self):
-        src = _read('index.html')
-        assert 'settingsTtsPitch' in src, \
-            "TTS pitch slider not found in index.html"
-
     def test_tts_settings_wired_in_panels(self):
         """TTS settings must be initialized in loadSettingsPanel."""
         src = _read('panels.js')

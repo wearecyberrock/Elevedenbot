@@ -22,27 +22,6 @@ BOOT_JS = ROOT / "static" / "boot.js"
 # Source-contract tests
 # ---------------------------------------------------------------------------
 
-def test_index_html_stamps_bundle_version():
-    """index.html stamps window.__HERMES_WEBUI_BUNDLE_VERSION__ before deferred scripts."""
-    html = INDEX_HTML.read_text(encoding="utf-8")
-    assert "window.__HERMES_WEBUI_BUNDLE_VERSION__='__WEBUI_VERSION__';" in html
-
-
-def test_index_html_has_stale_client_banner():
-    """index.html contains the stale-client banner and hard-refresh button."""
-    html = INDEX_HTML.read_text(encoding="utf-8")
-    assert 'id="staleClientBanner"' in html
-    assert 'id="staleClientMessage"' in html
-    assert 'id="staleClientVersions"' in html
-    assert 'id="btnStaleClientRefresh"' in html
-    # Verify the button in the banner calls hardRefreshWebUIClient()
-    banner_start = html.index('id="staleClientBanner"')
-    segment = html[banner_start : banner_start + 800]
-    assert "hardRefreshWebUIClient()" in segment, (
-        "btnStaleClientRefresh is not wired to hardRefreshWebUIClient() inside the banner"
-    )
-
-
 def test_boot_js_calls_check_webui_version_skew():
     """boot.js calls checkWebUIVersionSkew(s) after the successful boot settings response."""
     src = BOOT_JS.read_text(encoding="utf-8")

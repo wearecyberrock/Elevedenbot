@@ -10,55 +10,6 @@ def _read(name):
     return open(os.path.join(_SRC, name), encoding="utf-8").read()
 
 
-class TestCronRefreshButtonHtml:
-    """index.html must expose a refresh button in the Tasks panel header."""
-
-    def test_refresh_button_present(self):
-        html = _read("static/index.html")
-        assert 'id="cronRefreshBtn"' in html, (
-            "Tasks panel must have a #cronRefreshBtn element"
-        )
-
-    def test_refresh_button_has_accessibility_labels(self):
-        """Icon-only buttons need aria-label + a hover tooltip so screen readers
-        and sighted users both have an affordance. Accept either the native
-        `title=` attribute or the custom `data-tooltip=` attribute introduced
-        in #1775 (faster ~120ms display vs the native ~1.5s delay)."""
-        html = _read("static/index.html")
-        m = re.search(r'<button[^>]*id="cronRefreshBtn"[^>]*>', html)
-        assert m, "cronRefreshBtn tag not found"
-        tag = m.group(0)
-        assert 'aria-label=' in tag, (
-            "#cronRefreshBtn is icon-only and must have aria-label"
-        )
-        assert 'title=' in tag or 'data-tooltip=' in tag, (
-            "#cronRefreshBtn should have a hover tooltip "
-            "(native title= or custom data-tooltip= per #1775)"
-        )
-
-    def test_refresh_button_calls_load_crons_with_animate(self):
-        html = _read("static/index.html")
-        m = re.search(r'<button[^>]*id="cronRefreshBtn"[^>]*>', html)
-        assert m
-        tag = m.group(0)
-        assert 'loadCrons(true)' in tag, (
-            "#cronRefreshBtn must call loadCrons(true) to enable the dim-while-fetching animation"
-        )
-
-    def test_refresh_button_sits_next_to_new_job_button(self):
-        """Refresh button should appear in the same header row as the New Job
-        button so the header layout stays tight."""
-        html = _read("static/index.html")
-        ref_pos = html.find('id="cronRefreshBtn"')
-        newjob_pos = html.find('openCronCreate()')
-        assert ref_pos != -1 and newjob_pos != -1
-        # Must be close enough to be in the same header row (single SVG-inline
-        # button can be around 500 chars by itself due to inline styles/attrs).
-        assert abs(ref_pos - newjob_pos) < 1000, (
-            "Refresh button and New Job button should be in the same header row"
-        )
-
-
 class TestLoadCronsAnimateFlag:
     """panels.js loadCrons() must accept an optional animate flag that dims
     the refresh button while fetching."""

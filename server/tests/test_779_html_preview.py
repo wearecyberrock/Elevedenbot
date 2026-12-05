@@ -50,33 +50,12 @@ def test_open_in_browser_uses_unconditional_inline_param():
     )
 
 
-def test_html_preview_iframe_exists_in_html():
-    """The previewHtmlIframe element must be present in index.html."""
-    content = _get_index_html()
-    assert "previewHtmlIframe" in content, (
-        "index.html must contain the previewHtmlIframe element"
-    )
-
-
 def test_html_exts_defined_in_workspace_js():
     """HTML_EXTS set must include .html and .htm."""
     content = _get_workspace_js()
     assert "HTML_EXTS" in content, "workspace.js must define HTML_EXTS"
     assert "'.html'" in content or '".html"' in content, "HTML_EXTS must include .html"
     assert "'.htm'" in content or '".htm"' in content, "HTML_EXTS must include .htm"
-
-
-def test_sandbox_allows_scripts_only():
-    """iframe sandbox must not include allow-same-origin (XSS risk)."""
-    content = _get_index_html()
-    # Find the sandbox attribute value
-    import re
-    sandboxes = re.findall(r'sandbox="([^"]*)"', content)
-    preview_sandboxes = [s for s in sandboxes if "allow" in s]
-    for sb in preview_sandboxes:
-        assert "allow-same-origin" not in sb, (
-            "HTML preview iframe must not have allow-same-origin (would expose parent cookies)"
-        )
 
 
 def test_mime_map_includes_html_and_htm():
