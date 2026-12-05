@@ -417,6 +417,20 @@ The engine assimilates anything, researches AI weekly, and learns from correctio
 - [ ] First real weekly report reviewed by the owner (after the deploy).
 - [ ] A Weekly tab in Notes or the Core that shows the latest report (small UI slice).
 
+## Assimilis Link (owner's order, 2026-12-05)
+
+One standard way for every Assimilis to connect: HES (phone), Assimilis Desktop and the Assimilis VPS. Desktop and
+VPS stay separate installs (rule 8); the link only lets them message each other and share what each one has.
+
+- [ ] One pairing code and one signed message format for every pair (phone ↔ Desktop, phone ↔ VPS, Desktop ↔ VPS),
+      built from the HES pairing that works today (device token, HMAC-signed messages, home network first, internet
+      as fallback). The Agent Bus peers (`server/api/agent_messenger.py`) move onto it.
+- [ ] **Shared AI models.** Any linked install can lend its models to another: HES's brain can run on the VPS's or
+      the Desktop's Assimilis, Desktop can use the VPS's models and the VPS can use the Desktop's, and a local model on
+      any of them (a phone's, a PC's) can serve the others. The owner picks per install which models it lends and
+      which it borrows.
+- [ ] Tests: pair each kind, send and verify signed messages, borrow a model across the link, refuse a revoked link.
+
 ## Later (one at a time, each polished first)
 Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)
 
