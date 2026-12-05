@@ -36,6 +36,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r server/requirements.txt pytest pytest-xdist cryptography
 
+      # Readable by every user, like /opt/assimilis on the server: some tests start a non-root worker from here.
+      - name: Make the checkout readable by unprivileged workers
+        run: |
+          d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+          sudo chmod -R o+rX "$GITHUB_WORKSPACE"
+
       # As root, like the server: the native launcher and the owner agent refuse to run otherwise.
       - name: Control plane (accounts, business, HES API)
         working-directory: controlplane
