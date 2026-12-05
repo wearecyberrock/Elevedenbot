@@ -124,8 +124,13 @@ test('the character has moods and hops beside the spot it works on', () => {
   for (const m of ['happy', 'surprised', 'concerned', 'determined', 'listening', 'speaking', 'sleepy']) assert.ok(main.includes(`mood('${m}'`) || main.includes(`'${m}'`), m);
   assert.match(main, /await hopTo\(/); assert.match(main, /hopBack\(\);/);
   assert.match(main, /if \(hopping\) return;/);
-  const html = fs.readFileSync(path.join(__dirname, '..', 'app', 'buddy.html'), 'utf8');
-  assert.match(html, /#buddy\[class\*="mood-"\]\s*(?:,[^{]+)?\{\s*animation:\s*none\s*!important;\s*\}/);
+  // The Roamies Companion takes the moods (and speaking) from main, and its engine honours reduced motion.
+  const buddy = fs.readFileSync(path.join(__dirname, '..', 'app', 'buddy.js'), 'utf8');
+  assert.match(buddy, /desk\.onMood\(setMood\)/);
+  assert.match(buddy, /onBuddySpeaking/);
+  assert.match(buddy, /window\.__buddyMood = \(\) => moodName/);
+  const core = fs.readFileSync(path.join(__dirname, '..', '..', 'roamies', 'showcase', 'roamies', 'core.js'), 'utf8');
+  assert.match(core, /prefers-reduced-motion: reduce/);
 });
 
 test('voice typing translate key: Left Shift with the chord marks it, and never spoils the chord', () => {

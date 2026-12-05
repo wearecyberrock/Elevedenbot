@@ -91,11 +91,15 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   const sync = require('../scripts/sync-brand');
   assert.ok(sync.FILES.includes('assimilis-buddy.js') && sync.FILES.includes('assimilis-app-icon-64.png'));
   assert.equal(sync.APP_ICON, 'assimilis-app-icon-512.png');                                  // the reference icon, not a logo frame
-  assert.ok(!sync.FILES.some((f) => /mascot/.test(f)));                                     // the icon and the eye only
+  assert.ok(!sync.FILES.some((f) => /mascot/.test(f)));                                     // no mascot
   assert.ok(fs.existsSync(path.join(sync.SRC, 'assimilis-buddy.js')));
   assert.ok(fs.statSync(path.join(ROOT, 'build', 'icon.png')).size > 10000);                // a real 512px installer icon
-  assert.match(read('app/buddy.html'), /eye\.js[\s\S]*buddy\.js/);                                 // the eye only (owner, 2026-11-15)
-  assert.ok(!/tentacle/i.test(read('app/buddy.html')));
+  // The character is the owner's pure Roamies Companion (wearecyberrock/clean-r-2, MIT; owner, 2026-12-04), not the
+  // eye ("No eye, no mascot", AGENTS.md): the Roamies engine loads first, then buddy.js boots it.
+  const buddyHtml = read('app/buddy.html');
+  assert.match(buddyHtml, /roamies\/core\.js[\s\S]*roamies\/12-sidekick\.js[\s\S]*buddy\.js/);
+  assert.ok(!/eye\.js|tentacle/i.test(buddyHtml));
+  assert.match(fs.readFileSync(path.join(ROOT, '..', 'roamies', 'LICENSE'), 'utf8'), /^MIT License/);
   const pkg = JSON.parse(read('package.json'));
   assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['@anthropic-ai/sdk', 'uiohook-napi', 'vosk-browser']);   // Claude SDK + key hook + wake word
   assert.equal(pkg.dependencies['@anthropic-ai/sdk'], '1.8.0');
@@ -106,7 +110,7 @@ test('the character is the shared brand buddy, not a copy, and no third-party ag
   assert.equal(pkg.build.publish, null);                                                     // CI publishes, not the builder
   assert.ok(fs.existsSync(path.join(ROOT, 'package-lock.json')));
   const all = ['main.js', 'preload.js', 'lib/core.js', 'lib/brain.js', 'lib/hands.js', '../server/static/brand/assimilis-eye.js', 'app/buddy.js', 'app/quick.js', 'app/setup.js'].map(read).join('\n');
-  assert.ok(!/roamies|gg-agent|AGPL/i.test(all));
+  assert.ok(!/gg-agent|AGPL/i.test(all));                                                   // Roamies is the owner's own MIT code
 });
 
 test('shortcuts: Ctrl+Shift+Space by default, the owner can change them, bad ones are refused', () => {
