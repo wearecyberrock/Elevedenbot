@@ -133,6 +133,11 @@ def _show(run: dict, status: str, *, thought: str = "", summary: str = "", outpu
             "thought": thought, "summary": summary, "output": output[:20000], "error": error,
             "source": run.get("source") or "agent-hub", "model": run.get("model") or "",
             "elapsed_ms": int(((run.get("finished") or time.time()) - (run.get("started") or run["created"])) * 1000),
+            # lineage: the Command Office ties a handed-on run to the pod that spawned it
+            "parent_step": run.get("parent") or "",
+            "parent_agent": run.get("from") if run.get("parent") else "",
+            "depth": int(run.get("depth") or 0),
+            "subagents": list(run.get("bots") or []),
         })
     except Exception as exc:
         logger.debug("hub live view: %s", exc)
@@ -205,8 +210,8 @@ def submit(agent: str, task: str, *, context: str = "", parent: str = "", from_a
         agent_id, reason = agent_delegation.choose_agent_for_task(task)
     else:
         agent_id = agent_registry.resolve_agent_id(raw) or ""
-        if not agent_id or not agent_registry.AGENT_BY_ID.get(agent_id, {}).get("delegatable"):
-            valid = ", ".join(a["id"] for a in agent_registry.AGENTS if a.get("delegatable"))
+        if not agent_id or not agent_registry.is_delegatable(agent_id):
+            valid = ", ".join(a["id"] for a in agent_registry.delegatable_agents())
             raise HubError(400, f"Unknown agent '{raw}'. Agents: {valid}")
     from_agent = str(from_agent or "").strip()[:40]
 
@@ -384,7 +389,7 @@ def retry(run_id: str) -> dict:
 def agents() -> list[dict]:
     """The agents a run can be handed to, with what they are for."""
     return [{"id": a["id"], "label": a["label"], "category": a["category"], "info": a.get("info", "")}
-            for a in agent_registry.AGENTS if a.get("delegatable")]
+            for a in agent_registry.delegatable_agents()]
 
 
 # ── one HTTP entry point ─────────────────────────────────────────────────────────────────────────────────────

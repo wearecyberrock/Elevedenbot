@@ -221,8 +221,11 @@ def test_a_main_object_starts_on_the_dashboard_with_assimiliss_functions_beside_
     m.mainAgent = 'b1'; buildMainBodyHtml(m); const brain = mainDashSideHtml(m, mainData.get('m1'));
     console.log(JSON.stringify({ defaultView, defaultBody, view: m.mainView, body, side, brain, sw: mainViewSwitchHtml(m) }));
     """)
-    assert out["defaultView"] == "office" and 'class="moffice-wrap"' in out["defaultBody"]
-    assert out["sw"].index("Command Office") < out["sw"].index("Dashboard") < out["sw"].index("Overview") < out["sw"].index("Deck")
+    # One Command Office only: it lives in the Delegation Hub. The Main Object opens on its Overview and links there.
+    assert out["defaultView"] == "overview" and 'class="main-grid' not in out["body"] and "main-grid" in out["defaultBody"]
+    assert "moffice" not in out["defaultBody"]
+    assert out["sw"].index("Overview") < out["sw"].index("Dashboard") < out["sw"].index("Deck") < out["sw"].index("Command Office")
+    assert "mainOpen('delegation')" in out["sw"]
     assert 'class="mdash' in out["body"] and "Security check found 1 issue: SSH" in out["body"]     # alerts above it
     side = out["side"]
     for heading in ("Money", "Agents and jobs", "Security", "Today's plan", "Connections", "Start from a template"):

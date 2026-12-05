@@ -814,3 +814,95 @@
     animation: none !important;
   }
 }
+
+/* ── Agent OS: engines bar, swarm counter, missions, Board, Routines (2026-12) ── */
+.dl-os {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0;
+  padding: 6px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(90deg, rgba(168, 85, 247, 0.07), rgba(34, 211, 238, 0.04));
+}
+.dl-engines { display: flex; flex-wrap: wrap; gap: 6px; }
+.dl-engine {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.03);
+  color: inherit; font: inherit; font-size: 11.5px; cursor: default;
+}
+.dl-engine small { opacity: 0.6; font-size: 10.5px; }
+.dl-engine:not(.is-ready) { cursor: pointer; opacity: 0.75; }
+.dl-engine-dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7280; flex: none; }
+.dl-engine.is-ready .dl-engine-dot, .dl-routine.is-idle .dl-engine-dot { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.8); }
+.dl-engine.is-sign-in .dl-engine-dot, .dl-routine.is-off .dl-engine-dot { background: #fbbf24; }
+.dl-routine.is-broken .dl-engine-dot { background: #f87171; box-shadow: 0 0 8px rgba(248, 113, 113, 0.7); }
+.dl-routine.is-running .dl-engine-dot { background: #22d3ee; box-shadow: 0 0 10px rgba(34, 211, 238, 0.9); animation: dlPulse 1.4s ease-in-out infinite; }
+.dl-swarm { font-size: 11.5px; color: rgba(240, 236, 250, 0.7); white-space: nowrap; }
+.dl-swarm b { color: #f0ecfa; font-variant-numeric: tabular-nums; }
+.dl-swarm b.on { color: #34d399; text-shadow: 0 0 8px rgba(52, 211, 153, 0.6); }
+.dl-swarm span { opacity: 0.4; margin: 0 2px; }
+
+.dl-missions { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.dl-mission {
+  padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(168, 85, 247, 0.35);
+  background: rgba(168, 85, 247, 0.1); color: inherit; font: inherit; font-size: 11px; cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.dl-mission:hover { background: rgba(168, 85, 247, 0.22); border-color: rgba(192, 132, 252, 0.7); }
+.dl-goal-toggle { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; white-space: nowrap; cursor: pointer; }
+.dl-goal-toggle input { accent-color: #a855f7; }
+
+.dl-panel { flex: 1 1 auto; min-height: 0; flex-direction: column; gap: 8px; padding: 10px 12px; overflow: auto; }
+.dl-panel-empty, .dl-col-empty { opacity: 0.55; font-size: 11.5px; padding: 8px 2px; margin: 0; }
+.dl-panel-foot { opacity: 0.5; font-size: 11px; margin: 4px 0 0; }
+.dl-board-add { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.dl-board-add .dl-input { flex: 1 1 240px; min-width: 0; }
+.dl-cols { display: grid; grid-template-columns: repeat(4, minmax(150px, 1fr)); gap: 8px; align-items: start; }
+@container (max-width: 640px) { .dl-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 720px) { .dl-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dl-col {
+  border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 7px;
+  background: rgba(18, 16, 36, 0.55); min-height: 90px;
+}
+.dl-col h5 { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.8; display: flex; justify-content: space-between; }
+.dl-col h5 span { opacity: 0.6; font-variant-numeric: tabular-nums; }
+.dl-col.is-running { border-color: rgba(34, 211, 238, 0.35); box-shadow: inset 0 0 18px rgba(34, 211, 238, 0.06); }
+.dl-col.is-failed { border-color: rgba(248, 113, 113, 0.3); }
+.dl-card {
+  border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 8px; padding: 7px 8px; margin-bottom: 6px;
+  background: rgba(255, 255, 255, 0.035);
+}
+.dl-card.is-running { border-color: rgba(34, 211, 238, 0.45); }
+.dl-card-title { margin: 0 0 5px; font-size: 12px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.dl-card-meta { display: flex; gap: 5px; flex-wrap: wrap; }
+.dl-card-agent, .dl-card-goal {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ag, #a855f7) 55%, transparent); color: var(--ag, #c084fc);
+}
+.dl-card-goal { --ag: #fbbf24; }
+.dl-card-goal.met { --ag: #34d399; }
+.dl-card-note { margin: 5px 0 0; font-size: 11px; opacity: 0.75; overflow-wrap: anywhere; }
+.dl-card-note.bad { color: #fca5a5; opacity: 1; }
+.dl-card-acts { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+
+.dl-routines-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dl-routines-head span { opacity: 0.6; font-size: 11.5px; }
+.dl-routines { display: flex; flex-direction: column; gap: 5px; }
+.dl-routine {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto auto; gap: 10px; align-items: center;
+  padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(18, 16, 36, 0.55);
+}
+.dl-routine-main { display: flex; flex-direction: column; min-width: 0; }
+.dl-routine-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-routine-main span, .dl-routine-when { font-size: 11px; opacity: 0.6; white-space: nowrap; }
+.dl-routine-state { font-size: 11px; }
+.dl-routine.is-broken .dl-routine-state { color: #fca5a5; }
+@media (max-width: 720px) { .dl-routine { grid-template-columns: auto minmax(0, 1fr) auto; } .dl-routine-when { display: none; } }
+
+:root[data-core-theme="graphite"] .dl-os { background: transparent; }
+:root[data-core-theme="graphite"] .dl-engine.is-ready .dl-engine-dot,
+:root[data-core-theme="graphite"] .dl-routine .dl-engine-dot,
+:root[data-core-theme="graphite"] .dl-swarm b.on { box-shadow: none; text-shadow: none; }
+:root[data-core-theme="graphite"] .dl-mission { border-color: var(--gr-line, #3a3f47); background: transparent; }
+:root[data-core-theme="graphite"] .dl-col, :root[data-core-theme="graphite"] .dl-routine { background: transparent; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dl-routine.is-running .dl-engine-dot { animation: none !important; }
+  .dl-mission { transition: none; }
+}

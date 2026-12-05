@@ -15032,20 +15032,10 @@ Combine it into one answer for the owner: what the team found, the one decision 
   function mainCard(title, icon, body, wide) {
     return `<section class="main-card${wide ? ' wide' : ''}"><h4>${svgIcon(icon, 13)}${escHtml(title)}</h4>${body}</section>`;
   }
-  function mainOfficeHtml(obj) {
-    const id = escHtml(obj.id);
-    if (typeof setTimeout === 'function') setTimeout(() => mainOfficeMount(obj), 0);
-    return `<div class="moffice-wrap" id="moffice-host-${id}" style="flex:1 1 auto;min-height:540px;display:flex;flex-direction:column;"></div>`;
-  }
-  function mainOfficeMount(obj) {
-    if (typeof document === 'undefined' || !document.getElementById) return;
-    const host = document.getElementById('moffice-host-' + obj.id);
-    if (!host || !window.AssimilisCommandOffice) return;
-    window.AssimilisCommandOffice.mount(host, { id: 'main:' + obj.id });
-  }
   function buildMainBodyHtml(obj) {
-    // Assimilis V4: Holographic AI Command Office is the default Main Object view (with Dashboard, Overview & Deck tabs).
-    if (obj.mainView === undefined) obj.mainView = 'office';
+    // The Command Office lives in one place only: the Delegation Hub. The Main Object opens on its Overview, and a
+    // canvas saved with the old 'office' view opens there too.
+    if (obj.mainView === undefined || obj.mainView === 'office') obj.mainView = 'overview';
     const d = mainData.get(obj.id);
     if (!d || (!d._loading && d._at && Date.now() - d._at > MAIN_STALE_MS)) setTimeout(() => mainRefresh(obj), 0);
     const ready = d && !d._error && d.at;
@@ -15096,7 +15086,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         ${mainViewSwitchHtml(obj)}
         <button class="o-btn" title="Refresh" aria-label="Refresh the Main Object" onclick="AssimilisWorld.mainRefresh('${jsStr(obj.id)}')">${svgIcon('history', 13)}</button></div>
       ${alerts ? `<div class="main-alerts" role="status">${alerts}</div>` : ''}
-      ${obj.mainView === 'office' ? mainOfficeHtml(obj) + '</div>' : obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : obj.mainView === 'deck' ? mainDeckHtml(obj, d) + '</div>' : ''}${obj.mainView === 'office' || obj.mainView === 'agents' || obj.mainView === 'deck' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
+      ${obj.mainView === 'agents' ? mainDashHtml(obj, d) + '</div>' : obj.mainView === 'deck' ? mainDeckHtml(obj, d) + '</div>' : ''}${obj.mainView === 'agents' || obj.mainView === 'deck' ? '' : `<form class="main-chat" onsubmit="event.preventDefault();AssimilisWorld.mainAsk(this)"><input class="o-input" name="q" maxlength="4000" autocomplete="off" placeholder="Ask Assimilis, or say what to build: &quot;set up a restaurant&quot;" aria-label="Ask Assimilis"><label class="main-doit" title="Assimilis builds and changes the canvas itself (objects, wires, templates). Undo takes a build back in one step."><input type="checkbox" name="doit" ${mainDoIt() ? 'checked' : ''} onchange="AssimilisWorld.mainDoIt(this.checked)">Do it for me</label><button class="o-btn go" type="submit">${svgIcon('send', 13)}Send</button></form>
       <div class="o-scroll main-grid">
         ${mainCard('Money', 'trend', money)}
         ${mainCard('Agents and tasks', 'nodes', agents)}
@@ -15121,9 +15111,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
   const MAIN_SOURCE_WORDS = { chat: 'Chats from before agent tracking', desktop: 'Desktop', agent: 'Agents', whatsapp: 'WhatsApp',
     automation: 'Automations', phone: 'Phone', other: 'Other' };
   function mainViewSwitchHtml(obj) {
-    const v = obj.mainView === 'office' || obj.mainView === 'agents' || obj.mainView === 'deck' ? obj.mainView : 'overview';
+    const v = obj.mainView === 'agents' || obj.mainView === 'deck' ? obj.mainView : 'overview';
     const b = (key, label, icon) => `<button type="button" class="${v === key ? 'on' : ''}" aria-pressed="${v === key}" onclick="AssimilisWorld.mainView('${jsStr(obj.id)}','${jsStr(key)}')">${svgIcon(icon, 12)}${label}</button>`;
-    return `<div class="main-views" role="group" aria-label="Main Object view">${b('office', 'Command Office', 'nodes')}${b('agents', 'Dashboard', 'crew')}${b('overview', 'Overview', 'grid')}${b('deck', 'Deck', 'gauge')}</div>`;
+    return `<div class="main-views" role="group" aria-label="Main Object view">${b('overview', 'Overview', 'grid')}${b('agents', 'Dashboard', 'crew')}${b('deck', 'Deck', 'gauge')}<button type="button" class="main-office-link" title="The Command Office lives in the Delegation Hub" onclick="AssimilisWorld.mainOpen('delegation')">${svgIcon('nodes', 12)}Command Office ↗</button></div>`;
   }
   function mainLastTs(o) { const m = (o.messages || [])[(o.messages || []).length - 1]; return (m && m.ts) || 0; }
   function mainAgentBrains() {
@@ -33650,7 +33640,8 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
     mainView(objId, view) {
       const o = getObject(objId); if (!o || o.type !== 'main') return;
-      o.mainView = view === 'office' || view === 'agents' || view === 'deck' ? view : 'overview';
+      if (view === 'office') { AssimilisWorld.mainOpen('delegation'); return; } // the office is the Delegation Hub's
+      o.mainView = view === 'agents' || view === 'deck' ? view : 'overview';
       refreshObjectBody(objId); saveWorld(); depthSync();
       if (o.mainView === 'agents') { const log = document.getElementById('mdash-log-' + objId); if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; } }
     },

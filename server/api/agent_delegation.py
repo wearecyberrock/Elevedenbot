@@ -225,7 +225,20 @@ def _emit(event_type: str, data: dict[str, Any]) -> dict[str, Any]:
                 dead.append(q)
         for q in dead:
             _SUBSCRIBERS.discard(q)
+    if event_type == "run.completed" and isinstance(data, dict):
+        _board_after(data)
     return ev
+
+
+def _board_after(run: dict[str, Any]) -> None:
+    """A run ended: the Board settles its card and pulls the next task (api/delegation_board.py), off this thread."""
+    def go() -> None:
+        try:
+            from api import delegation_board
+            delegation_board.on_run_completed(run)
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("board after run: %s", exc)
+    threading.Thread(target=go, name="assimilis-board", daemon=True).start()
 
 
 def subscribe() -> queue.Queue[dict[str, Any]]:
@@ -309,7 +322,18 @@ def get_live_state(limit: int = 20) -> dict[str, Any]:
         "timeline": timeline,
         "airlock": airlock,
         "emergency_stopped": emergency,
+        "engines": _engines(),
+        "crews": {k: list(v) for k, v in MULTI_BOT_ROLES.items()},
     }
+
+
+def _engines() -> list[dict[str, Any]]:
+    """The engines bar: Hermes, OpenCode and the coding CLIs on this machine (api/cli_engines.py)."""
+    try:
+        from api import cli_engines
+        return cli_engines.status()
+    except Exception:
+        return []
 
 
 # ── Thought & Summary Parsing ────────────────────────────────────────────────
@@ -375,6 +399,12 @@ def _summarize_text(text: str, max_len: int = 220) -> str:
 def choose_agent_for_task(task: str) -> tuple[str, str]:
     """Classify a free-form task and return (canonical_agent_id, reason) using ONLY real Agents."""
     s = f" {str(task or '').lower()} "
+    # A coding CLI named in the task goes straight to it when it is on this machine (api/cli_engines.py).
+    from api import cli_engines
+    for aid, pat, label in (("claude", r"\b(claude\s*code|claude)\b", "Claude Code"), ("codex", r"\bcodex\b", "Codex"),
+                            ("antigravity", r"\b(antigravity|agy)\b", "Antigravity")):
+        if re.search(pat, s) and cli_engines.is_ready(aid):
+            return aid, f"Asked for {label}, which is installed and signed in on this machine"
     if re.search(r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b", s):
         return "t3code", "Multi-CLI coding session routed to T3 Code"
     if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign|image|video|comic|storyboard|hologram|3d\s+model)\b", s):
@@ -403,14 +433,14 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
     def _add(aid: str, task_text: str, reason: str) -> None:
         if aid in seen or aid not in agent_registry.AGENT_BY_ID:
             return
-        if not agent_registry.AGENT_BY_ID[aid].get("delegatable"):
+        if not agent_registry.is_delegatable(aid):
             return
         seen.add(aid)
         subtasks.append({"agent": aid, "task": task_text, "reason": reason})
 
     # Explicit mentions of real agents by name/alias
-    for a in agent_registry.AGENTS:
-        if not a.get("delegatable") or a["id"] == "hermes":
+    for a in agent_registry.delegatable_agents():
+        if a["id"] == "hermes":
             continue
         names = [a["id"], a["label"].lower()]
         for n in names:
@@ -475,7 +505,7 @@ def _plan_with_manager(
         clean_agents: list[str] = []
         for raw in preferred_agents:
             rid = agent_registry.resolve_agent_id(str(raw or ""))
-            if rid and rid not in clean_agents and agent_registry.AGENT_BY_ID[rid].get("delegatable"):
+            if rid and rid not in clean_agents and agent_registry.is_delegatable(rid):
                 clean_agents.append(rid)
         if clean_agents:
             mgr_label = agent_registry.AGENT_BY_ID.get(manager_id, {}).get("label", manager_id)
@@ -511,8 +541,7 @@ def _plan_with_manager(
         mgr_model = _effective_model_for(manager_id, override=model_override)
         roster_lines = [
             f"- {a['id']} ({a['label']}, {a['category_label']}): {a['info']}"
-            for a in agent_registry.AGENTS
-            if a.get("delegatable")
+            for a in agent_registry.delegatable_agents()
         ]
         planner_sys = (
             f"You are {mgr_spec['label']}, currently acting as the Assimilis Delegation Manager.\n"
@@ -541,7 +570,7 @@ def _plan_with_manager(
                         continue
                     aid = agent_registry.resolve_agent_id(str(item.get("agent") or ""))
                     t_txt = str(item.get("task") or "").strip()
-                    if aid and t_txt and aid not in seen and agent_registry.AGENT_BY_ID[aid].get("delegatable"):
+                    if aid and t_txt and aid not in seen and agent_registry.is_delegatable(aid):
                         seen.add(aid)
                         valid_subs.append({
                             "agent": aid,
@@ -692,6 +721,7 @@ def _execute_single_agent(
     on_thought: Any = None,
     on_delta: Any = None,
     run_id: str = "",
+    workdir: str = "",
 ) -> dict[str, Any]:
     """Run one agent's REAL runtime (api/agent_runtimes.py) and return a partial result dict.
 
@@ -717,6 +747,8 @@ def _execute_single_agent(
     }
     if callable(on_delta):
         run_kwargs["on_delta"] = on_delta
+    if workdir:
+        run_kwargs["workdir"] = workdir
     try:
         out = agent_runtimes.run(
             agent_id,
@@ -747,8 +779,11 @@ def orchestrate_run(
     source: str = "delegation-object",
     show_panel: bool = False,
     wait: bool = False,
+    workdir: str = "",
 ) -> tuple[dict[str, Any], int]:
     """Start a live, manager-led multi-agent delegation run.
+
+    ``workdir``: the folder every agent on the run works in (a Board card's ICM workspace); default, one per run.
 
     Streams real-time thoughts, status, and work summaries for the Manager and every
     delegated specialist agent over the live SSE bus. Returns immediately (HTTP 202)
@@ -777,6 +812,7 @@ def orchestrate_run(
         "id": run_id,
         "prompt": clean_prompt,
         "source": str(source or "delegation-object"),
+        "workdir": str(workdir or ""),
         "manager": mgr_id,
         "manager_label": mgr_spec["label"],
         "manager_icon": mgr_spec.get("icon") or mgr_id,
@@ -911,6 +947,8 @@ def orchestrate_run(
                         structured_thoughts=True,
                         on_thought=_on_thought,
                         on_delta=_on_delta,
+                        run_id=run_id,
+                        workdir=str(workdir or ""),
                     )
                     raw_text = str(raw_res.get("text") or "").strip()
                     thought_txt, summary_txt, clean_output = _extract_thought_and_summary(
@@ -1068,7 +1106,7 @@ def delegate(
     else:
         resolved = agent_registry.resolve_agent_id(raw_agent)
         if not resolved:
-            valid = ", ".join(a["id"] for a in agent_registry.AGENTS if a.get("delegatable"))
+            valid = ", ".join(a["id"] for a in agent_registry.delegatable_agents())
             return {"ok": False, "error": f"Unknown agent '{raw_agent}'. Available agents: {valid}"}, 400
         agent_id = resolved
 
@@ -1257,6 +1295,28 @@ def delegate(
 
 # ── External / Client-Side Delegation Telemetry Bridge ───────────────────────
 
+def _lineage(body: dict[str, Any], agent_id: str) -> dict[str, Any]:
+    """Who spawned this step: the parent step and agent, and the subagent(s) it runs as.
+
+    ``subagent`` names a worker that is not an agent of its own (a Hermes subagent, a Bot HQ bot); ``subagents``
+    lists the crew a multi-bot agent is running. The Command Office draws both as satellites of the parent's pod.
+    """
+    parent_agent = agent_registry.resolve_agent_id(str(body.get("parent_agent") or "").strip()) or ""
+    raw = body.get("subagents")
+    crew = [str(x).strip()[:40] for x in raw if str(x).strip()][:12] if isinstance(raw, list) else []
+    try:
+        depth = max(0, min(9, int(body.get("depth") or 0)))
+    except (TypeError, ValueError):
+        depth = 0
+    return {
+        "parent_step": str(body.get("parent_step") or "").strip()[:80],
+        "parent_agent": parent_agent,
+        "subagent": str(body.get("subagent") or "").strip()[:60],
+        "subagents": crew,
+        "depth": depth,
+    }
+
+
 def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
     """Let any Assimilis chat (Canvas AI, OpenCode, Bot HQ, Hermes subagents) publish
     live delegation status, thoughts, and summaries into the Delegation Object stream."""
@@ -1264,7 +1324,13 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         return {"ok": False, "error": "body must be a JSON object"}, 400
 
     raw_agent = str(body.get("agent") or "").strip()
-    agent_id = agent_registry.resolve_agent_id(raw_agent) or "hermes"
+    agent_id = agent_registry.resolve_agent_id(raw_agent) or ""
+    if not agent_id:
+        # Not an agent of its own: a subagent working for its parent (or Hermes when no parent is named).
+        agent_id = agent_registry.resolve_agent_id(str(body.get("parent_agent") or "").strip()) or "hermes"
+        if raw_agent and not body.get("subagent"):
+            body = {**body, "subagent": raw_agent}
+    lineage = _lineage(body, agent_id)
     spec = agent_registry.AGENT_BY_ID[agent_id]
     mgr_id = agent_registry.resolve_agent_id(str(body.get("manager") or body.get("delegated_by") or "")) or get_manager()
     if mgr_id not in agent_registry.AGENT_BY_ID:
@@ -1311,6 +1377,7 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
             "ok": status != "error",
             "error": str(body.get("error") or ""),
             "elapsed_ms": int(body.get("elapsed_ms") or 0),
+            **lineage,
         }
         run_obj = {
             "id": run_id,
@@ -1360,6 +1427,7 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 "ok": status != "error",
                 "error": str(body.get("error") or ""),
                 "elapsed_ms": int(body.get("elapsed_ms") or 0),
+                **lineage,
             }
             with _BUS_LOCK:
                 run_obj.setdefault("steps", []).append(new_step)
@@ -1386,6 +1454,8 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 upd["error"] = str(body["error"])[:400]
             if body.get("elapsed_ms"):
                 upd["elapsed_ms"] = int(body["elapsed_ms"])
+            if lineage["subagents"]:
+                upd["subagents"] = lineage["subagents"]
             updated = _update_step(run_obj, step_id, **upd)
             if status in ("done", "error") or summary:
                 _emit("agent.summary", {"run_id": run_id, **(updated or {})})
@@ -1468,10 +1538,10 @@ def relay_run(
         chain: list[str] = [mgr_id]
         for raw in agents:
             aid = agent_registry.resolve_agent_id(str(raw or ""))
-            if aid and aid not in chain and agent_registry.AGENT_BY_ID.get(aid, {}).get("delegatable"):
+            if aid and aid not in chain and agent_registry.is_delegatable(aid):
                 chain.append(aid)
     else:
-        others = [a["id"] for a in agent_registry.AGENTS if a.get("delegatable") and a["id"] != mgr_id]
+        others = [a["id"] for a in agent_registry.delegatable_agents() and a["id"] != mgr_id]
         chain = [mgr_id, *others]
 
     relay_id = "relay_" + uuid.uuid4().hex[:10]
@@ -1873,7 +1943,7 @@ def manager_standup(question: str = "") -> tuple[dict[str, Any], int]:
         )
         b1 = f"Active Work ({len(active)} run{'s' if len(active) != 1 else ''}, {len(working_steps)} pod{'s' if len(working_steps) != 1 else ''}): {active_desc}."
     else:
-        b1 = f"Active Work: All {len(agent_registry.AGENTS)} agent pods are currently idle and standing by under {mgr_spec['label']}."
+        b1 = f"Active Work: All {len(agent_registry.delegatable_agents())} agent pods are currently idle and standing by under {mgr_spec['label']}."
 
     # Bullet 2: Recent completions / momentum
     if recent_done:

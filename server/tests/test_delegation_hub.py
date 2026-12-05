@@ -26,7 +26,9 @@ def _drain_events(sub_q: queue.Queue) -> list[dict]:
     return out
 
 
-def test_every_agent_has_icon_and_accent_for_delegation_roster():
+def test_every_agent_has_icon_and_accent_for_delegation_roster(monkeypatch):
+    from api import cli_engines
+    monkeypatch.setattr(cli_engines, "detect", lambda force=False: {})   # no coding CLIs on this machine
     reg = agent_registry.list_registry(include_live=False)
     assert reg["total"] == 8
     agent_ids = {a["id"] for a in reg["agents"]}

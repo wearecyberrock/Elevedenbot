@@ -213,7 +213,8 @@ class TestHolographicCommandOffice(unittest.TestCase):
         self.assertIn("assimilis-command-office.js", notes_html)
         self.assertIn("assimilis-command-office.css", notes_html)
         self.assertIn("assimilis-command-office.js", shell_html)
-        self.assertIn("mainOfficeHtml", notes_js)
+        self.assertNotIn("mainOfficeHtml", notes_js)          # one Command Office: the Delegation Hub's
+        self.assertIn("mainOpen('delegation')", notes_js)
         self.assertIn("openMemoryUri", notes_js)
         self.assertIn("AssimilisCommandOffice", deleg_js)
 

@@ -151,6 +151,10 @@
     manager: 'hermes',
     agents: FALLBACK_AGENTS.slice(),
     runs: [],          // newest first
+    engines: [],       // Hermes, OpenCode and the coding CLIs on this machine (api/cli_engines.py)
+    board: null,       // the Board: { columns: {todo, running, done, failed}, counts }
+    routines: null,    // scheduled jobs from the Main Object's deck
+    boardAt: 0,
     selectedRunId: '', // empty = always follow newest run
     es: null,
     reconnectTimer: null,
@@ -197,6 +201,7 @@
       if (payload.manager) store.manager = payload.manager;
       if (Array.isArray(payload.agents) && payload.agents.length) store.agents = payload.agents;
       if (Array.isArray(payload.runs)) store.runs = payload.runs;
+      if (Array.isArray(payload.engines)) store.engines = payload.engines;
       renderAll();
       return;
     }
@@ -273,6 +278,7 @@
     }
     if (type === 'run.completed') {
       upsertRun(d);
+      if (d.source === 'board' || boardHasRun(d.id)) setTimeout(() => fetchBoard(), 400); // its card moves, the next starts
       renderAll();
       // Propagate downstream in Canvas if a Canvas Delegation Object is mounted
       views.forEach((v) => {
@@ -414,7 +420,9 @@
     return `
       <div class="dl-root" data-dl-view="${esc(view.id)}">
         <div class="dl-head" data-dl-head></div>
+        <div class="dl-os" data-dl-os></div>
         <div class="dl-office-host" data-dl-office style="flex:1 1 auto;min-height:520px;display:none;flex-direction:column;"></div>
+        <div class="dl-panel" data-dl-panel style="display:none"></div>
         <div class="dl-roster-sec" data-dl-feed-sec>
           <div class="dl-roster-bar">
             <div class="dl-cat-tabs" data-dl-cats></div>
@@ -432,7 +440,11 @@
               <select class="dl-target-select" data-dl-pin aria-label="Delegation routing mode"></select>
             </label>
           </div>
+          <div class="dl-missions" data-dl-missions>${missionsHtml()}</div>
           <div class="dl-composer-row">
+            <label class="dl-goal-toggle" title="Goal mode: the task goes on the Board and the agents keep working, round after round, until it is done">
+              <input type="checkbox" data-dl-goal> Goal
+            </label>
             <textarea class="dl-input" data-dl-input rows="1" placeholder="Ask ${esc(mgr.label)} to plan &amp; delegate across your agents…" aria-label="Delegation prompt"></textarea>
             <button type="submit" class="dl-send-btn" data-dl-send>Delegate</button>
           </div>
@@ -467,9 +479,8 @@
           + `<button type="button" class="dl-btn-sm" data-dl-act="close-hud" aria-label="Close Delegation Hub">×</button>`
         : `<button type="button" class="dl-btn-sm" data-dl-act="refresh" title="Refresh live state">Refresh</button>`;
 
-      const viewToggle = window.AssimilisCommandOffice
-        ? `<div class="dl-view-switch" role="group" aria-label="Delegation view"><button type="button" class="${view.displayMode === 'office' ? 'on' : ''}" data-dl-mode="office">Office</button><button type="button" class="${view.displayMode !== 'office' ? 'on' : ''}" data-dl-mode="feed">Feed</button></div>`
-        : '';
+      const modeBtn = (key, label) => `<button type="button" class="${view.displayMode === key ? 'on' : ''}" aria-pressed="${view.displayMode === key}" data-dl-mode="${key}">${label}</button>`;
+      const viewToggle = `<div class="dl-view-switch" role="group" aria-label="Delegation view">${window.AssimilisCommandOffice ? modeBtn('office', 'Office') : ''}${modeBtn('feed', 'Feed')}${modeBtn('board', 'Board')}${modeBtn('routines', 'Routines')}</div>`;
       headEl.innerHTML = `
         <div class="dl-title-wrap">
           <span class="dl-title-ico">${agentIconSvg('hub', 14)}</span>
@@ -490,13 +501,23 @@
       `;
     }
 
-    // 1b. Holographic Command Office vs Feed toggle
+    // 1a. The Agent OS strip: engines (green = can work now) and the swarm counter, in every view
+    const osEl = root.querySelector('[data-dl-os]');
+    if (osEl) osEl.innerHTML = osStripHtml();
+
+    // 1b. Holographic Command Office, Feed, Board or Routines
     const officeHost = root.querySelector('[data-dl-office]');
+    const panelEl = root.querySelector('[data-dl-panel]');
     const feedEls = root.querySelectorAll('[data-dl-feed-sec]');
     const useOffice = view.displayMode === 'office' && !!window.AssimilisCommandOffice;
+    const usePanel = view.displayMode === 'board' || view.displayMode === 'routines';
+    if (panelEl) {
+      panelEl.style.display = usePanel ? 'flex' : 'none';
+      if (usePanel) renderPanel(view, panelEl);
+    }
     if (officeHost) {
       officeHost.style.display = useOffice ? 'flex' : 'none';
-      feedEls.forEach((el) => { el.style.display = useOffice ? 'none' : ''; });
+      feedEls.forEach((el) => { el.style.display = useOffice || usePanel ? 'none' : ''; });
       if (useOffice && !view.officeMounted) {
         window.AssimilisCommandOffice.mount(officeHost, { id: 'dl:' + view.id });
         view.officeMounted = true;
@@ -506,7 +527,7 @@
         view.officeMounted = false;
       }
     }
-    if (useOffice) return;
+    if (useOffice || usePanel) return;
 
     // 2. Category tabs
     const catsEl = root.querySelector('[data-dl-cats]');
@@ -715,6 +736,157 @@
     if (sendBtn) sendBtn.disabled = !!view.sending;
   }
 
+  // ── Agent OS: engines, swarm counter, Board, Routines, missions ─────────────
+  const MISSIONS = [
+    { label: 'Build', text: 'Plan and build this end to end, with tests, and show me it working: ' },
+    { label: 'Fix', text: 'Find the cause of this problem, fix it and prove it is fixed: ' },
+    { label: 'Research', text: 'Research this and give me a short brief with sources: ' },
+    { label: 'Make money', text: 'Find one realistic way to earn from this in the next 7 days and do the first step: ' },
+    { label: 'Study', text: 'Teach me this step by step, then quiz me: ' },
+    { label: 'Ship', text: 'Review, test and get this ready to ship. List anything that blocks it: ' }
+  ];
+  const ENGINE_WORDS = { ready: 'ready', 'sign-in': 'sign in', missing: 'not installed' };
+
+  function missionsHtml() {
+    return MISSIONS.map((m, i) => `<button type="button" class="dl-mission" data-dl-mission="${i}" title="${esc(m.text)}">${esc(m.label)}</button>`).join('');
+  }
+
+  function isToday(at) {
+    const t = typeof at === 'number' ? at * (at < 1e12 ? 1000 : 1) : Date.parse(at || '');
+    if (!t) return false;
+    const d = new Date(t), n = new Date();
+    return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  }
+
+  function swarmCounts() {
+    const live = activeRuns();
+    let working = 0;
+    live.forEach((r) => (r.steps || []).forEach((st) => { if (['running', 'working', 'thinking'].includes(st.status)) working += 1; }));
+    const done = store.runs.filter((r) => r.status === 'done' && isToday(r.completed_at)).length;
+    const waiting = store.board && store.board.counts ? store.board.counts.todo || 0 : 0;
+    return { working, live: live.length, done, waiting };
+  }
+
+  function osStripHtml() {
+    const engines = store.engines.length ? store.engines : [{ id: 'hermes', label: 'Hermes', state: 'ready', note: 'The engine every agent runs through' }];
+    const dots = engines.map((e) => `<button type="button" class="dl-engine is-${esc(e.state)}" data-dl-engine="${esc(e.id)}" data-dl-state="${esc(e.state)}" title="${esc(e.label)}: ${esc(e.note || ENGINE_WORDS[e.state] || '')}"><i class="dl-engine-dot"></i>${esc(e.label)}${e.state === 'ready' ? '' : `<small>${esc(ENGINE_WORDS[e.state] || e.state)}</small>`}</button>`).join('');
+    const c = swarmCounts();
+    return `<div class="dl-engines" role="list" aria-label="Engines">${dots}</div><span class="dl-head-spacer"></span>
+      <div class="dl-swarm" role="status" aria-live="polite"><b class="${c.working ? 'on' : ''}">${c.working}</b> working <span>·</span> <b>${c.live}</b> live <span>·</span> <b>${c.done}</b> done today <span>·</span> <b>${c.waiting}</b> waiting</div>`;
+  }
+
+  function boardHasRun(runId) {
+    const b = store.board;
+    return !!(b && b.columns && (b.columns.running || []).some((t) => t.run_id === runId));
+  }
+
+  async function fetchBoard() {
+    store.boardAt = Date.now();
+    try {
+      const res = await fetch(apiUrl('/api/agents/delegation/board'), { credentials: 'same-origin' });
+      if (res.ok) { store.board = await res.json(); store.boardAt = Date.now(); renderAll(); }
+    } catch (_) {}
+  }
+
+  async function boardPost(body) {
+    const res = await postJson('/api/agents/delegation/board', body).catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+    if (res && res.columns) store.board = res;
+    if (res && res.ok === false && window.AssimilisCommand && window.AssimilisCommand.activity) {
+      window.AssimilisCommand.activity('Board: ' + (res.error || 'could not save'));
+    }
+    store.boardError = res && res.ok === false ? (res.error || 'Could not save') : '';
+    renderAll();
+    return res;
+  }
+
+  function cardHtml(t) {
+    const ag = t.agent && t.agent !== 'auto' ? agentById(t.agent) : null;
+    const who = ag ? `<span class="dl-card-agent" style="--ag:${esc(ag.accent || '#a855f7')}">${agentIconSvg(ag.icon || ag.id, 11)}${esc(ag.label)}</span>`
+      : '<span class="dl-card-agent">Manager picks</span>';
+    const goal = t.goal ? `<span class="dl-card-goal${t.goal_met ? ' met' : ''}">${t.goal_met ? 'Goal met' : 'Goal'} · round ${Number(t.rounds) || 0}</span>` : '';
+    const note = t.error ? `<p class="dl-card-note bad">${esc(t.error)}</p>` : t.summary ? `<p class="dl-card-note">${esc(t.summary)}</p>` : '';
+    const btn = (act, label, extra) => `<button type="button" class="dl-btn-sm" data-dl-card="${esc(t.id)}" data-dl-card-act="${act}"${extra || ''}>${label}</button>`;
+    const acts = t.status === 'running' ? btn('open', 'Watch', ` data-dl-run="${esc(t.run_id || '')}"`)
+      : t.status === 'todo' ? btn('delete', 'Remove')
+      : `${t.run_id ? btn('open', 'Result', ` data-dl-run="${esc(t.run_id)}"`) : ''}${btn('todo', 'Again')}${btn('delete', 'Remove')}`;
+    return `<article class="dl-card is-${esc(t.status)}"><p class="dl-card-title">${esc(t.title)}</p><div class="dl-card-meta">${who}${goal}</div>${note}<div class="dl-card-acts">${acts}</div></article>`;
+  }
+
+  function boardHtml(view) {
+    if (!store.board) { if (!store.boardAt) fetchBoard(); return '<div class="dl-panel-empty">Loading the Board…</div>'; }
+    const options = '<option value="auto">Manager picks</option>' + store.agents.map((a) =>
+      `<option value="${esc(a.id)}"${view.boardAgent === a.id ? ' selected' : ''}>${esc(a.label)}</option>`).join('');
+    return `<form class="dl-board-add" data-dl-board-form>
+        <input class="dl-input" data-dl-board-title maxlength="2000" placeholder="Add a task: the agents pull it when one is free" aria-label="New task">
+        <select class="dl-target-select" data-dl-board-agent aria-label="Which agent">${options}</select>
+        <label class="dl-goal-toggle" title="Keep going, round after round, until the goal is met"><input type="checkbox" data-dl-board-goal> Goal mode</label>
+        <button type="submit" class="dl-send-btn">Add</button>
+      </form>
+      <div class="dl-missions">${missionsHtml()}</div>
+      <div data-dl-board-live>${boardLiveHtml()}</div>`;
+  }
+
+  function boardLiveHtml() {
+    const cols = (store.board && store.board.columns) || {};
+    const names = [['todo', 'To do'], ['running', 'Working'], ['done', 'Done'], ['failed', 'Needs you']];
+    const col = ([key, label]) => {
+      const cards = cols[key] || [];
+      return `<section class="dl-col is-${key}"><h5>${label}<span>${cards.length}</span></h5>${cards.map(cardHtml).join('') || '<p class="dl-col-empty">Nothing here</p>'}</section>`;
+    };
+    return `${store.boardError ? `<p class="dl-card-note bad">${esc(store.boardError)}</p>` : ''}
+      <div class="dl-cols">${names.map(col).join('')}</div>
+      <p class="dl-panel-foot">Agents take up to ${Number((store.board && store.board.max_parallel)) || 2} tasks at a time; when one finishes, the next starts by itself.</p>`;
+  }
+
+  // The Board's form is drawn once (so a task being typed survives live updates); its columns redraw.
+  function renderPanel(view, panelEl) {
+    if (view.displayMode === 'routines') { panelEl.dataset.built = ''; panelEl.innerHTML = routinesHtml(); return; }
+    const live = panelEl.querySelector('[data-dl-board-live]');
+    if (panelEl.dataset.built === 'board' && live && store.board) { live.innerHTML = boardLiveHtml(); return; }
+    panelEl.innerHTML = boardHtml(view);
+    panelEl.dataset.built = store.board ? 'board' : '';
+  }
+
+  function when(at) {
+    const t = typeof at === 'number' ? at * (at < 1e12 ? 1000 : 1) : Date.parse(at || '');
+    if (!t) return '·';
+    const mins = Math.round((t - Date.now()) / 60000);
+    const abs = Math.abs(mins);
+    const span = abs < 1 ? 'now' : abs < 60 ? `${abs} min` : abs < 1440 ? `${Math.round(abs / 60)} h` : `${Math.round(abs / 1440)} d`;
+    return span === 'now' ? 'now' : mins > 0 ? `in ${span}` : `${span} ago`;
+  }
+
+  async function fetchRoutines() {
+    const res = await postJson('/api/world/main', { op: 'snapshot' }).catch(() => null);
+    store.routines = res && Array.isArray(res.deck) ? res.deck : (store.routines || []);
+    store.routinesError = res && Array.isArray(res.deck) ? '' : 'Could not load the scheduled jobs';
+    renderAll();
+  }
+
+  async function runRoutine(jobId, btn) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Starting…'; }
+    const res = await postJson('/api/crons/run', { job_id: jobId }).catch(() => ({ ok: false }));
+    if (window.AssimilisCommand && window.AssimilisCommand.activity) {
+      window.AssimilisCommand.activity(res && res.ok !== false ? 'Routine started' : 'Routine did not start: ' + ((res && res.error) || 'error'));
+    }
+    setTimeout(fetchRoutines, 1500);
+  }
+
+  function routinesHtml() {
+    if (!store.routines) { fetchRoutines(); return '<div class="dl-panel-empty">Loading routines…</div>'; }
+    const rows = store.routines.map((j) => {
+      const state = j.running ? 'running' : !j.enabled ? 'off' : j.last_status && !/^(ok|success|done)$/i.test(j.last_status) ? 'broken' : 'idle';
+      const word = { running: 'Running', off: 'Paused', broken: 'Broken', idle: 'Idle' }[state];
+      return `<div class="dl-routine is-${state}"><i class="dl-engine-dot"></i><div class="dl-routine-main"><b>${esc(j.name)}</b><span>${esc(j.schedule || '')}</span></div>
+        <span class="dl-routine-state">${word}</span><span class="dl-routine-when">Last ${esc(when(j.last_run))}</span><span class="dl-routine-when">Next ${esc(j.enabled ? when(j.next_run) : '·')}</span>
+        <button type="button" class="dl-btn-sm" data-dl-job="${esc(j.id)}"${j.running ? ' disabled' : ''}>${j.running ? 'Running…' : 'Run now'}</button></div>`;
+    }).join('');
+    return `<div class="dl-routines-head"><b>Routines</b><span>Jobs that run on a schedule, by themselves</span><span class="dl-head-spacer"></span>
+        <button type="button" class="dl-btn-sm" data-dl-act="routines-refresh">Refresh</button><button type="button" class="dl-btn-sm" data-dl-act="routines-manage">Add or change</button></div>
+      ${store.routinesError ? `<p class="dl-card-note bad">${esc(store.routinesError)}</p>` : ''}
+      <div class="dl-routines">${rows || '<p class="dl-col-empty">No routines yet. "Add or change" opens the Jobs object, where you schedule one.</p>'}</div>`;
+  }
+
   function renderAll() {
     syncIndicators();
     views.forEach((v) => renderView(v));
@@ -741,6 +913,14 @@
   async function submitPrompt(view, promptText) {
     const clean = String(promptText || '').trim();
     if (!clean || view.sending) return;
+    const goalBox = view.container && view.container.querySelector('[data-dl-goal]');
+    if (goalBox && goalBox.checked) {  // Goal mode: onto the Board, where the agents keep at it until it is met
+      goalBox.checked = false;
+      view.displayMode = 'board';
+      boardPost({ op: 'add', title: clean, agent: view.pinAgent || 'auto', goal: true });
+      renderView(view);
+      return;
+    }
     view.sending = true;
     renderView(view);
     try {
@@ -777,8 +957,40 @@
     root.addEventListener('click', (e) => {
       const modeBtn = e.target.closest('[data-dl-mode]');
       if (modeBtn) {
-        view.displayMode = modeBtn.dataset.dlMode === 'office' ? 'office' : 'feed';
+        const want = modeBtn.dataset.dlMode;
+        view.displayMode = ['office', 'feed', 'board', 'routines'].includes(want) ? want : 'feed';
+        if (want === 'board') fetchBoard();
+        if (want === 'routines') fetchRoutines();
         renderView(view);
+        return;
+      }
+      const mission = e.target.closest('[data-dl-mission]');
+      if (mission) {
+        const m = MISSIONS[Number(mission.dataset.dlMission)];
+        const box = root.querySelector(view.displayMode === 'board' ? '[data-dl-board-title]' : '[data-dl-input]');
+        if (m && box) { box.value = m.text; box.focus(); }
+        return;
+      }
+      const cardBtn = e.target.closest('[data-dl-card]');
+      if (cardBtn) {
+        const act = cardBtn.dataset.dlCardAct;
+        if (act === 'open') {
+          store.selectedRunId = cardBtn.dataset.dlRun || '';
+          view.displayMode = 'feed';
+          renderView(view);
+        } else {
+          boardPost({ op: 'move', id: cardBtn.dataset.dlCard, status: act });
+        }
+        return;
+      }
+      const jobBtn = e.target.closest('[data-dl-job]');
+      if (jobBtn) {
+        runRoutine(jobBtn.dataset.dlJob, jobBtn);
+        return;
+      }
+      const engBtn = e.target.closest('[data-dl-engine]');
+      if (engBtn && engBtn.dataset.dlState !== 'ready' && window.AssimilisWorld && window.AssimilisWorld.mainOpen) {
+        window.AssimilisWorld.mainOpen('agents');  // where the agent CLIs are installed and signed in
         return;
       }
       const catBtn = e.target.closest('[data-dl-cat]');
@@ -830,6 +1042,10 @@
         } else if (act === 'pin-canvas' && window.AssimilisWorld && window.AssimilisWorld.spawnObject) {
           window.AssimilisWorld.spawnObject('delegation');
           closeHud();
+        } else if (act === 'routines-manage' && window.AssimilisWorld && window.AssimilisWorld.mainOpen) {
+          window.AssimilisWorld.mainOpen('tasks');
+        } else if (act === 'routines-refresh') {
+          fetchRoutines();
         }
       }
     });
@@ -841,6 +1057,19 @@
       } else if (e.target.matches('[data-dl-pin]')) {
         view.pinAgent = e.target.value || 'auto';
       }
+    });
+
+    root.addEventListener('submit', (e) => {
+      const bf = e.target.closest('[data-dl-board-form]');
+      if (!bf) return;
+      e.preventDefault();
+      const title = bf.querySelector('[data-dl-board-title]');
+      const agent = bf.querySelector('[data-dl-board-agent]');
+      const goal = bf.querySelector('[data-dl-board-goal]');
+      if (!title || !title.value.trim()) return;
+      view.boardAgent = agent ? agent.value : 'auto';
+      boardPost({ op: 'add', title: title.value, agent: view.boardAgent, goal: !!(goal && goal.checked) });
+      title.value = '';
     });
 
     const form = root.querySelector('[data-dl-form]');
@@ -889,6 +1118,7 @@
     renderView(view);
     ensureStream();
     if (!store.connected && store.runs.length === 0) fetchSnapshot();
+    if (!store.boardAt) fetchBoard();  // the swarm counter's "waiting" comes from the Board
     return view;
   }
 
