@@ -422,14 +422,24 @@ The engine assimilates anything, researches AI weekly, and learns from correctio
 One standard way for every Assimilis to connect: HES (phone), Assimilis Desktop and the Assimilis VPS. Desktop and
 VPS stay separate installs (rule 8); the link only lets them message each other and share what each one has.
 
-- [ ] One pairing code and one signed message format for every pair (phone ↔ Desktop, phone ↔ VPS, Desktop ↔ VPS),
-      built from the HES pairing that works today (device token, HMAC-signed messages, home network first, internet
-      as fallback). The Agent Bus peers (`server/api/agent_messenger.py`) move onto it.
-- [ ] **Shared AI models.** Any linked install can lend its models to another: HES's brain can run on the VPS's or
-      the Desktop's Assimilis, Desktop can use the VPS's models and the VPS can use the Desktop's, and a local model on
-      any of them (a phone's, a PC's) can serve the others. The owner picks per install which models it lends and
-      which it borrows.
-- [ ] Tests: pair each kind, send and verify signed messages, borrow a model across the link, refuse a revoked link.
+- [x] **One pairing code for every pair**: the HES pairing JSON from HES > Connect (device token, home network
+      first, internet as fallback) links phone ↔ Desktop, phone ↔ VPS and Desktop ↔ VPS. Revoking the device ends the
+      link at once. A lending phone shows a code of the same shape. How it works: `docs/ASSIMILIS-LINK.md`.
+- [ ] One signed message format over that link, and the Agent Bus peers (`server/api/agent_messenger.py`) moved onto
+      it (today the bus still uses its own `asm_bus_` tokens).
+- [x] **Shared AI models.** Every install answers an OpenAI-compatible API to linked devices only
+      (`/assimilis-api/v1/link/v1`, `server/api/assimilis_link.py`). HES's brain ("My Assimilis") thinks on the paired
+      Desktop or VPS; an install pastes another's code in Settings > Assimilis Link and its lent models appear in every
+      model picker; a phone lends its on-phone Core with a lend code. The owner picks what each install lends (the
+      default model always, plus chosen models; or nothing).
+      Limits today: a borrowed model answers text (no tool calls, no images through the link).
+- [x] Tests: the link API, lending rules, borrowing and unlinking (`server/tests/test_assimilis_link.py`); HES's
+      Link client and the phone's lend path (hes-mobile `test/hes/assimilis_link_test.dart`,
+      `test/openai_server_service_test.dart`). Live: HES → Assimilis, Desktop → VPS, phone → Assimilis → device, and a
+      revoked link refused.
+- [x] A desktop with HES LAN access on no longer opens its whole app to the network: other machines reach only the
+      Link, HES and sign-in paths, unless the owner sets an app password.
+- [ ] Waiting on Shakir: pair HES build with the new code path on a real phone; link the real Desktop and VPS.
 
 ## Later (one at a time, each polished first)
 Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)

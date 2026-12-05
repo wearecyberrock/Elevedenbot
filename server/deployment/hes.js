@@ -1361,11 +1361,11 @@
   slot.append(info);
 
   const pairForm = el('form', undefined, 'win pad');
-  pairForm.append(el('h2', 'Pair New Phone or PC'), el('p', 'Generates a scoped Bearer token + HMAC-SHA256 popup verification secret. Paste into HES Mobile (Tab 3: Sensors & Link) or Assimilis Desktop Settings > HES Connection.', 'muted'));
+  pairForm.append(el('h2', 'Pair New Phone or PC'), el('p', 'Generates a scoped Bearer token + HMAC-SHA256 popup verification secret. Paste into HES Mobile (Tab 3: Sensors & Link), or link another Assimilis with it (Settings > Assimilis Link) so the two share AI models. Revoke the device here to end the link.', 'muted'));
   const row = el('div', undefined, 'row');
   const dName = document.createElement('input'); dName.placeholder = 'Device name (e.g., Shakir Android Phone, Gaming PC)'; dName.required = true;
   const dPlat = document.createElement('select'); dPlat.style.maxWidth = '180px';
-  [['android', 'Android (HES Mobile)'], ['desktop', 'Desktop PC Sensor'], ['windows', 'Windows PC'], ['macos', 'Mac'], ['linux', 'Linux']].forEach(([v, l]) => {const o = el('option', l); o.value = v; dPlat.append(o);});
+  [['android', 'Android (HES Mobile)'], ['desktop', 'Desktop PC Sensor'], ['windows', 'Windows PC'], ['macos', 'Mac'], ['linux', 'Linux'], ['assimilis', 'Another Assimilis (Desktop or VPS)']].forEach(([v, l]) => {const o = el('option', l); o.value = v; dPlat.append(o);});
   const dBtn = button('Generate Pairing Bundle', 'primary'); dBtn.type = 'submit';
   row.append(dName, dPlat, dBtn);
   const outBox = el('div');

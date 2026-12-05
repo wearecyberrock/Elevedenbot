@@ -3243,7 +3243,7 @@ class HesStore:
         if not clean_name:
             raise ValueError('Device name is required')
         plat = str(platform or 'android').strip().lower()[:24]
-        if plat not in ('android', 'desktop', 'windows', 'macos', 'linux', 'ios', 'web'):
+        if plat not in ('android', 'desktop', 'windows', 'macos', 'linux', 'ios', 'web', 'assimilis'):
             raise ValueError('Unsupported device platform')
         now = self.clock()
         did = 'dev-' + uuid.uuid4().hex[:12]

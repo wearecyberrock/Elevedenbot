@@ -19982,6 +19982,13 @@ def handle_post(handler, parsed) -> bool:
         payload, status = device_link.handle(body, token_auth=bool(token_info), token=token_info)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/assimilis-link":
+        # The Assimilis Link (api/assimilis_link.py): the owner picks what this install lends and links other installs.
+        from api import assimilis_link
+
+        payload, status = assimilis_link.owner_api(body)
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/phone-link":
         # The phone link (DAOP 6.4, api/phone_link.py): a phone's own token or a pairing bearer speaks for a phone;
         # anything else here is the signed-in owner. Every guardrail is enforced in the module, not in the UI.
