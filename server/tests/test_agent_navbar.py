@@ -40,9 +40,12 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
                        ("hermesui", "['/hermes-ui/']"),
                        ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
-    for tab in ("opencode", "higgsfield"):
-        assert re.search(r"\{ id: '%s',.*builtIn: '%s'" % (tab, tab), SHELL_JS), tab
-        assert re.search(r"^    %s:\s+\{ (app|plugin): '" % tab, JS, re.M), tab              # the World can draw it
+    # Every built-in version a tab offers is a solo World the World can actually draw (SOLO_SPECS).
+    built_in = re.findall(r"\{ id: '[a-z0-9-]+',.*builtIn: '([a-z0-9-]+)'", SHELL_JS)
+    assert "opencode" in built_in
+    for app in built_in:
+        assert re.search(r"^    '?%s'?:\s+\{ (app|plugin|type): '" % re.escape(app), JS, re.M), app
+    assert not re.search(r"\{ id: 'higgsfield',.*builtIn:", SHELL_JS)              # Open Higgsfield is external
     # The built-in version is never opened by itself: only from the tab's own button.
     assert "data-act=\"builtin\">Use the built-in version</button>" in SHELL_JS
     assert "if (tab.realApp ? await realAppUp(tab.realApp) : await answers(url)) { opened.set(tab.id, url); frameInto(pane, tab); return; }" in SHELL_JS

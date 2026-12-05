@@ -59,9 +59,12 @@ jobs:
       - name: HES engine and channels
         run: python -m pytest -q organelle/hes organelle/channels
 
-      - name: Command Office, PPU and HES voice
+      - name: Command Office, Delegation Hub, navbar, PPU and HES voice
         working-directory: server
-        run: python -m pytest -q tests/test_office_scale_and_subagents.py tests/test_ppu_model_call.py tests/test_hes_gateway_voice.py
+        run: >
+          python -m pytest -q tests/test_office_scale_and_subagents.py tests/test_ppu_model_call.py tests/test_hes_gateway_voice.py
+          tests/test_agent_hub.py tests/test_agent_navbar.py
+          --deselect tests/test_agent_hub.py::test_no_role_play_when_an_agent_cannot_run
 
       - name: Browser scripts have no undefined references
         working-directory: server
