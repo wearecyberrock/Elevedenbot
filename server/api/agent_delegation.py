@@ -720,6 +720,7 @@ def _execute_single_agent(
     on_thought: Any = None,
     on_delta: Any = None,
     run_id: str = "",
+    workdir: str = "",
 ) -> dict[str, Any]:
     """Run one agent's REAL runtime (api/agent_runtimes.py) and return a partial result dict.
 
@@ -745,6 +746,8 @@ def _execute_single_agent(
     }
     if callable(on_delta):
         run_kwargs["on_delta"] = on_delta
+    if workdir:
+        run_kwargs["workdir"] = workdir
     try:
         out = agent_runtimes.run(
             agent_id,
@@ -775,8 +778,11 @@ def orchestrate_run(
     source: str = "delegation-object",
     show_panel: bool = False,
     wait: bool = False,
+    workdir: str = "",
 ) -> tuple[dict[str, Any], int]:
     """Start a live, manager-led multi-agent delegation run.
+
+    ``workdir``: the folder every agent on the run works in (a Board card's ICM workspace); default, one per run.
 
     Streams real-time thoughts, status, and work summaries for the Manager and every
     delegated specialist agent over the live SSE bus. Returns immediately (HTTP 202)
@@ -805,6 +811,7 @@ def orchestrate_run(
         "id": run_id,
         "prompt": clean_prompt,
         "source": str(source or "delegation-object"),
+        "workdir": str(workdir or ""),
         "manager": mgr_id,
         "manager_label": mgr_spec["label"],
         "manager_icon": mgr_spec.get("icon") or mgr_id,
@@ -939,6 +946,8 @@ def orchestrate_run(
                         structured_thoughts=True,
                         on_thought=_on_thought,
                         on_delta=_on_delta,
+                        run_id=run_id,
+                        workdir=str(workdir or ""),
                     )
                     raw_text = str(raw_res.get("text") or "").strip()
                     thought_txt, summary_txt, clean_output = _extract_thought_and_summary(

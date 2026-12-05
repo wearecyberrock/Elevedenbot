@@ -44,6 +44,26 @@ On the Desktop: the same, for the Desktop's own CLIs. Each machine shows what it
 * **Routines:** the scheduled jobs, with Idle / Running / Paused / Broken, last and next run, and Run now.
   "Add or change" opens the Jobs object.
 
+## Every Board card is an ICM workspace
+
+ICM (Interpretable Context Methodology, Van Clief & McDermott: folder structure as agent architecture) is built in.
+The icm-architect skill ships with Hermes (`hermes-agent/skills/autonomous-ai-agents/icm-architect/`), so any agent
+can be asked to "ICM this" or "build me a workspace for X".
+
+Each Board card gets its own folder in the delegation state folder (`agent_hub/board/<card>/`):
+
+| File | What |
+|---|---|
+| `AGENTS.md` | Where am I, where is everything (and where the ICM method is) |
+| `CONTEXT.md` | The contract: inputs, process, outputs, check |
+| `status.md` | The state, first line `done`, `in progress` or `blocked: <why>`; agents update it |
+| `rounds/round-NN.md` | What each run did, written by the Board |
+| `output/` | The deliverables |
+
+Every agent on the card (Hermes, Claude Code, Codex, Antigravity...) works in that folder, so a goal's next round
+starts from the files rather than from memory, and a person can open the folder and see where things stand. The
+Board writes these files once and never overwrites what an agent or a person changed.
+
 ## API
 
 * `GET /api/agents/delegation/state` now includes `engines`.

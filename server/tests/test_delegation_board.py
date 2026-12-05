@@ -11,8 +11,8 @@ def hub(tmp_path, monkeypatch):
     monkeypatch.setattr(agent_delegation, "_state_dir", lambda: tmp_path)
     started = []
 
-    def starter(prompt, agents, context):
-        started.append({"prompt": prompt, "agents": agents, "context": context})
+    def starter(prompt, agents, context, workdir):
+        started.append({"prompt": prompt, "agents": agents, "context": context, "workdir": workdir})
         return f"run_{len(started)}"
 
     monkeypatch.setattr(board, "_starter", starter)
@@ -28,7 +28,7 @@ def test_agents_pull_tasks_two_at_a_time_and_the_next_starts_when_one_ends(hub):
         res, code = board.add(title)
         assert code == 200 and res["ok"]
     assert _col("running") and len(_col("running")) == 2 and _col("todo") == ["Research competitors"]
-    assert [s["prompt"] for s in hub] == ["Write the landing page", "Fix the login bug"] and hub[0]["agents"] is None
+    assert [s["prompt"].split("\n")[0] for s in hub] == ["Write the landing page", "Fix the login bug"] and hub[0]["agents"] is None
     board.on_run_completed({"id": "run_1", "ok": True, "final_summary": "Page written", "final_output": "Done"})
     assert _col("done") == ["Write the landing page"] and "Research competitors" in _col("running")
     assert board.board()["columns"]["done"][0]["summary"] == "Page written"
@@ -89,3 +89,21 @@ def test_the_hub_shows_engines_a_swarm_counter_board_routines_missions_and_goal_
     for cls in (".dl-os", ".dl-engine", ".dl-swarm", ".dl-cols", ".dl-card", ".dl-routine", ".dl-mission"):
         assert cls in css, cls
     assert "prefers-reduced-motion" in css.split("Agent OS")[1]          # the new pulse stops for reduced motion
+
+
+def test_every_card_works_in_its_own_icm_workspace_and_each_round_lands_on_disk(hub):
+    from pathlib import Path
+    board.add("Get 10 people on the waitlist", goal=True)
+    ws = Path(hub[0]["workdir"])
+    assert ws.name.startswith("bt_") and ws.parent == board.workspace_root()
+    assert {p.name for p in ws.iterdir()} == {"AGENTS.md", "CONTEXT.md", "status.md", "rounds", "output"}
+    agents_md = (ws / "AGENTS.md").read_text()
+    assert agents_md.startswith("# Get 10 people on the waitlist") and "icm-architect" in agents_md and "Goal" in agents_md
+    assert board.ICM_SKILL.is_file() and str(board.ICM_SKILL) in agents_md
+    assert "## Inputs" in (ws / "CONTEXT.md").read_text() and "GOAL MET" in (ws / "CONTEXT.md").read_text()
+    assert "read AGENTS.md" in hub[0]["prompt"] and str(ws) in hub[0]["prompt"]
+    (ws / "status.md").write_text("in progress\n4 of 10 so far\n")                      # an agent updates its state
+    board.on_run_completed({"id": "run_1", "ok": True, "final_output": "Posted on 2 forums. 4 sign-ups."})
+    assert "4 sign-ups" in (ws / "rounds" / "round-01.md").read_text()
+    assert hub[1]["workdir"] == str(ws)                                                 # round 2: the same folder
+    assert (ws / "status.md").read_text().startswith("in progress")                     # never overwritten

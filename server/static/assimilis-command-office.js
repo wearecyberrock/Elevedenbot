@@ -35,15 +35,21 @@
   ];
 
   // Isometric floor coordinates (x: left/right, z: back/front) around Central Manager Core (0, 0)
+  // Twelve pods: five across the back, one each side of the core, five across the front. The built-in agents fill
+  // them first, then the coding CLIs detected on this machine (Claude Code, Codex, Antigravity).
   const POD_SLOTS = [
-    { x: -2.60, z: -1.95, wing: 'Engineering' },
-    { x: -1.05, z: -2.65, wing: 'Engineering' },
-    { x:  1.05, z: -2.65, wing: 'Engineering' },
-    { x:  2.60, z: -1.95, wing: 'Creative' },
-    { x: -2.75, z:  0.85, wing: 'Operations' },
-    { x: -1.25, z:  2.25, wing: 'Operations' },
-    { x:  1.25, z:  2.25, wing: 'Personal' },
-    { x:  2.75, z:  0.85, wing: 'Personal' }
+    { x: -2.40, z: -2.60, wing: 'Engineering' },
+    { x: -1.20, z: -2.60, wing: 'Engineering' },
+    { x:  0.00, z: -2.60, wing: 'Engineering' },
+    { x:  1.20, z: -2.60, wing: 'Engineering' },
+    { x:  2.40, z: -2.60, wing: 'Creative' },
+    { x: -2.55, z:  0.15, wing: 'Operations' },
+    { x:  2.55, z:  0.15, wing: 'Personal' },
+    { x: -3.00, z:  2.80, wing: 'Personal' },
+    { x: -1.50, z:  2.80, wing: 'Engines' },
+    { x:  0.00, z:  2.80, wing: 'Engines' },
+    { x:  1.50, z:  2.80, wing: 'Engines' },
+    { x:  3.00, z:  2.80, wing: 'Engines' }
   ];
 
   const LOCAL_TOWER_POS = { x: -4.45, z: -0.35 };
@@ -1268,11 +1274,12 @@
         ctx.fillStyle = '#ffffff';
         ctx.font = '700 11.5px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(`MGR · ${mgr.label.toUpperCase()}`, orb.x, orb.y - 26);
+        // Under the core, not above it: above, it runs into the back row's pod names.
+        ctx.fillText(`MGR · ${mgr.label.toUpperCase()}`, base.x, base.y + 24);
         ctx.fillStyle = coreColor;
         ctx.font = '600 9.5px ui-monospace, monospace';
         const stateTxt = scene.managerState === 'emergency' ? 'EMERGENCY FREEZE' : (isBusy ? 'ORCHESTRATING' : 'COMMAND CORE · CLICK BRIEF');
-        ctx.fillText(stateTxt, base.x, base.y + 24);
+        ctx.fillText(stateTxt, base.x, base.y + 38);
 
         hitTargets.push({ kind: 'manager', agentId: mgr.id, x: orb.x, y: (orb.y + base.y) * 0.5, r: Math.max(36, base.s * 0.95) });
       }
