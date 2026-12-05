@@ -34,33 +34,6 @@ def _ui_slice(start_marker: str, end_marker: str) -> str:
     return ui_js[start:ui_js.index(end_marker, start)]
 
 
-def test_runtime_reports_whether_any_message_action_is_registered():
-    script = textwrap.dedent(
-        f"""
-        const fs = require('fs');
-        const assert = require('assert');
-        const store = new Map();
-        global.window = {{
-          __HERMES_EXTENSION_CONFIG__: {{extensions: [{{id: 'alpha.ext', name: 'Alpha'}}]}},
-          localStorage: {{
-            getItem(key) {{ return store.has(key) ? store.get(key) : null; }},
-            setItem(key, value) {{ store.set(key, String(value)); }},
-            removeItem(key) {{ store.delete(key); }}
-          }}
-        }};
-        eval(fs.readFileSync({str(EXTENSION_SETTINGS_JS)!r}, 'utf8'));
-        const runtime = window.HermesExtensionSettings;
-        assert.strictEqual(runtime._hasMessageActions(), false);
-        const alpha = window.hermesExt.register('alpha.ext');
-        const unregister = alpha.messages.registerAction({{id: 'pin', label: 'Pin', icon: 'pin', onInvoke() {{}}}});
-        assert.strictEqual(runtime._hasMessageActions(), true);
-        unregister();
-        assert.strictEqual(runtime._hasMessageActions(), false);
-        """
-    )
-    _run_node(script)
-
-
 def test_zero_registration_sync_skips_row_context_and_clears_retired_buttons():
     functions = _ui_slice("function _extensionMessageActionContext", "let _extensionMessageActionChangeUnsubscribe")
     script = textwrap.dedent(

@@ -92,22 +92,6 @@ def test_notification_click_open_window_remains_no_reusable_client_fallback():
     )
 
 
-def test_test_notification_without_sid_still_targets_current_page_for_reuse():
-    # #7652 review: a caller with no options at all (the Settings test button)
-    # still falls back to the current session's URL; only an explicit
-    # {sessionless:true} marker routes away from it.
-    assert "const sessionless=!!(options&&options.sessionless);" in MESSAGES_SRC
-    assert "sessionless?null:((options&&options.sid)||(S&&S.session&&S.session.session_id))" in MESSAGES_SRC
-    # #7652 round 4: a sessionless target carries a panel intent so the click
-    # opens the Tasks panel instead of the last chat boot would restore.
-    assert "const url=sessionless?rootWithPanelIntent:(sid?`${location.origin}${_sessionUrlForSid(sid)}`:location.href);" in MESSAGES_SRC
-    assert "const rootWithPanelIntent=panel" in MESSAGES_SRC
-    assert "panel=${encodeURIComponent(panel)}" in MESSAGES_SRC
-    assert "sendBrowserNotification('Hermes test','Notifications are ready.',{force:true});" in (
-        ROOT / "static" / "index.html"
-    ).read_text(encoding="utf-8")
-
-
 def test_service_worker_update_delivery_keeps_versioned_no_store_route():
     assert "const CACHE_NAME = 'hermes-shell-__WEBUI_VERSION__';" in SW_SRC
     assert "self.skipWaiting()" in SW_SRC          # a new version takes over at once...

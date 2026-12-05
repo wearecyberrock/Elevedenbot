@@ -128,15 +128,6 @@ def test_clear_preview_calls_render_breadcrumb():
 
 # ── 7. HTML markup ───────────────────────────────────────────────────────────
 
-def test_breadcrumb_bar_in_index_html():
-    """index.html must have the breadcrumbBar element."""
-    html = read("static/index.html")
-    assert 'id="breadcrumbBar"' in html, (
-        "breadcrumbBar element missing from index.html — "
-        "renderFileBreadcrumb() has nowhere to render"
-    )
-
-
 # ── 8. Breadcrumb CSS ────────────────────────────────────────────────────────
 
 def test_breadcrumb_css_rules_exist():

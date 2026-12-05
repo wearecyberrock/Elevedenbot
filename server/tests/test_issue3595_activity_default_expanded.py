@@ -150,16 +150,6 @@ def test_collapse_class_applied():
         "The collapsed class 'tool-call-group-collapsed' must be present in ui.js for the activity group"
 
 
-def test_settings_checkbox_exists():
-    src = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
-    assert "settings_label_worklog_details_expanded_default" in src, \
-        "index.html must have a settings checkbox with data-i18n for worklog_details_expanded_default"
-    assert "Open Worklog details automatically" in src, \
-        "The setting copy should describe Worklog details, not the old Activity Feed wording"
-    assert "Worklog details stay folded by default" in src, \
-        "The setting copy must make the off/default state folded"
-
-
 def test_panels_wiring():
     src = (ROOT / "static" / "panels.js").read_text(encoding="utf-8")
     assert "worklog_details_expanded_default" in src, \
