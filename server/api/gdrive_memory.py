@@ -254,16 +254,20 @@ def status() -> dict[str, Any]:
     files, err = ([], "")
     if cfg.get("enabled") and backend != "unconfigured":
         files, err = list_files(cfg)
+    is_connected = bool(cfg.get("enabled") and backend != "unconfigured" and not err)
+    mount_path = str(cfg.get("local_mount_path") or "")
     return {
         "ok": True,
         "enabled": bool(cfg.get("enabled")),
-        "connected": bool(cfg.get("enabled") and backend != "unconfigured" and not err),
+        "connected": is_connected,
+        "configured": is_connected,
         "backend": backend,
         "gws_installed": bool(_gws_available()),
         "folder_id": str(cfg.get("folder_id") or ""),
         "folder_url": str(cfg.get("folder_url") or (f"https://drive.google.com/drive/folders/{cfg['folder_id']}" if cfg.get("folder_id") else "")),
         "folder_name": str(cfg.get("folder_name") or "Assimilis Shared Memory"),
-        "local_mount_path": str(cfg.get("local_mount_path") or ""),
+        "local_mount_path": mount_path,
+        "folder_path": mount_path,
         "node_name": str(cfg.get("node_name") or "assimilis-node"),
         "auto_sync_facts": bool(cfg.get("auto_sync_facts", True)),
         "last_sync_at": str(cfg.get("last_sync_at") or ""),
@@ -415,6 +419,124 @@ def search_memory(query: str) -> tuple[dict[str, Any], int]:
     return {"ok": True, "backend": backend, "query": query, "hits": hits[:30]}, 200
 
 
+def read_memory(file_id: str = "", name: str = "") -> tuple[dict[str, Any], int]:
+    """Read a shared memory note from the connected Google Drive folder."""
+    raw_ref = str(file_id or name or "").strip()
+    if not raw_ref:
+        return {"error": "file id or name is required"}, 400
+    with _LOCK:
+        cfg = _load_cfg()
+    backend = _active_backend(cfg)
+    if not cfg.get("enabled") or backend == "unconfigured":
+        return {"error": "Google Drive Shared Memory is not configured"}, 400
+
+    max_bytes = 256 * 1024
+
+    if backend == "local_folder":
+        root = _detect_local_drive_dir(cfg)
+        assert root is not None
+        root_resolved = root.resolve()
+        candidate: Path | None = None
+        # Reject absolute paths or traversal segments explicitly
+        clean_rel = raw_ref.replace("\\", "/").lstrip("/")
+        direct = (root_resolved / clean_rel).resolve()
+        try:
+            direct.relative_to(root_resolved)
+        except ValueError:
+            return {"error": "Path escapes configured Google Drive folder"}, 400
+        if direct.is_file():
+            candidate = direct
+        else:
+            # Fallback: match by basename within the shared folder
+            want = Path(clean_rel).name.lower()
+            for p in root_resolved.rglob("*"):
+                if p.is_file() and not p.name.startswith(".") and p.name.lower() == want:
+                    candidate = p
+                    break
+        if candidate is None or not candidate.is_file():
+            return {"error": f"Cloud file not found: {raw_ref}"}, 404
+        try:
+            raw_bytes = candidate.read_bytes()
+            truncated = len(raw_bytes) > max_bytes
+            text = raw_bytes[:max_bytes].decode("utf-8", errors="replace")
+            st = candidate.stat()
+            rel = str(candidate.relative_to(root_resolved))
+            return {
+                "ok": True,
+                "backend": "local_folder",
+                "id": rel,
+                "name": candidate.name,
+                "path": rel,
+                "size": st.st_size,
+                "truncated": truncated,
+                "content": text,
+                "text": text,
+            }, 200
+        except OSError as exc:
+            return {"error": f"Failed reading cloud file: {exc}"}, 500
+
+    # Resolve Drive file ID if a filename was passed instead of a Drive ID
+    fid = raw_ref
+    resolved_name = name or raw_ref
+    if not _FOLDER_ID_RE.match(fid):
+        files, err = list_files(cfg)
+        if err:
+            return {"error": err}, 502
+        match = next(
+            (f for f in files if str(f.get("id") or "") == raw_ref or str(f.get("name") or "").lower() == raw_ref.lower()),
+            None,
+        )
+        if not match:
+            return {"error": f"Cloud file not found: {raw_ref}"}, 404
+        fid = str(match.get("id") or "")
+        resolved_name = str(match.get("name") or resolved_name)
+
+    if backend == "gws_cli":
+        params = json.dumps({"fileId": fid, "alt": "media"})
+        ok, data, err = _gws_run(["drive", "files", "get", "--params", params])
+        if not ok:
+            return {"error": f"Google Drive read failed: {err}"}, 502
+        text = data if isinstance(data, str) else json.dumps(data, indent=2, ensure_ascii=False)
+        text = text[:max_bytes]
+        return {
+            "ok": True,
+            "backend": "gws_cli",
+            "id": fid,
+            "name": resolved_name,
+            "path": resolved_name,
+            "content": text,
+            "text": text,
+        }, 200
+
+    if backend == "drive_api":
+        tok = _drive_api_token()
+        req = urllib.request.Request(
+            f"https://www.googleapis.com/drive/v3/files/{urllib.parse.quote(fid, safe='')}?alt=media",
+            headers={"Authorization": f"Bearer {tok}"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                raw_bytes = resp.read(max_bytes + 1)
+            truncated = len(raw_bytes) > max_bytes
+            text = raw_bytes[:max_bytes].decode("utf-8", errors="replace")
+            return {
+                "ok": True,
+                "backend": "drive_api",
+                "id": fid,
+                "name": resolved_name,
+                "path": resolved_name,
+                "truncated": truncated,
+                "content": text,
+                "text": text,
+            }, 200
+        except urllib.error.HTTPError as exc:
+            return {"error": f"Google Drive HTTP {exc.code}"}, 404 if exc.code == 404 else 502
+        except Exception as exc:
+            return {"error": str(exc)[:240]}, 502
+
+    return {"error": "Unsupported Google Drive backend"}, 400
+
+
 def handle(body: dict[str, Any] | None) -> tuple[dict[str, Any], int]:
     b = body if isinstance(body, dict) else {}
     op = str(b.get("op") or "status").strip().lower()
@@ -425,6 +547,11 @@ def handle(body: dict[str, Any] | None) -> tuple[dict[str, Any], int]:
     if op == "list":
         files, err = list_files()
         return ({"ok": not err, "files": files, "error": err}, 200 if not err else 400)
+    if op == "read":
+        return read_memory(
+            file_id=str(b.get("id") or ""),
+            name=str(b.get("name") or b.get("path") or ""),
+        )
     if op == "write":
         return write_memory(
             str(b.get("title") or f"note-{int(time.time())}"),

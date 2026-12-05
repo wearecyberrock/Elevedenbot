@@ -569,10 +569,12 @@ def health() -> dict:
     try:
         from api import gdrive_memory
         st = gdrive_memory.status()
+        is_conn = bool(st.get("connected") or st.get("configured"))
         cloud = {
-            "configured": bool(st.get("configured")),
+            "configured": is_conn,
+            "connected": is_conn,
             "backend": str(st.get("backend") or "unconfigured"),
-            "folder_path": str(st.get("folder_path") or ""),
+            "folder_path": str(st.get("folder_path") or st.get("local_mount_path") or ""),
             "folder_name": str(st.get("folder_name") or ""),
             "file_count": int(st.get("file_count") or 0),
         }

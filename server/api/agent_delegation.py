@@ -754,6 +754,14 @@ def orchestrate_run(
     delegated specialist agent over the live SSE bus. Returns immediately (HTTP 202)
     unless ``wait=True`` (HTTP 200).
     """
+    with _BUS_LOCK:
+        if _EMERGENCY_LOCKED:
+            return {
+                "ok": False,
+                "emergency_stopped": True,
+                "error": "Emergency Kill Switch is active. Resume operations before dispatching new runs.",
+            }, 423
+
     clean_prompt = str(prompt or "").strip()
     if not clean_prompt:
         return {"ok": False, "error": "prompt is required"}, 400
@@ -1041,6 +1049,14 @@ def delegate(
     delegated_by: str = "assimilis",
 ) -> tuple[dict[str, Any], int]:
     """Delegate a task to any Assimilis agent (or ``"auto"``) and broadcast live to the Delegation Object."""
+    with _BUS_LOCK:
+        if _EMERGENCY_LOCKED:
+            return {
+                "ok": False,
+                "emergency_stopped": True,
+                "error": "Emergency Kill Switch is active. Resume operations before delegating tasks.",
+            }, 423
+
     clean_task = str(task or "").strip()
     if not clean_task:
         return {"ok": False, "error": "task is required"}, 400

@@ -511,7 +511,6 @@
     if (type === 'manager.changed' && d.manager) {
       live.manager = d.manager;
     } else if (type === 'run.started') {
-      live.emergencyStopped = false;
       upsertRun(d);
       audio.play('dispatch', 0);
     } else if (type === 'manager.plan') {
@@ -669,7 +668,7 @@
         if (!live.vault.notesCount) live.vault.notesCount = live.vault.files.length;
       }
       if (gdrive) {
-        live.cloud.configured = !!gdrive.configured;
+        live.cloud.configured = !!(gdrive.connected || gdrive.configured);
         live.cloud.backend = String(gdrive.backend || 'unconfigured');
         const cf = Array.isArray(gdrive.files) ? gdrive.files : [];
         live.cloud.files = cf.slice(0, 16);
@@ -839,6 +838,27 @@
           p.airlock = air;
         }
       });
+
+      // Mirror active Manager Core status onto the Manager's outer pod so the
+      // center orb and outer ring never contradict each other (e.g., ORCHESTRATING vs IDLE)
+      const mgrPod = pods.get(live.manager);
+      if (mgrPod) {
+        if (live.emergencyStopped) {
+          mgrPod.status = 'cancelled';
+        } else if (mgrPod.status === 'idle') {
+          if (managerState === 'planning' || managerState === 'synthesizing') {
+            mgrPod.status = 'thinking';
+          } else if (managerState === 'running') {
+            mgrPod.status = 'working';
+          } else if (managerState === 'done' || managerState === 'error') {
+            mgrPod.status = managerState;
+          }
+          if (primaryRun && !mgrPod.task) {
+            mgrPod.task = primaryRun.prompt || '';
+            mgrPod.runId = primaryRun.id || '';
+          }
+        }
+      }
 
       // Prune expired pulses (keep 7 seconds)
       live.memPulses = live.memPulses.filter((x) => now - x.at < 7000);
@@ -1356,7 +1376,11 @@
           ctx.fillText(ag.label + (isMgr ? ' ★' : ''), lbl.x, lbl.y);
           ctx.fillStyle = stColor;
           ctx.font = '600 9px ui-monospace, monospace';
-          const stTxt = isDrop ? 'DROP TO RUN' : `${pod.status.toUpperCase()} · ${pod.contextPct}%`;
+          const stTxt = isDrop
+            ? 'DROP TO RUN'
+            : (isMgr
+              ? `MGR · ${pod.status === 'idle' ? 'READY' : pod.status.toUpperCase()} · ${pod.contextPct}%`
+              : `${pod.status.toUpperCase()} · ${pod.contextPct}%`);
           ctx.fillText(stTxt, lbl.x, lbl.y + 12);
 
           hitTargets.push({ kind: 'pod', agentId: ag.id, pod, x: scr.x, y: scr.y, r: Math.max(28, scr.s * 0.65) });
@@ -1624,7 +1648,15 @@
       return;
     }
 
-    threadEl.innerHTML = visibleRuns.map((r) => {
+    if (!inst.replyRegistry) inst.replyRegistry = new Map();
+    inst.replyRegistry.clear();
+    const registerReply = (key, text) => {
+      if (!text) return '';
+      inst.replyRegistry.set(key, text);
+      return key;
+    };
+
+    threadEl.innerHTML = visibleRuns.map((r, rIdx) => {
       const rLive = r.status === 'planning' || r.status === 'running' || r.status === 'synthesizing';
       const steps = Array.isArray(r.steps) ? r.steps : [];
       const rMgr = agentById(r.manager || live.manager);
@@ -1656,6 +1688,7 @@
         const thoughts = Array.isArray(st.thoughts) ? st.thoughts : [];
         const reply = st.output || st.live_text || st.summary || '';
         const errTxt = st.error ? `Error: ${st.error}` : '';
+        const replyKey = registerReply(`step:${r.id || rIdx}:${st.step_id || selId}`, reply);
         return `
           <div class="hco-msg-group">
             <div class="hco-msg-user">${esc(st.task || r.prompt || '')}</div>
@@ -1671,8 +1704,8 @@
                 ${st.model ? `<span>${esc(st.model)}</span>` : ''}
                 <span>${esc(st.status)}</span>
                 <span class="hco-spacer"></span>
-                ${reply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-speak-text="${esc(reply)}" title="Speak reply using Assimilis Voice">Speak</button>` : ''}
-                ${reply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-text="${esc(reply)}">Copy</button>` : ''}
+                ${replyKey ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-speak-key="${esc(replyKey)}" title="Speak reply using Assimilis Voice">Speak</button>` : ''}
+                ${replyKey ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-key="${esc(replyKey)}">Copy</button>` : ''}
               </div>
               <div class="hco-msg-body">${errTxt ? esc(errTxt) : (reply ? renderReplyMarkup(reply) : '<span style="color:var(--hco-muted)">Waiting for response…</span>')}${sLive ? '<span class="hco-stream-cursor"></span>' : ''}</div>
             </div>
@@ -1684,6 +1717,7 @@
       const mgrThoughts = Array.isArray(r.manager_thoughts) ? r.manager_thoughts : [];
       const liveStepText = steps.map((s) => s.live_text || s.output || s.summary).filter(Boolean).join('\n\n');
       const finalReply = r.final_output || r.final_summary || (!rLive ? liveStepText : '') || '';
+      const finalKey = registerReply(`run:${r.id || rIdx}`, finalReply);
       const totalThoughts = mgrThoughts.length + steps.reduce((acc, s) => acc + (s.thoughts ? s.thoughts.length : 0), 0);
 
       const stepReasoningHtml = steps.map((s) => {
@@ -1717,8 +1751,8 @@
               <strong style="color:${esc(rMgr.accent || '#c084fc')}">${esc(rMgr.label)}</strong>
               <span>${esc(r.status)}</span>
               <span class="hco-spacer"></span>
-              ${finalReply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-speak-text="${esc(finalReply)}" title="Speak reply using Assimilis Voice">Speak</button>` : ''}
-              ${finalReply ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-text="${esc(finalReply)}">Copy</button>` : ''}
+              ${finalKey ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-speak-key="${esc(finalKey)}" title="Speak reply using Assimilis Voice">Speak</button>` : ''}
+              ${finalKey ? `<button type="button" class="hco-btn" style="padding:1px 6px;font-size:10px" data-hco-copy-key="${esc(finalKey)}">Copy</button>` : ''}
             </div>
             <div class="hco-msg-body">${finalReply
               ? renderReplyMarkup(finalReply)
@@ -2062,6 +2096,7 @@
       replayIndex: 0,
       routeAgent: 'auto',
       hitTargets: [],
+      replyRegistry: new Map(),
       lastHoverKey: '',
       lastChatSig: '',
       rafId: 0
@@ -2279,9 +2314,11 @@
         syncChrome(inst);
         return;
       }
-      const speakBtn = e.target.closest('[data-hco-speak-text]');
+      const speakBtn = e.target.closest('[data-hco-speak-key], [data-hco-speak-text]');
       if (speakBtn) {
-        voice.speak(speakBtn.dataset.hcoSpeakText || '');
+        const key = speakBtn.dataset.hcoSpeakKey;
+        const txt = (key && inst.replyRegistry && inst.replyRegistry.get(key)) || speakBtn.dataset.hcoSpeakText || '';
+        voice.speak(txt);
         return;
       }
       const selAgentBtn = e.target.closest('[data-hco-select-agent]');
@@ -2295,9 +2332,10 @@
         syncChrome(inst);
         return;
       }
-      const copyTextBtn = e.target.closest('[data-hco-copy-text]');
+      const copyTextBtn = e.target.closest('[data-hco-copy-key], [data-hco-copy-text]');
       if (copyTextBtn) {
-        const txt = copyTextBtn.dataset.hcoCopyText || '';
+        const key = copyTextBtn.dataset.hcoCopyKey;
+        const txt = (key && inst.replyRegistry && inst.replyRegistry.get(key)) || copyTextBtn.dataset.hcoCopyText || '';
         if (txt && navigator.clipboard) {
           navigator.clipboard.writeText(txt).then(() => {
             copyTextBtn.textContent = 'Copied';
@@ -2450,6 +2488,9 @@
           const payload = { prompt: text, manager: live.manager, source: 'command-office' };
           if (inst.routeAgent && inst.routeAgent !== 'auto') payload.agents = [inst.routeAgent];
           const res = await apiFetch('/api/agents/delegation/run', payload);
+          if (res && res.emergency_stopped) {
+            live.emergencyStopped = true;
+          }
           if (res && res.run) {
             upsertRun(res.run);
           } else if (res && res.error) {

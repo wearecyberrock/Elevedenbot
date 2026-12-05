@@ -18,7 +18,7 @@ SERVER_DIR = Path(__file__).resolve().parents[1]
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
-from api import agent_delegation, cli_installer, world_vault  # noqa: E402
+from api import agent_delegation, cli_installer, gdrive_memory, world_vault  # noqa: E402
 
 _mcp_spec = importlib.util.spec_from_file_location("assimilis_hub_mcp", SERVER_DIR / "mcp" / "assimilis_hub_mcp.py")
 assimilis_hub_mcp = importlib.util.module_from_spec(_mcp_spec)
@@ -275,6 +275,103 @@ class TestHolographicCommandOffice(unittest.TestCase):
             self.assertIn("run.completed", types)
         finally:
             agent_delegation.unsubscribe(q)
+
+    def test_bug_001_gdrive_memory_status_contract_and_read_op(self):
+        drive_dir = Path(self._tmp.name) / "gdrive-mount"
+        drive_dir.mkdir(parents=True, exist_ok=True)
+        cfg_res, cfg_code = gdrive_memory.handle({
+            "op": "configure",
+            "local_mount_path": str(drive_dir),
+            "enabled": True,
+        })
+        self.assertEqual(cfg_code, 200)
+        self.assertTrue(cfg_res["connected"])
+        self.assertTrue(cfg_res["configured"])
+        self.assertEqual(cfg_res["folder_path"], str(drive_dir))
+
+        w_res, w_code = gdrive_memory.handle({
+            "op": "write",
+            "title": "Cloud Brief",
+            "content": "Sync verification body",
+            "category": "briefs",
+        })
+        self.assertEqual(w_code, 200)
+        rel_id = w_res["file"]["id"]
+
+        r_res, r_code = gdrive_memory.handle({"op": "read", "id": rel_id})
+        self.assertEqual(r_code, 200)
+        self.assertTrue(r_res["ok"])
+        self.assertIn("Sync verification body", r_res["content"])
+        self.assertEqual(r_res["content"], r_res["text"])
+
+        # Path traversal must be rejected
+        bad_res, bad_code = gdrive_memory.handle({"op": "read", "id": "../../etc/passwd"})
+        self.assertEqual(bad_code, 400)
+        self.assertIn("error", bad_res)
+
+        # world_vault.health() must reflect configured Cloud Spire
+        h = world_vault.health()
+        self.assertTrue(h["cloud"]["configured"])
+        self.assertEqual(h["cloud"]["folder_path"], str(drive_dir))
+
+    def test_bug_002_emergency_kill_switch_blocks_new_runs_until_resumed(self):
+        em_res, em_code = agent_delegation.emergency_stop("Lockdown test")
+        self.assertEqual(em_code, 200)
+        self.assertTrue(em_res["ok"])
+
+        orch_res, orch_code = agent_delegation.orchestrate_run("hello while locked", wait=True)
+        self.assertEqual(orch_code, 423)
+        self.assertFalse(orch_res["ok"])
+        self.assertTrue(orch_res["emergency_stopped"])
+
+        del_res, del_code = agent_delegation.delegate("hermes", "task while locked")
+        self.assertEqual(del_code, 423)
+        self.assertFalse(del_res["ok"])
+        self.assertTrue(del_res["emergency_stopped"])
+
+        cleared = agent_delegation.clear_emergency_lock()
+        self.assertTrue(cleared["ok"])
+        self.assertFalse(cleared["emergency_stopped"])
+
+    def test_bug_003_004_005_006_007_regressions(self):
+        import re
+
+        static = SERVER_DIR / "static"
+        notes_html = (static / "notes.html").read_text(encoding="utf-8")
+        shell_html = (static / "assimilis-shell.html").read_text(encoding="utf-8")
+        sw_js = (static / "sw.js").read_text(encoding="utf-8")
+        sw2_js = (static / "service_worker.js").read_text(encoding="utf-8")
+        co_js = (static / "assimilis-command-office.js").read_text(encoding="utf-8")
+        notes_js = (static / "assimilis-notes.js").read_text(encoding="utf-8")
+
+        # BUG-003: consistent ?v= tags and no malformed </script></script>
+        self.assertNotIn("</script></script>", notes_html)
+        self.assertNotIn("</script></script>", shell_html)
+        for asset in ("assimilis-command-office.js", "assimilis-delegation.js"):
+            versions = set()
+            for content in (notes_html, shell_html, sw_js, sw2_js):
+                m = re.search(rf"{re.escape(asset)}\?v=([0-9.]+)", content)
+                self.assertIsNotNone(m, f"{asset} version tag missing")
+                versions.add(m.group(1))
+            self.assertEqual(len(versions), 1, f"Mismatched cache versions for {asset}: {versions}")
+
+        # BUG-004: tag-aware URI linkifier instead of raw regex over rendered HTML
+        self.assertIn("function memLinkifyAssimilisUris(html)", notes_js)
+
+        # BUG-005: reply registry keys instead of raw reply text in HTML attributes
+        self.assertIn("data-hco-speak-key=", co_js)
+        self.assertIn("data-hco-copy-key=", co_js)
+        self.assertNotIn('data-hco-speak-text="${esc(', co_js)
+        self.assertNotIn('data-hco-copy-text="${esc(', co_js)
+
+        # BUG-006: manager status mirrored onto outer pod
+        self.assertIn("const mgrPod = pods.get(live.manager);", co_js)
+        self.assertIn("MGR · ${pod.status === 'idle' ? 'READY'", co_js)
+
+        # BUG-007: no legacy /opt/assimilis/webui/ paths in nginx configs
+        for conf_name in ("nginx-site.conf", "assimilis-nginx-site.conf"):
+            conf_txt = (SERVER_DIR / "deployment" / conf_name).read_text(encoding="utf-8")
+            self.assertNotIn("/opt/assimilis/webui/", conf_txt, f"Legacy path left in {conf_name}")
 
 
 if __name__ == "__main__":

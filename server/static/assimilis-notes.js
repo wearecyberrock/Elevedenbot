@@ -19823,13 +19823,19 @@ Combine it into one answer for the owner: what the team found, the one decision 
           : (rt.tree.some((f) => f.path === 'Assimilis.md') ? 'Assimilis.md' : '');
         if (!rt.open && target) await memOpenNote(obj, target, true);
       } else if (what === 'cloud') {
-        const st = await assimilisApi('/api/memory/gdrive', undefined, 'GET').catch(() => ({ configured: false, backend: 'unconfigured', files: [] }));
+        const st = await assimilisApi('/api/memory/gdrive', undefined, 'GET').catch(() => ({ configured: false, connected: false, backend: 'unconfigured', files: [] }));
+        const isConfigured = !!(st.connected || st.configured);
         let files = Array.isArray(st.files) ? st.files : [];
-        if (st.configured && !files.length) {
+        if (isConfigured && !files.length) {
           const listed = await assimilisApi('/api/memory/gdrive', { op: 'list' }).catch(() => ({ files: [] }));
           if (Array.isArray(listed.files)) files = listed.files;
         }
-        rt.cloud = Object.assign({}, st, { files });
+        rt.cloud = Object.assign({}, st, {
+          configured: isConfigured,
+          connected: isConfigured,
+          folder_path: st.folder_path || st.local_mount_path || '',
+          files
+        });
       } else if (what === 'agent') {
         const [m, f] = await Promise.all([assimilisApi('/api/memory', undefined, 'GET'),
           assimilisApi('/api/assimilis/memory-facts', undefined, 'GET').catch(() => ({ available: false, facts: [] }))]);
@@ -19929,12 +19935,37 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const byName = files.find((f) => { const p = f.path.toLowerCase(); const base = p.split('/').pop(); return base === n || base === n + '.md' || p.endsWith('/' + n + '.md'); });
     return byName ? byName.path : null;
   }
+  function memLinkifyAssimilisUris(html) {
+    // Only linkify assimilis://memory/... URIs in plain text nodes outside <code>, <pre>, <a>, <script>, <style> and never inside HTML tag attributes.
+    const skipTags = { code: 0, pre: 0, a: 0, script: 0, style: 0 };
+    const tokens = String(html || '').split(/(<[^>]+>)/g);
+    const uriRe = /assimilis:\/\/memory\/(?:local|cloud)\/[^\s<)"'&]+/g;
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i];
+      if (!tok) continue;
+      if (tok.charCodeAt(0) === 60 && tok.charCodeAt(tok.length - 1) === 62) {
+        const m = tok.match(/^<\s*(\/?)\s*([a-zA-Z0-9]+)/);
+        if (m) {
+          const isClose = m[1] === '/';
+          const tag = m[2].toLowerCase();
+          if (Object.prototype.hasOwnProperty.call(skipTags, tag)) {
+            if (isClose) skipTags[tag] = Math.max(0, skipTags[tag] - 1);
+            else if (!/\/\s*>$/.test(tok)) skipTags[tag] += 1;
+          }
+        }
+        continue;
+      }
+      if (skipTags.code || skipTags.pre || skipTags.a || skipTags.script || skipTags.style) continue;
+      tokens[i] = tok.replace(uriRe, (u) => {
+        return `<a href="#" class="mem-link" onclick="event.preventDefault();AssimilisWorld.openMemoryUri('${jsStr(u)}')">${escHtml(u)}</a>`;
+      });
+    }
+    return tokens.join('');
+  }
   function memNoteHtml(obj, rt) {
     // Headings, lists, tables, code, maths and diagrams, all escaped; Obsidian's properties stay in the editor.
     let html = renderChatMarkdown(rt.open.content.replace(/^---\n[\s\S]*?\n---\n/, ''), { objId: obj.id, msgIdx: 0, sessionId: '' });
-    html = html.replace(/assimilis:\/\/memory\/(?:local|cloud)\/[^\s<)"']+/g, (u) => {
-      return `<a href="#" class="mem-link" onclick="event.preventDefault();AssimilisWorld.openMemoryUri('${jsStr(u)}')">${escHtml(u)}</a>`;
-    });
+    html = memLinkifyAssimilisUris(html);
     html = html.replace(/!\[\[([^\]|]+)(?:\|[^\]]*)?\]\]/g, (m, name) => {
       const p = memResolve(rt, name.replace(/&amp;/g, '&'));
       return p ? `<img class="mem-img" alt="${name}" src="${escHtml(apiRoot() + 'api/world/vault/file?path=' + encodeURIComponent(p))}">` : m;
