@@ -10,6 +10,31 @@ The Command Office used to appear twice: in the Main Object and in the Delegatio
 Delegation Hub. The Main Object opens on its Overview; its "Command Office ↗" button opens the hub. A canvas saved
 with the old office view opens on the Overview.
 
+### Any number of agents, and the subagents they spawn
+
+The office no longer has a fixed seat per agent:
+
+* **The floor** holds up to 12 pods in rows round the Manager Core (back row, one each side, front row), spaced for
+  however many there are. With more than 12 agents, the floor shows who matters now: a pinned pod, the Manager, the
+  agents waiting on approval, then the agents at work; free spots go to idle agents in roster order. Pods glide to
+  their new place (no glide with reduced motion).
+* **The Standby dock** (top of the stage) lists every agent off the floor as a small chip, grouped by category,
+  with its status colour. It scrolls, so a hundred agents stay readable, and collapses with its "Standby N" button.
+  Click a chip to bring that agent onto the floor (pinned, hologram open, composer routed to it). The dock header
+  always shows the counts: agents, active, subagents.
+* **Subagents are satellites.** A worker that is not an agent of its own (a Hermes subagent, a Bot HQ bot) or a
+  handed-on run of the same agent orbits its parent's pod as a filled orb in its status colour; past 8, a "+N"
+  shows. The pod's label says "· N sub", and its hologram lists each one ("↳ sub Researcher · WORKING").
+* **Crews.** A multi-bot agent at work (Bot HQ, OpenMausBot, Bot Kit, T3 Code) shows its bots as hollow orbs.
+* **Spawn links.** When one agent hands work to another (agent hub child runs), a violet "SPAWN" beam runs from the
+  parent's pod to the child's, instead of the Manager's beam.
+
+Where this comes from: a delegation step now carries `parent_step`, `parent_agent`, `subagent`, `subagents` and
+`depth`. The agent hub fills them for every run it starts (its parent run, the agent that handed it on, its bots).
+Any chat can report a subagent through the telemetry bridge (`POST /api/agents/delegation/event`, the same body as
+before plus `parent_agent` and `subagent`); an `agent` that is not a registered agent becomes a subagent of
+`parent_agent`. `GET /api/agents/delegation/state` includes `crews` (each multi-bot agent's bot roles).
+
 ## Claude Code, Codex and Antigravity in the loop
 
 `server/api/cli_engines.py` looks for the owner's own coding CLIs on the machine the server runs on:
@@ -74,6 +99,7 @@ The Board is a JSON file in the delegation state folder, local to each machine (
 
 ## Tests
 
-`server/tests/test_cli_engines.py`, `server/tests/test_delegation_board.py`, and the updated
+`server/tests/test_cli_engines.py`, `server/tests/test_delegation_board.py`,
+`server/tests/test_office_scale_and_subagents.py`, and the updated
 `test_world_main_dashboard.py`, `test_holographic_command_office.py`, `test_delegation_hub.py`,
 `test_object_taxonomy_and_external.py`.

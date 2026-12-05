@@ -34,23 +34,97 @@
     { id: 'companion',   label: 'Companion',   icon: 'companion',   accent: '#f472b6', category: 'personal', multi_agent: false, url: '' }
   ];
 
-  // Isometric floor coordinates (x: left/right, z: back/front) around Central Manager Core (0, 0)
-  // Twelve pods: five across the back, one each side of the core, five across the front. The built-in agents fill
-  // them first, then the coding CLIs detected on this machine (Claude Code, Codex, Antigravity).
-  const POD_SLOTS = [
-    { x: -2.40, z: -2.60, wing: 'Engineering' },
-    { x: -1.20, z: -2.60, wing: 'Engineering' },
-    { x:  0.00, z: -2.60, wing: 'Engineering' },
-    { x:  1.20, z: -2.60, wing: 'Engineering' },
-    { x:  2.40, z: -2.60, wing: 'Creative' },
-    { x: -2.55, z:  0.15, wing: 'Operations' },
-    { x:  2.55, z:  0.15, wing: 'Personal' },
-    { x: -3.00, z:  2.80, wing: 'Personal' },
-    { x: -1.50, z:  2.80, wing: 'Engines' },
-    { x:  0.00, z:  2.80, wing: 'Engines' },
-    { x:  1.50, z:  2.80, wing: 'Engines' },
-    { x:  3.00, z:  2.80, wing: 'Engines' }
-  ];
+  // ── Office layout: any number of agents, and the subagents they spawn ────
+  // The floor holds up to FLOOR_MAX pods in rows round the Manager Core: a back row, one pod each side of the core,
+  // a front row. With more agents than that, the floor shows who matters now (the Manager, the agents at work, a
+  // pinned pod) and everyone else waits in the Standby dock above the floor: one small chip per agent, grouped by
+  // category, scrolling, so a hundred agents stay readable. Click a chip to bring that agent onto the floor.
+  // Pods glide to their new place when an agent starts or stops.
+  // A subagent an agent spawns (a Hermes subagent, a Bot HQ bot, a handed-on run of the same agent) orbits its
+  // parent's pod as a satellite; another agent handed work by an agent gets a violet spawn link from it.
+  const FLOOR_MAX = 12;
+  const ROW_BACK_Z = -2.6;
+  const ROW_FRONT_Z = 2.8;
+  const SIDE_POS = [{ x: -2.55, z: 0.15 }, { x: 2.55, z: 0.15 }];
+  const SAT_MAX = 8;               // satellites drawn per pod; the rest show as "+N"
+  const ACTIVE_STATES = new Set(['working', 'thinking', 'queued', 'awaiting_approval', 'planning', 'synthesizing']);
+
+  // Floor spots for n pods (n <= FLOOR_MAX): sides from 7 pods up, the rest split between the rows, centred.
+  function floorSpots(n) {
+    const sides = n >= 7 ? 2 : 0;
+    const rest = n - sides;
+    const back = Math.min(5, Math.ceil(rest / 2));
+    const front = Math.min(5, rest - back);
+    const row = (k, z, gap) => Array.from({ length: k }, (_, i) => ({ x: (i - (k - 1) / 2) * gap, z }));
+    return row(back, ROW_BACK_Z, 1.2).concat(SIDE_POS.slice(0, sides)).concat(row(front, ROW_FRONT_Z, 1.5));
+  }
+
+  // Places every pod: sets x, z, scale and docked (true = shown in the Standby dock, not on the floor).
+  function layoutPods(inst, pods) {
+    const all = Array.from(pods.values());
+    let floor = all;
+    let dock = [];
+    if (all.length > FLOOR_MAX) {
+      const rank = (p) => (p.agent.id === inst.pinnedPodId ? 0 : p.agent.id === live.manager ? 1
+        : (p.status === 'awaiting_approval' ? 2 : ACTIVE_STATES.has(p.status) || p.subs.length ? 3 : p.status === 'error' ? 4 : 9));
+      // Stable: registry order within the same rank, so pods do not shuffle while they work.
+      const order = all.map((p, i) => ({ p, i })).sort((u, v) => rank(u.p) - rank(v.p) || u.i - v.i);
+      const onFloor = new Set(order.slice(0, FLOOR_MAX).filter((o) => rank(o.p) < 9).map((o) => o.p));
+      // Free spots go to the first idle agents in registry order, so the floor is never half empty.
+      for (const p of all) { if (onFloor.size >= FLOOR_MAX) break; onFloor.add(p); }
+      floor = all.filter((p) => onFloor.has(p));
+      dock = all.filter((p) => !onFloor.has(p));
+    }
+    const spots = floorSpots(floor.length);
+    const k = reducedMotion() ? 1 : 0.14;
+    if (!inst.podPos) inst.podPos = new Map();
+    floor.forEach((p, i) => {
+      const tgt = spots[i];
+      const cur = inst.podPos.get(p.agent.id) || tgt;
+      const nx = cur.x + (tgt.x - cur.x) * k;
+      const nz = cur.z + (tgt.z - cur.z) * k;
+      inst.podPos.set(p.agent.id, { x: nx, z: nz });
+      live.layout.set(p.agent.id, { x: nx, z: nz });
+      Object.assign(p, { x: nx, z: nz, scale: 1, docked: false });
+    });
+    dock.forEach((p) => { p.docked = true; inst.podPos.delete(p.agent.id); live.layout.delete(p.agent.id); });
+    return dock;
+  }
+
+  // The Standby dock: a chip per agent off the floor (grouped by category) plus the roster counts.
+  function syncDock(inst, scene) {
+    const el = inst.root.querySelector('[data-hco-standby]');
+    if (!el) return;
+    let active = 0;
+    let subs = 0;
+    scene.pods.forEach((p) => {
+      if (ACTIVE_STATES.has(p.status)) active += 1;
+      subs += p.subs.filter((x) => ACTIVE_STATES.has(x.status)).length;
+    });
+    const dock = scene.dock.slice();
+    const cats = new Map();
+    dock.forEach((p) => { const c = p.agent.category_label || p.agent.category || 'Agents'; if (!cats.has(c)) cats.set(c, []); cats.get(c).push(p); });
+    const key = [scene.pods.size, active, subs, inst.dockOpen ? 1 : 0].concat(dock.map((p) => p.agent.id + ':' + p.status)).join('|');
+    if (inst.lastDockKey === key) return;
+    inst.lastDockKey = key;
+    const counts = `<span class="hco-dock-count"><b>${scene.pods.size}</b> agents · <b>${active}</b> active · <b>${subs}</b> subagents</span>`;
+    if (!dock.length) {
+      el.innerHTML = `<div class="hco-dock-head">${counts}</div>`;
+      el.classList.remove('has-chips');
+      return;
+    }
+    const chips = Array.from(cats.entries()).map(([cat, list]) => `
+      <span class="hco-dock-cat">${esc(cat)}</span>
+      ${list.map((p) => `<button type="button" class="hco-dock-chip is-${esc(p.status)}" data-hco-dock-agent="${esc(p.agent.id)}"
+          title="${esc(p.agent.label)} · ${esc(p.status)}: bring onto the floor"><i style="background:${esc(ACTIVE_STATES.has(p.status) ? statusColor(p.status, currentTheme()) : (p.agent.accent || '#a855f7'))}"></i>${esc(p.agent.label)}</button>`).join('')}`).join('');
+    el.classList.add('has-chips');
+    el.innerHTML = `
+      <div class="hco-dock-head">
+        ${counts}
+        <button type="button" class="hco-dock-toggle" data-hco-dock-toggle aria-expanded="${inst.dockOpen ? 'true' : 'false'}">Standby ${dock.length} ${inst.dockOpen ? '▴' : '▾'}</button>
+      </div>
+      <div class="hco-dock-chips" ${inst.dockOpen ? '' : 'hidden'}>${chips}</div>`;
+  }
 
   const LOCAL_TOWER_POS = { x: -4.45, z: -0.35 };
   const CLOUD_SPIRE_POS = { x:  4.45, z: -0.35 };
@@ -462,6 +536,8 @@
     memPulses: [],      // { tier, agent, op, target, at }
     peerBeams: [],      // { from, to, task, at }
     syncPulses: [],     // { dir, at }
+    crews: {},          // multi-bot agents' internal bots, shown as their pod's crew when it works
+    layout: new Map(),  // agent id -> last drawn floor position (sound panning)
     es: null,
     reconnectTimer: null,
     retryDelay: 1400,
@@ -494,15 +570,15 @@
   }
 
   function podPanForAgent(agentId) {
-    const idx = live.agents.findIndex((a) => a.id === agentId);
-    const slot = POD_SLOTS[idx >= 0 ? (idx % POD_SLOTS.length) : 0];
-    return slot ? Math.max(-0.85, Math.min(0.85, slot.x / 4.5)) : 0;
+    const pos = live.layout.get(agentId);
+    return pos ? Math.max(-0.85, Math.min(0.85, pos.x / 4.5)) : 0;
   }
 
   function handleSseEvent(type, parsed) {
     if (type === 'snapshot') {
       if (parsed.manager) live.manager = parsed.manager;
       if (Array.isArray(parsed.agents) && parsed.agents.length) live.agents = parsed.agents;
+      if (parsed.crews && typeof parsed.crews === 'object') live.crews = parsed.crews;
       if (Array.isArray(parsed.runs)) live.runs = parsed.runs;
       if (Array.isArray(parsed.timeline)) live.timeline = parsed.timeline.slice(-250);
       if (Array.isArray(parsed.airlock)) live.airlock = parsed.airlock;
@@ -711,12 +787,15 @@
     const now = performance.now();
     const pods = new Map();
     live.agents.forEach((ag, idx) => {
-      const slot = POD_SLOTS[idx % POD_SLOTS.length];
       pods.set(ag.id, {
         agent: ag,
-        x: slot.x,
-        z: slot.z,
-        wing: slot.wing,
+        x: 0,
+        z: 0,
+        scale: 1,
+        docked: false,
+        subs: [],           // spawned subagents: { id, label, status, depth, task }
+        crew: [],           // a multi-bot agent's bots at work
+        spawnedBy: '',
         status: 'idle',
         task: '',
         model: '',
@@ -735,6 +814,7 @@
     let peerArcs = [];
     let memStreams = [];
     let syncStreams = [];
+    const spawnLinks = [];
     let managerState = 'idle';
 
     if (inst.replayMode && live.timeline.length > 0) {
@@ -817,6 +897,22 @@
         (r.steps || []).forEach((s) => {
           const p = pods.get(s.agent);
           if (!p) return;
+          // A subagent (named worker, or a handed-on run of the same agent) is a satellite of its parent's pod.
+          const parentId = s.parent_agent || '';
+          if (s.subagent || (parentId && parentId === s.agent)) {
+            const host = pods.get(parentId) || p;
+            host.subs.push({
+              id: s.step_id || '', label: s.subagent || `${host.agent.label} #${(s.depth || host.subs.length + 1)}`,
+              status: s.status || 'working', depth: Number(s.depth || 1), task: s.task || ''
+            });
+            if (host.status === 'idle' && ACTIVE_STATES.has(s.status)) host.status = 'working';
+            return;
+          }
+          if (parentId && parentId !== s.agent && pods.has(parentId)) {
+            p.spawnedBy = parentId;
+            if (ACTIVE_STATES.has(s.status)) spawnLinks.push({ from: parentId, to: s.agent, status: s.status });
+          }
+          if (Array.isArray(s.subagents) && s.subagents.length) p.crew = s.subagents.slice();
           p.status = s.status || p.status;
           p.task = s.task || r.prompt || p.task;
           p.model = s.model || p.model;
@@ -832,6 +928,13 @@
           const estPct = Math.min(96, Math.max(14, Math.round((chars / 1400) * 18) + (p.status === 'working' ? 28 : p.status === 'thinking' ? 22 : 12)));
           p.contextPct = estPct;
         });
+      });
+
+      // A multi-bot agent at work shows its crew (Bot HQ: Lead, Coder, Researcher, Reviewer...).
+      pods.forEach((p) => {
+        if (!p.crew.length && ACTIVE_STATES.has(p.status) && Array.isArray(live.crews[p.agent.id])) {
+          p.crew = live.crews[p.agent.id].slice();
+        }
       });
 
       // Overlay any pending HITL airlock items
@@ -876,10 +979,13 @@
       syncStreams = live.syncPulses.slice();
     }
 
+    const dock = layoutPods(inst, pods);
+
     // Build delegation beams from Manager Core -> active/working/thinking/airlock pods
     pods.forEach((p) => {
-      if (p.agent.id === live.manager) return;
-      if (p.status === 'working' || p.status === 'thinking' || p.status === 'queued' || p.status === 'awaiting_approval') {
+      if (p.agent.id === live.manager || p.docked) return;
+      const fromParent = p.spawnedBy && p.spawnedBy !== live.manager;  // its spawn link from the parent says it
+      if (!fromParent && (p.status === 'working' || p.status === 'thinking' || p.status === 'queued' || p.status === 'awaiting_approval')) {
         activeBeams.push({
           to: p.agent.id,
           status: p.status,
@@ -892,7 +998,7 @@
       }
     });
 
-    return { pods, activeBeams, peerArcs, memStreams, syncStreams, managerState };
+    return { pods, activeBeams, peerArcs, memStreams, syncStreams, managerState, spawnLinks, dock };
   }
 
   // ── 3D Isometric Projection Helper ───────────────────────────────────────
@@ -1285,12 +1391,14 @@
       }
     });
 
-    // 8 Isometric Agent Pods
+    // Agent Pods on the floor, each with its subagent satellites
     scene.pods.forEach((pod) => {
+      if (pod.docked) return;
       drawList.push({
         depth: proj(pod.x, 0, pod.z).depth,
         draw() {
           const ag = pod.agent;
+          const sc = pod.scale || 1;
           const isMgr = ag.id === live.manager;
           const isHov = (inst.hoverTarget && inst.hoverTarget.kind === 'pod' && inst.hoverTarget.agentId === ag.id)
             || inst.pinnedPodId === ag.id;
@@ -1300,97 +1408,150 @@
 
           // Outer Context Window Saturation Ring (0% - 100%)
           const satColor = pod.contextPct >= 88 ? '#f43f5e' : (pod.contextPct >= 70 ? '#fbbf24' : '#22d3ee');
-          drawRing3D(ctx, proj, pod.x, 0.02, pod.z, 0.72, 'rgba(255,255,255,0.10)', 2.4);
-          drawRing3D(ctx, proj, pod.x, 0.03, pod.z, 0.72, satColor, 2.6, -Math.PI * 0.5, -Math.PI * 0.5 + (TAU * pod.contextPct) / 100);
+          drawRing3D(ctx, proj, pod.x, 0.02, pod.z, 0.72 * sc, 'rgba(255,255,255,0.10)', 2.4);
+          drawRing3D(ctx, proj, pod.x, 0.03, pod.z, 0.72 * sc, satColor, 2.6, -Math.PI * 0.5, -Math.PI * 0.5 + (TAU * pod.contextPct) / 100);
 
           // Live Status Ring (spinning amber when thinking, emerald pulse when working, crimson flash on error)
+          const lw = 2.4;
           if (pod.status === 'thinking' || pod.status === 'queued') {
-            drawRing3D(ctx, proj, pod.x, 0.07, pod.z, 0.58, '#fbbf24', 2.4, t * 2.6, t * 2.6 + 2.5);
-            drawRing3D(ctx, proj, pod.x, 0.07, pod.z, 0.58, '#fbbf24', 2.4, t * 2.6 + Math.PI, t * 2.6 + Math.PI + 2.5);
+            drawRing3D(ctx, proj, pod.x, 0.07, pod.z, 0.58 * sc, '#fbbf24', lw, t * 2.6, t * 2.6 + 2.5);
+            drawRing3D(ctx, proj, pod.x, 0.07, pod.z, 0.58 * sc, '#fbbf24', lw, t * 2.6 + Math.PI, t * 2.6 + Math.PI + 2.5);
           } else if (pod.status === 'working') {
-            const pulseR = 0.58 + Math.sin(t * 5) * 0.05;
-            drawRing3D(ctx, proj, pod.x, 0.08, pod.z, pulseR, '#34d399', 2.6);
+            const pulseR = (0.58 + Math.sin(t * 5) * 0.05) * sc;
+            drawRing3D(ctx, proj, pod.x, 0.08, pod.z, pulseR, '#34d399', lw + 0.2);
           } else if (pod.status === 'awaiting_approval') {
-            drawRing3D(ctx, proj, pod.x, 0.14, pod.z, 0.68, '#facc15', 3.0);
+            drawRing3D(ctx, proj, pod.x, 0.14, pod.z, 0.68 * sc, '#facc15', lw + 0.6);
           } else if (pod.status === 'error' || pod.status === 'cancelled') {
             const flash = Math.sin(t * 8) > 0 ? '#f43f5e' : 'rgba(244, 63, 94, 0.35)';
-            drawRing3D(ctx, proj, pod.x, 0.10, pod.z, 0.64, flash, 2.8);
+            drawRing3D(ctx, proj, pod.x, 0.10, pod.z, 0.64 * sc, flash, lw + 0.4);
           } else {
-            drawRing3D(ctx, proj, pod.x, 0.05, pod.z, 0.55, isHov ? '#ffffff' : 'rgba(148,163,184,0.28)', isHov ? 2 : 1.1);
+            drawRing3D(ctx, proj, pod.x, 0.05, pod.z, 0.55 * sc, isHov ? '#ffffff' : 'rgba(148,163,184,0.28)', isHov ? 2 : 1.1);
           }
 
           // Magnetic Drop-Target Reticle when dragging a memory chip
           if (isDrop) {
-            drawRing3D(ctx, proj, pod.x, 0.25, pod.z, 0.92, '#22d3ee', 2.8, t * 2, t * 2 + 5.2, [6, 4]);
+            drawRing3D(ctx, proj, pod.x, 0.25, pod.z, 0.92 * sc, '#22d3ee', 2.8, t * 2, t * 2 + 5.2, [6, 4]);
           }
 
           // Isometric Console Pedestal
           const padFill = isDrop
             ? 'rgba(34, 211, 238, 0.26)'
             : (pod.status === 'working' ? 'rgba(52, 211, 153, 0.18)' : 'rgba(15, 16, 32, 0.80)');
-          drawPoly3D(ctx, proj, hexPoints(pod.x, 0.12, pod.z, 0.46, 6, 0), padFill, isHov ? '#ffffff' : stColor, isHov ? 2 : 1.4);
+          drawPoly3D(ctx, proj, hexPoints(pod.x, 0.12, pod.z, 0.46 * sc, 6, 0), padFill, isHov ? '#ffffff' : stColor, isHov ? 2 : 1.4);
 
           // Floating Holographic Workstation Screen Prism
-          const scr = proj(pod.x, 0.66, pod.z);
-          const sw = Math.max(26, scr.s * 0.56);
-          const sh = Math.max(18, scr.s * 0.36);
-          ctx.save();
-          if (!theme.flat && (pod.status === 'working' || isHov || isDrop)) {
-            ctx.shadowColor = stColor;
-            ctx.shadowBlur = 14;
-          }
-          ctx.fillStyle = 'rgba(10, 14, 28, 0.88)';
-          ctx.strokeStyle = isHov || isDrop ? '#ffffff' : (pod.status === 'idle' ? podAccent : stColor);
-          ctx.lineWidth = isHov || isDrop ? 2 : 1.4;
-          ctx.beginPath();
-          ctx.roundRect(scr.x - sw * 0.5, scr.y - sh * 0.5, sw, sh, 5);
-          ctx.fill();
-          ctx.stroke();
-
-          // Live telemetry bars inside mini holographic monitor
-          const barCount = 5;
-          for (let b = 0; b < barCount; b++) {
-            const bx = scr.x - sw * 0.34 + (b * sw * 0.68) / (barCount - 1);
-            const activeH = pod.status === 'working' || pod.status === 'thinking'
-              ? (4 + Math.abs(Math.sin(t * 4.5 + b * 1.1)) * (sh * 0.5))
-              : (3 + ((b * 3 + pod.contextPct) % 5));
-            ctx.fillStyle = stColor;
-            ctx.fillRect(bx - 1.5, scr.y + sh * 0.32 - activeH, 3, activeH);
-          }
-
-          // HITL Airlock Golden Shield Icon above pod
-          if (pod.status === 'awaiting_approval') {
+          const scr = proj(pod.x, 0.66 * sc, pod.z);
+          const hitR = Math.max(24, scr.s * 0.65 * sc);
+          {
+            const sw = Math.max(22, scr.s * 0.56 * sc);
+            const sh = Math.max(15, scr.s * 0.36 * sc);
+            ctx.save();
+            if (!theme.flat && (pod.status === 'working' || isHov || isDrop)) {
+              ctx.shadowColor = stColor;
+              ctx.shadowBlur = 14;
+            }
+            ctx.fillStyle = 'rgba(10, 14, 28, 0.88)';
+            ctx.strokeStyle = isHov || isDrop ? '#ffffff' : (pod.status === 'idle' ? podAccent : stColor);
+            ctx.lineWidth = isHov || isDrop ? 2 : 1.4;
             ctx.beginPath();
-            ctx.arc(scr.x, scr.y - sh * 0.78, 9, 0, TAU);
-            ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+            ctx.roundRect(scr.x - sw * 0.5, scr.y - sh * 0.5, sw, sh, 5);
             ctx.fill();
-            ctx.strokeStyle = '#facc15';
-            ctx.lineWidth = 1.8;
             ctx.stroke();
-            ctx.fillStyle = '#fef9c3';
-            ctx.font = '700 10px system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText('!', scr.x, scr.y - sh * 0.78);
+
+            // Live telemetry bars inside mini holographic monitor
+            const barCount = 5;
+            for (let b = 0; b < barCount; b++) {
+              const bx = scr.x - sw * 0.34 + (b * sw * 0.68) / (barCount - 1);
+              const activeH = pod.status === 'working' || pod.status === 'thinking'
+                ? (4 + Math.abs(Math.sin(t * 4.5 + b * 1.1)) * (sh * 0.5))
+                : (3 + ((b * 3 + pod.contextPct) % 5));
+              ctx.fillStyle = stColor;
+              ctx.fillRect(bx - 1.5, scr.y + sh * 0.32 - activeH, 3, Math.min(activeH, sh * 0.7));
+            }
+
+            // HITL Airlock Golden Shield Icon above pod
+            if (pod.status === 'awaiting_approval') {
+              ctx.beginPath();
+              ctx.arc(scr.x, scr.y - sh * 0.78, 9, 0, TAU);
+              ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+              ctx.fill();
+              ctx.strokeStyle = '#facc15';
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+              ctx.fillStyle = '#fef9c3';
+              ctx.font = '700 10px system-ui, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('!', scr.x, scr.y - sh * 0.78);
+            }
+            ctx.restore();
           }
-          ctx.restore();
 
-          // Pod Label + Context % + MGR / MULTI badge
-          const lbl = proj(pod.x, -0.18, pod.z + 0.52);
-          ctx.fillStyle = theme.text;
-          ctx.font = '700 10.5px system-ui, sans-serif';
+          // Subagent satellites: spawned subagents (filled orbs) and a multi-bot agent's crew (hollow orbs)
+          const sats = pod.subs.map((x) => ({ ...x, kind: 'sub' }))
+            .concat(pod.crew.map((label, i) => ({ id: 'crew' + i, label, status: pod.status, kind: 'crew' })));
+          if (sats.length) {
+            const orbitR = 0.86 * sc;
+            const orbitY = 0.42 * sc;
+            drawRing3D(ctx, proj, pod.x, orbitY, pod.z, orbitR, 'rgba(192, 132, 252, 0.30)', 1, 0, TAU, [3, 5]);
+            const shown = sats.slice(0, SAT_MAX);
+            const spin = t * 0.5;
+            const hub = proj(pod.x, orbitY, pod.z);
+            shown.forEach((sat, i) => {
+              const ang = spin + (TAU * i) / shown.length;
+              const sp = proj(pod.x + Math.cos(ang) * orbitR, orbitY + (sat.kind === 'sub' ? 0.08 * Math.min(3, sat.depth || 1) : 0), pod.z + Math.sin(ang) * orbitR);
+              const col = statusColor(sat.status, theme);
+              const r = Math.max(2.6, sp.s * (sat.kind === 'sub' ? 0.075 : 0.06) * sc);
+              ctx.save();
+              ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+              ctx.lineWidth = 0.8;
+              ctx.beginPath(); ctx.moveTo(hub.x, hub.y); ctx.lineTo(sp.x, sp.y); ctx.stroke();
+              if (!theme.flat && ACTIVE_STATES.has(sat.status)) { ctx.shadowColor = col; ctx.shadowBlur = 8; }
+              ctx.beginPath();
+              ctx.arc(sp.x, sp.y, r, 0, TAU);
+              if (sat.kind === 'sub') {
+                ctx.fillStyle = col; ctx.fill();
+              } else {
+                ctx.fillStyle = 'rgba(10, 14, 28, 0.9)'; ctx.fill();
+                ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.stroke();
+              }
+              ctx.restore();
+              if (isHov) {
+                ctx.fillStyle = theme.muted;
+                ctx.font = '600 8.5px ui-monospace, monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(String(sat.label).slice(0, 14), sp.x, sp.y - r - 3);
+              }
+              hitTargets.push({ kind: 'pod', agentId: ag.id, pod, x: sp.x, y: sp.y, r: Math.max(7, r + 3) });
+            });
+            if (sats.length > SAT_MAX) {
+              const tag = proj(pod.x + orbitR * 0.95, orbitY + 0.28 * sc, pod.z);
+              ctx.fillStyle = '#e9d5ff';
+              ctx.font = '700 9px ui-monospace, monospace';
+              ctx.textAlign = 'center';
+              ctx.fillText(`+${sats.length - SAT_MAX}`, tag.x, tag.y);
+            }
+          }
+
+          // Pod Label + status / context, and a subagent count badge
+          const lbl = proj(pod.x, -0.18, pod.z + 0.52 * sc);
+          const subTxt = pod.subs.length ? ` · ${pod.subs.length} sub` : '';
           ctx.textAlign = 'center';
-          ctx.fillText(ag.label + (isMgr ? ' ★' : ''), lbl.x, lbl.y);
-          ctx.fillStyle = stColor;
-          ctx.font = '600 9px ui-monospace, monospace';
-          const stTxt = isDrop
-            ? 'DROP TO RUN'
-            : (isMgr
-              ? `MGR · ${pod.status === 'idle' ? 'READY' : pod.status.toUpperCase()} · ${pod.contextPct}%`
-              : `${pod.status.toUpperCase()} · ${pod.contextPct}%`);
-          ctx.fillText(stTxt, lbl.x, lbl.y + 12);
+          {
+            ctx.fillStyle = theme.text;
+            ctx.font = '700 10.5px system-ui, sans-serif';
+            ctx.fillText(ag.label + (isMgr ? ' ★' : '') + subTxt, lbl.x, lbl.y);
+            ctx.fillStyle = stColor;
+            ctx.font = '600 9px ui-monospace, monospace';
+            const stTxt = isDrop
+              ? 'DROP TO RUN'
+              : (isMgr
+                ? `MGR · ${pod.status === 'idle' ? 'READY' : pod.status.toUpperCase()} · ${pod.contextPct}%`
+                : `${pod.status.toUpperCase()} · ${pod.contextPct}%`);
+            ctx.fillText(stTxt, lbl.x, lbl.y + 12);
+          }
 
-          hitTargets.push({ kind: 'pod', agentId: ag.id, pod, x: scr.x, y: scr.y, r: Math.max(28, scr.s * 0.65) });
+          hitTargets.push({ kind: 'pod', agentId: ag.id, pod, x: scr.x, y: scr.y, r: hitR });
         }
       });
     });
@@ -1402,7 +1563,7 @@
     // 4. Delegation Beams (Manager Core -> Active Agent Pods)
     scene.activeBeams.forEach((bm) => {
       const targetPod = scene.pods.get(bm.to);
-      if (!targetPod) return;
+      if (!targetPod || targetPod.docked) return;
       const frozen = bm.status === 'awaiting_approval';
       const col = frozen ? '#facc15' : (bm.status === 'thinking' ? '#fbbf24' : '#34d399');
       drawCurvedBeam(
@@ -1416,9 +1577,26 @@
       );
     });
 
+    // 4b. Spawn Links (an agent handed work to another agent: parent pod -> child pod, violet)
+    scene.spawnLinks.forEach((sl) => {
+      const pFrom = scene.pods.get(sl.from);
+      const pTo = scene.pods.get(sl.to);
+      if (!pFrom || !pTo || pFrom.docked || pTo.docked || sl.from === sl.to) return;
+      drawCurvedBeam(
+        ctx, proj,
+        { x: pFrom.x, y: 0.62 * (pFrom.scale || 1), z: pFrom.z },
+        { x: pTo.x, y: 0.62 * (pTo.scale || 1), z: pTo.z },
+        1.35,
+        '#c084fc',
+        t * 1.2,
+        { flat: theme.flat, dashed: true, particles: 2, badge: 'SPAWN' }
+      );
+    });
+
     // 5. Memory Flow Particle Streams (Local Tower / Cloud Spire -> Agent Pod)
     scene.memStreams.forEach((ms) => {
-      const targetPod = scene.pods.get(ms.agent);
+      const msPod = scene.pods.get(ms.agent);
+      const targetPod = msPod && !msPod.docked ? msPod : null;
       const fromPos = ms.tier === 'cloud' ? CLOUD_SPIRE_POS : LOCAL_TOWER_POS;
       const toPos = targetPod ? { x: targetPod.x, y: 0.6, z: targetPod.z } : { x: 0, y: 0.8, z: 0 };
       const col = ms.tier === 'cloud' ? '#22d3ee' : '#fbbf24';
@@ -1437,7 +1615,7 @@
     scene.peerArcs.forEach((arc) => {
       const pFrom = scene.pods.get(arc.from);
       const pTo = scene.pods.get(arc.to);
-      if (!pFrom || !pTo || arc.from === arc.to) return;
+      if (!pFrom || !pTo || pFrom.docked || pTo.docked || arc.from === arc.to) return;
       drawCurvedBeam(
         ctx, proj,
         { x: pFrom.x, y: 0.72, z: pFrom.z },
@@ -1449,11 +1627,13 @@
       );
     });
 
+
     inst.hitTargets = hitTargets;
     ctx.restore();
 
     // Keep hover hologram positioned over hovered/pinned pod
     updateHoverHologramPosition(inst, scene);
+    syncDock(inst, scene);
   }
 
   // ── Hover Thought-Stream Hologram Positioning & Rendering ────────────────
@@ -1474,14 +1654,22 @@
     }
     holo.hidden = false;
     const stageRect = inst.stageWrap.getBoundingClientRect();
-    const left = Math.max(10, Math.min(stageRect.width - 300, hit.x - 145));
-    const top = Math.max(10, Math.min(stageRect.height - 230, hit.y - 215));
+    // Above the pod; when the Standby dock leaves no room there, beside it (right, or left near the edge).
+    const dockEl = inst.root.querySelector('[data-hco-standby]');
+    const minTop = dockEl && dockEl.offsetHeight ? dockEl.offsetTop + dockEl.offsetHeight + 6 : 10;
+    let left = Math.max(10, Math.min(stageRect.width - 300, hit.x - 145));
+    let top = Math.max(minTop, Math.min(stageRect.height - 230, hit.y - 215));
+    if (hit.y - 215 < minTop) {
+      left = hit.x + 330 < stageRect.width ? hit.x + 40 : Math.max(10, hit.x - 330);
+      top = Math.max(minTop, Math.min(stageRect.height - 230, hit.y - 70));
+    }
     holo.style.left = Math.round(left) + 'px';
     holo.style.top = Math.round(top) + 'px';
 
     const key = [
       targetId, pod.status, pod.contextPct, pod.task, pod.summary,
-      (pod.thoughts || []).length, live.manager === targetId, inst.pinnedPodId === targetId
+      (pod.thoughts || []).length, live.manager === targetId, inst.pinnedPodId === targetId,
+      pod.subs.map((x) => x.id + x.status).join(','), pod.crew.join(','), pod.spawnedBy
     ].join('|');
     if (inst.lastHoverKey === key) return;
     inst.lastHoverKey = key;
@@ -1494,7 +1682,11 @@
     (pod.thoughts || []).slice(-4).forEach((th) => lines.push('· ' + String(th).slice(0, 160)));
     if (pod.summary) lines.push('✓ ' + pod.summary.slice(0, 180));
     if (pod.error) lines.push('! ERR: ' + pod.error.slice(0, 160));
-    if (!lines.length) lines.push(`// ${ag.label} standing by in ${pod.wing} Wing.\n// Drag a memory note here or click Dispatch.`);
+    if (pod.spawnedBy) lines.push('↳ spawned by ' + agentById(pod.spawnedBy).label);
+    pod.subs.slice(0, 6).forEach((x) => lines.push(`↳ sub ${x.label} · ${String(x.status).toUpperCase()}${x.task ? ' · ' + x.task.slice(0, 60) : ''}`));
+    if (pod.subs.length > 6) lines.push(`↳ +${pod.subs.length - 6} more subagents`);
+    if (pod.crew.length) lines.push('◦ crew: ' + pod.crew.slice(0, 8).join(', '));
+    if (!lines.length) lines.push(`// ${ag.label} standing by (${ag.category_label || ag.category || 'agents'}).\n// Drag a memory note here or click Dispatch.`);
 
     holo.innerHTML = `
       <div class="hco-holo-head">
@@ -2039,6 +2231,7 @@
             <div class="hco-scanlines" aria-hidden="true"></div>
             <div class="hco-emergency-banner" data-hco-emergency hidden></div>
             <div class="hco-hover-holo" data-hco-hover hidden></div>
+            <div class="hco-dock" data-hco-standby aria-label="Standby agents"></div>
             <div class="hco-overlay-card" data-hco-overlay hidden></div>
             <div class="hco-radar-hud" data-hco-radar></div>
             <div class="hco-legend-hud" aria-hidden="true">
@@ -2090,6 +2283,9 @@
       hoverTarget: null,
       pinnedPodId: '',
       dropTargetAgentId: '',
+      dockOpen: true,
+      lastDockKey: '',
+      podPos: new Map(),
       showMemoryDock: false,
       showChat: true,
       showReasoning: true,
@@ -2259,6 +2455,26 @@
         live.manager = aid;
         syncAllChrome();
         await apiFetch('/api/agents/delegation/manager', { manager: aid }).catch(() => {});
+        return;
+      }
+      const dockToggle = e.target.closest('[data-hco-dock-toggle]');
+      if (dockToggle) {
+        inst.dockOpen = !inst.dockOpen;
+        inst.lastDockKey = '';
+        return;
+      }
+      const dockChip = e.target.closest('[data-hco-dock-agent]');
+      if (dockChip) {
+        // Bring a standby agent onto the floor (pinned, with its hologram open) and route the composer to it.
+        const aid = dockChip.dataset.hcoDockAgent;
+        inst.pinnedPodId = aid;
+        inst.selectedAgentId = aid;
+        inst.routeAgent = aid;
+        inst.showChat = true;
+        inst.lastHoverKey = '';
+        const sel = root.querySelector('[data-hco-route]');
+        if (sel) sel.value = aid;
+        syncChrome(inst);
         return;
       }
       const compactBtn = e.target.closest('[data-hco-compact]');

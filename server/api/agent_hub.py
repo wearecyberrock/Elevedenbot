@@ -133,6 +133,11 @@ def _show(run: dict, status: str, *, thought: str = "", summary: str = "", outpu
             "thought": thought, "summary": summary, "output": output[:20000], "error": error,
             "source": run.get("source") or "agent-hub", "model": run.get("model") or "",
             "elapsed_ms": int(((run.get("finished") or time.time()) - (run.get("started") or run["created"])) * 1000),
+            # lineage: the Command Office ties a handed-on run to the pod that spawned it
+            "parent_step": run.get("parent") or "",
+            "parent_agent": run.get("from") if run.get("parent") else "",
+            "depth": int(run.get("depth") or 0),
+            "subagents": list(run.get("bots") or []),
         })
     except Exception as exc:
         logger.debug("hub live view: %s", exc)

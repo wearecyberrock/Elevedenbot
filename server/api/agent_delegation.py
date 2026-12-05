@@ -323,6 +323,7 @@ def get_live_state(limit: int = 20) -> dict[str, Any]:
         "airlock": airlock,
         "emergency_stopped": emergency,
         "engines": _engines(),
+        "crews": {k: list(v) for k, v in MULTI_BOT_ROLES.items()},
     }
 
 
@@ -1294,6 +1295,28 @@ def delegate(
 
 # ── External / Client-Side Delegation Telemetry Bridge ───────────────────────
 
+def _lineage(body: dict[str, Any], agent_id: str) -> dict[str, Any]:
+    """Who spawned this step: the parent step and agent, and the subagent(s) it runs as.
+
+    ``subagent`` names a worker that is not an agent of its own (a Hermes subagent, a Bot HQ bot); ``subagents``
+    lists the crew a multi-bot agent is running. The Command Office draws both as satellites of the parent's pod.
+    """
+    parent_agent = agent_registry.resolve_agent_id(str(body.get("parent_agent") or "").strip()) or ""
+    raw = body.get("subagents")
+    crew = [str(x).strip()[:40] for x in raw if str(x).strip()][:12] if isinstance(raw, list) else []
+    try:
+        depth = max(0, min(9, int(body.get("depth") or 0)))
+    except (TypeError, ValueError):
+        depth = 0
+    return {
+        "parent_step": str(body.get("parent_step") or "").strip()[:80],
+        "parent_agent": parent_agent,
+        "subagent": str(body.get("subagent") or "").strip()[:60],
+        "subagents": crew,
+        "depth": depth,
+    }
+
+
 def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
     """Let any Assimilis chat (Canvas AI, OpenCode, Bot HQ, Hermes subagents) publish
     live delegation status, thoughts, and summaries into the Delegation Object stream."""
@@ -1301,7 +1324,13 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         return {"ok": False, "error": "body must be a JSON object"}, 400
 
     raw_agent = str(body.get("agent") or "").strip()
-    agent_id = agent_registry.resolve_agent_id(raw_agent) or "hermes"
+    agent_id = agent_registry.resolve_agent_id(raw_agent) or ""
+    if not agent_id:
+        # Not an agent of its own: a subagent working for its parent (or Hermes when no parent is named).
+        agent_id = agent_registry.resolve_agent_id(str(body.get("parent_agent") or "").strip()) or "hermes"
+        if raw_agent and not body.get("subagent"):
+            body = {**body, "subagent": raw_agent}
+    lineage = _lineage(body, agent_id)
     spec = agent_registry.AGENT_BY_ID[agent_id]
     mgr_id = agent_registry.resolve_agent_id(str(body.get("manager") or body.get("delegated_by") or "")) or get_manager()
     if mgr_id not in agent_registry.AGENT_BY_ID:
@@ -1348,6 +1377,7 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
             "ok": status != "error",
             "error": str(body.get("error") or ""),
             "elapsed_ms": int(body.get("elapsed_ms") or 0),
+            **lineage,
         }
         run_obj = {
             "id": run_id,
@@ -1397,6 +1427,7 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 "ok": status != "error",
                 "error": str(body.get("error") or ""),
                 "elapsed_ms": int(body.get("elapsed_ms") or 0),
+                **lineage,
             }
             with _BUS_LOCK:
                 run_obj.setdefault("steps", []).append(new_step)
@@ -1423,6 +1454,8 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
                 upd["error"] = str(body["error"])[:400]
             if body.get("elapsed_ms"):
                 upd["elapsed_ms"] = int(body["elapsed_ms"])
+            if lineage["subagents"]:
+                upd["subagents"] = lineage["subagents"]
             updated = _update_step(run_obj, step_id, **upd)
             if status in ("done", "error") or summary:
                 _emit("agent.summary", {"run_id": run_id, **(updated or {})})
