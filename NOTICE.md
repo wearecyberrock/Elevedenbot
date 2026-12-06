@@ -1,7 +1,8 @@
 # Third-party components and their licenses
 
-This repository is governed by the PolyForm Noncommercial License 1.0.0 (`LICENSE`).
-The license applies to the code and assets created by the Assimilis project itself.
+This repository is proprietary: all rights reserved (see `LICENSE`). No one may use, copy,
+modify or distribute it without the owner's written permission. That notice applies to the
+code and assets created by the Assimilis project itself.
 Any item listed below is a third-party component and remains subject to its own
 license terms, which must be preserved with any copy or redistribution.
 
