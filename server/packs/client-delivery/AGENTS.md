@@ -24,6 +24,12 @@ Works in any agent that reads files (Claude Code, Codex, Gemini CLI, Hermes in A
 | first time on this machine | [setup/questionnaire.md](setup/questionnaire.md) | answers in `setup/settings.md` |
 | a client run taught us something | [_shared/CONTEXT.md](_shared/CONTEXT.md), "Improving the factory" | a proposed edit for Shakir |
 
+## Inside Assimilis
+
+This workspace also ships with Assimilis as a pack (`server/packs/client-delivery/` in the Assimilis repository).
+There, Delegation Hub > Board > **New client** runs `new_client.py` and puts a card on the Board that works in the
+client's folder, one stage per run. Change the workspace here first, then copy it into Assimilis.
+
 ## The one rule
 
 Nothing moves to the next stage until the last one's check passes. The pipeline is in [CONTEXT.md](CONTEXT.md).

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "author": "Agentsar",
   "licence": "Agentsar; _tools/index.py and _tools/links.py are MIT (see _tools/LICENSE-icm-architect)",
-  "source": "wearecyberrock/agentsar business/client-delivery @ 584ea51",
+  "source": "wearecyberrock/agentsar business/client-delivery @ ccd1413",
   "summary": "Take a client from first call to running software and support: intake brief, SRS, proposal, build, handover, support. Six stages, each ending at a check.",
   "entry": "AGENTS.md",
   "form": "ICM pipeline",
