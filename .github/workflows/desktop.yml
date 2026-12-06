@@ -81,6 +81,13 @@ jobs:
         working-directory: desktop
         shell: bash
         run: bash scripts/build-runtime.sh
+      - name: Check the first-run owner password and login on this OS (the runtime's own Python)
+        working-directory: desktop
+        shell: bash
+        run: |
+          if [ -x runtime/python/python.exe ]; then PY=runtime/python/python.exe
+          else PY="$(ls runtime/python/bin/ | grep -E '^python3\.[0-9]+$' | head -1)"; PY="runtime/python/bin/$PY"; fi
+          "$PY" scripts/smoke-accounts.py runtime
       - name: Build the installer
         working-directory: desktop
         shell: bash

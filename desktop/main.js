@@ -319,15 +319,27 @@ function ensureOwner(dir, dataDir) {
       const p = spawn(localServer.pythonPath(dir, process.platform),
         ['accounts_cli.py', '--state', localServer.accountsState(dataDir), 'init-creator', '--password-stdin'],
         { cwd: path.join(dir, 'controlplane'), windowsHide: true, env: localServer.accountsEnv(process.env, dataDir, 0, herePort) });
+      // Say what actually failed: a password the rules refuse is the owner's to fix, a setup failure is not.
+      let errText = '';
+      p.stderr.on('data', (d) => { errText = (errText + d).slice(-4000); });
+      p.on('error', (err) => { logAction({ ownerPassword: 'could not start', error: String(err && err.message || err) }); ok({ ok: false, error: ownerSetupError('') }); });
       p.stdin.end(String(pw || '') + '\n');
       p.on('exit', (code) => {
-        if (code === 0) { ok({ ok: true }); setTimeout(() => finish(true), 600); }
-        else ok({ ok: false, error: 'That password was not accepted. Use 12 or more characters.' });
+        if (code === 0) { ok({ ok: true }); setTimeout(() => finish(true), 600); return; }
+        logAction({ ownerPassword: 'failed', code, detail: errText.trim().split('\n').slice(-3).join(' | ') });
+        const len = [...String(pw || '')].length;
+        ok({ ok: false, error: (len < 12 || len > 128) ? 'Use 12 to 128 characters.' : ownerSetupError(errText) });
       });
     }));
     win.on('closed', () => finish(localServer.ownerReady(dataDir)));
     win.loadFile(path.join(APP_DIR, 'owner.html'));
   });
+}
+function ownerSetupError(errText) {
+  const m = /(\w+(?:Error|Exception)): ([^\n]{1,160})\s*$/.exec(String(errText || '').trim());
+  const why = m ? ' (' + m[1] + ': ' + m[2] + ')' : '';
+  return 'Your password is fine, but Assimilis could not save it on this computer' + why +
+    '. Please update Assimilis and try again; the details are in the Assimilis log.';
 }
 function stopHere() { stopLink(); stopAccounts(); stopHiggsfield(); if (hereProc) { try { hereProc.kill(); } catch (_) {} hereProc = null; } hereOrigin = ''; }
 

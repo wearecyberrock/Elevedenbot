@@ -1,7 +1,13 @@
 """Authoritative identities, sessions, scoped records and encrypted BYOK credentials.
 No provider keys, passwords or session tokens are returned by listing operations.
 """
-import base64,fcntl,hashlib,hmac,json,os,re,secrets,sqlite3,stat,time,uuid
+import base64,hashlib,hmac,json,os,re,secrets,sqlite3,stat,time,uuid
+try:import fcntl
+except ImportError:fcntl=None  # Windows (Assimilis Desktop): msvcrt locks a lock file instead
+# Windows has no O_NOFOLLOW, O_DIRECTORY, owner uid or POSIX mode bits. There the store lives in the user's own
+# profile folder (NTFS permissions are the boundary), and O_BINARY keeps the vault key's bytes untranslated.
+WINDOWS=os.name=='nt'
+O_NOFOLLOW=getattr(os,'O_NOFOLLOW',0);O_DIRECTORY=getattr(os,'O_DIRECTORY',0);O_BINARY=getattr(os,'O_BINARY',0)
 from pathlib import Path
 from contextlib import contextmanager
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -21,7 +27,17 @@ class Store(InviteMethods):
    if path.is_symlink():raise RuntimeError('Symlinked storage path refused')
   self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
   self._private_path(self.root,directory=True)
-  fd=os.open(self.root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+  if fcntl is None:
+   import msvcrt
+   fd=os.open(self.root/'.lock',os.O_RDWR|os.O_CREAT|O_BINARY,0o600)
+   try:
+    msvcrt.locking(fd,msvcrt.LK_LOCK,1)
+    try:self._initialize(owner_username)
+    finally:
+     os.lseek(fd,0,os.SEEK_SET);msvcrt.locking(fd,msvcrt.LK_UNLCK,1)
+   finally:os.close(fd)
+   return
+  fd=os.open(self.root,os.O_RDONLY|O_DIRECTORY|O_NOFOLLOW)
   try:
    fcntl.flock(fd,fcntl.LOCK_EX)
    self._initialize(owner_username)
@@ -31,13 +47,13 @@ class Store(InviteMethods):
   for path in (self.db_path,self.key_path):
    if path.exists() or path.is_symlink():self._private_path(path)
   if not self.db_path.exists():
-   fd=os.open(self.db_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600);os.close(fd)
+   fd=os.open(self.db_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|O_NOFOLLOW|O_BINARY,0o600);os.close(fd)
   if not self.key_path.exists():
    if self.db_path.exists():
     with self.db() as d:
      table=d.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='credentials'").fetchone()
      if table and d.execute('SELECT 1 FROM credentials LIMIT 1').fetchone():raise RuntimeError('Vault key missing; recovery required')
-   fd=os.open(self.key_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+   fd=os.open(self.key_path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|O_BINARY,0o600)
    with os.fdopen(fd,'wb') as f:f.write(secrets.token_bytes(32));f.flush();os.fsync(f.fileno())
   key=self.key_path.read_bytes()
   if len(key)!=32:raise RuntimeError('Invalid vault key; recovery required')
@@ -75,7 +91,7 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
  def _private_path(path,directory=False):
   info=path.lstat()
   valid=stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
-  if not valid or info.st_uid!=os.geteuid() or stat.S_IMODE(info.st_mode)&0o077:raise RuntimeError('Unsafe storage ownership, type or permissions')
+  if not valid or (not WINDOWS and (info.st_uid!=os.geteuid() or stat.S_IMODE(info.st_mode)&0o077)):raise RuntimeError('Unsafe storage ownership, type or permissions')
  @contextmanager
  def db(self):
   d=sqlite3.connect(self.db_path,timeout=15);d.row_factory=sqlite3.Row;d.execute('PRAGMA foreign_keys=ON')

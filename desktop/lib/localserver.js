@@ -85,7 +85,11 @@ function accountsEnv(base, dataDir, port, worldPort) {
     HERMES_WEBUI_STATE_DIR: path.join(dataDir, 'home', 'webui'),
     HOME: dataDir,
     PYTHONUNBUFFERED: '1',
-    PYTHONDONTWRITEBYTECODE: '1'
+    PYTHONDONTWRITEBYTECODE: '1',
+    // UTF-8 everywhere: on Windows the owner password typed in the first-run window would otherwise be read in the
+    // local code page, and a non-English password would never match at the (UTF-8) login page.
+    PYTHONUTF8: '1',
+    PYTHONIOENCODING: 'utf-8'
   });
   for (const k of ['PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY']) delete env[k];
   return env;

@@ -58,7 +58,7 @@ def main(argv=None):
         # Refuse symlinked output ancestors; the OS owner is the authority, not a path from HTTP.
         if any(path.is_symlink() for path in (target.parent,*target.parent.parents)):
             raise ValueError('Symlinked output directory refused')
-        fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
+        fd=os.open(target,os.O_WRONLY|os.O_CREAT|os.O_EXCL|getattr(os,'O_NOFOLLOW',0),0o600)
         try:
             invitation=store.issue_invite(creator,args.role,args.business,args.ttl_seconds)
             with os.fdopen(fd,'w') as file:

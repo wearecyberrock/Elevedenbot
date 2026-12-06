@@ -10,6 +10,28 @@ class StorageTests(unittest.TestCase):
     store.key_path.write_bytes(b'x'*size)
     with self.assertRaises(RuntimeError):Store(root,'owner')
     self.assertEqual(store.key_path.read_bytes(),b'x'*size)
+ def test_windows_path_without_fcntl_makes_the_owner_and_logs_in(self):
+  # Assimilis Desktop on Windows: no fcntl, O_NOFOLLOW, O_DIRECTORY or POSIX owner/mode bits. The store locks a
+  # lock file with msvcrt instead, and the owner password set in the first-run window must log in afterwards.
+  import storage,types
+  calls=[]
+  fake=types.SimpleNamespace(LK_LOCK=1,LK_UNLCK=0,locking=lambda fd,mode,n:calls.append(mode))
+  saved=(storage.fcntl,storage.WINDOWS,sys.modules.get('msvcrt'))
+  storage.fcntl=None;storage.WINDOWS=True;sys.modules['msvcrt']=fake
+  try:
+   root=Path(self.tmp.name)/'windows'
+   store=storage.Store(root,'SHAKIRCREATOR')
+   store.set_creator_password(store.developer(),'correct horse battery')
+   self.assertEqual(calls,[1,0])
+   os.chmod(root,0o755);os.chmod(store.key_path,0o644)  # Windows reports loose mode bits: not an error there
+   again=storage.Store(root,'SHAKIRCREATOR')
+   self.assertEqual(len(again.key_path.read_bytes()),32)
+   self.assertTrue(again.authenticate('SHAKIRCREATOR','correct horse battery'))
+   self.assertFalse(again.authenticate('SHAKIRCREATOR','wrong horse battery'))
+  finally:
+   storage.fcntl,storage.WINDOWS=saved[0],saved[1]
+   if saved[2] is None:sys.modules.pop('msvcrt',None)
+   else:sys.modules['msvcrt']=saved[2]
  def test_concurrent_initialization_has_one_creator_and_one_vault(self):
   from storage import Store
   from concurrent.futures import ThreadPoolExecutor
