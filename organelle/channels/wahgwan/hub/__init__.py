@@ -35,6 +35,10 @@ from .legacy import LegacyImportMethods
 from .linked import LinkedMethods
 from .helpdesk import HelpdeskMethods
 
+# Windows (Assimilis Desktop) has no O_NOFOLLOW; O_BINARY keeps bytes untranslated there. Both are 0 elsewhere.
+_NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
+_BINARY = getattr(os, 'O_BINARY', 0)
+
 class HubStore(WebchatMethods, DispatchMethods, TeamMethods, ConfigMethods, IngressMethods, HoldingMethods, MediaMethods, CustomerMethods, PolicyMethods, SystemMethods, EngineStateMethods, LegacyImportMethods, LinkedMethods, HelpdeskMethods):
     def __init__(self, root, resolve_user, *, has_credential=None, max_accounts=64, max_bots=256,
                  max_pending=256, max_payload_bytes=65536, max_inbound_per_hour=3600,
@@ -55,7 +59,7 @@ class HubStore(WebchatMethods, DispatchMethods, TeamMethods, ConfigMethods, Ingr
         self._safe_paths()
         self.root.chmod(0o700, follow_symlinks=False)
         self.path = self.root / 'hub.sqlite3'
-        fd = os.open(self.path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        fd = os.open(self.path, os.O_CREAT | os.O_RDWR | _NOFOLLOW, 0o600)
         try:
             os.fchmod(fd, 0o600)
         finally:

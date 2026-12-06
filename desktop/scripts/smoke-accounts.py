@@ -20,7 +20,10 @@ runtime = os.path.abspath(sys.argv[1])
 cp = os.path.join(runtime, 'controlplane')
 # Not ASCII on purpose: the password must survive stdin on Windows and match at the (UTF-8) login.
 password = 'Mañana-pässwörd-2026'
-with tempfile.TemporaryDirectory() as data:
+with tempfile.TemporaryDirectory() as tmp:
+    # The store refuses symlinked paths on purpose; macOS's temp folder is behind one (/var -> /private/var).
+    # The app's own data folder (Application Support, AppData) is not.
+    data = os.path.realpath(tmp)
     state = os.path.join(data, 'accounts')
     port = 18793
     with socket.socket() as s:

@@ -22,6 +22,10 @@ from .schema import (CapacityError, ConflictError, MAX_ACTIVE, MAX_AGENT_MODULES
 from .sensors import ai_dependency, sleep as sleep_sensor, social, timetable, vocabulary, writing
 from .sensors.wa_activity import BUCKET, bucket, is_agent_text
 
+# Windows (Assimilis Desktop) has no O_NOFOLLOW; O_BINARY keeps bytes untranslated there. Both are 0 elsewhere.
+_NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
+_BINARY = getattr(os, 'O_BINARY', 0)
+
 # Money entries the person made themselves (typed, told the agent, a receipt photo); imports are not proof.
 PERSON_MONEY_SOURCES = ('manual', 'agent', 'photo')
 
@@ -75,7 +79,7 @@ class HesStore:
         self._safe_paths()
         self.root.chmod(0o700, follow_symlinks=False)
         self.path = self.root / 'hes.sqlite3'
-        fd = os.open(self.path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        fd = os.open(self.path, os.O_CREAT | os.O_RDWR | _NOFOLLOW, 0o600)
         try:
             os.fchmod(fd, 0o600)
         finally:
@@ -159,10 +163,10 @@ class HesStore:
     def _load_secret(self):
         path = self.root / 'secret'
         try:
-            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+            fd = os.open(path, os.O_RDONLY | _NOFOLLOW | _BINARY)
         except FileNotFoundError:
             value = _secrets.token_hex(32).encode()
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | _NOFOLLOW | _BINARY, 0o600)
             try:
                 os.fchmod(fd, 0o600)
                 os.write(fd, value)
