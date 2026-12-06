@@ -799,6 +799,19 @@
     return res;
   }
 
+  // A new client from the Agentsar client-delivery pack: its folder, and a card that works in it (api/packs.py).
+  async function newClient(name, about, agent) {
+    const res = await postJson('/api/packs', { op: 'new', id: 'client-delivery', name, about, agent: agent || 'auto' })
+      .catch((err) => ({ ok: false, error: String((err && err.message) || err) }));
+    if (res && res.columns) store.board = res;
+    store.boardError = res && res.ok === false ? (res.error || 'Could not start the client') : '';
+    if (window.AssimilisCommand && window.AssimilisCommand.activity) {
+      window.AssimilisCommand.activity(res && res.ok !== false ? `Client ${name.trim()}: folder made, intake is on the Board` : 'New client: ' + store.boardError);
+    }
+    renderAll();
+    return res;
+  }
+
   function cardHtml(t) {
     const ag = t.agent && t.agent !== 'auto' ? agentById(t.agent) : null;
     const who = ag ? `<span class="dl-card-agent" style="--ag:${esc(ag.accent || '#a855f7')}">${agentIconSvg(ag.icon || ag.id, 11)}${esc(ag.label)}</span>`
@@ -809,7 +822,10 @@
     const acts = t.status === 'running' ? btn('open', 'Watch', ` data-dl-run="${esc(t.run_id || '')}"`)
       : t.status === 'todo' ? btn('delete', 'Remove')
       : `${t.run_id ? btn('open', 'Result', ` data-dl-run="${esc(t.run_id)}"`) : ''}${btn('todo', 'Again')}${btn('delete', 'Remove')}`;
-    return `<article class="dl-card is-${esc(t.status)}"><p class="dl-card-title">${esc(t.title)}</p><div class="dl-card-meta">${who}${goal}</div>${note}<div class="dl-card-acts">${acts}</div></article>`;
+    // A pack card (a client) shows its short label; its full instructions are the tooltip. "Again" runs its next stage.
+    const pack = t.workdir ? '<span class="dl-card-goal">Next stage on "Again"</span>' : '';
+    const title = t.label ? `<p class="dl-card-title" title="${esc(t.title)}">${esc(t.label)}</p>` : `<p class="dl-card-title">${esc(t.title)}</p>`;
+    return `<article class="dl-card is-${esc(t.status)}">${title}<div class="dl-card-meta">${who}${goal}${pack}</div>${note}<div class="dl-card-acts">${acts}</div></article>`;
   }
 
   function boardHtml(view) {
@@ -821,6 +837,11 @@
         <select class="dl-target-select" data-dl-board-agent aria-label="Which agent">${options}</select>
         <label class="dl-goal-toggle" title="Keep going, round after round, until the goal is met"><input type="checkbox" data-dl-board-goal> Goal mode</label>
         <button type="submit" class="dl-send-btn">Add</button>
+      </form>
+      <form class="dl-board-add dl-client-add" data-dl-client-form title="Agentsar client delivery: intake, SRS, proposal, build, handover, support. Each run does one stage and stops at its check.">
+        <input class="dl-input" data-dl-client-name maxlength="120" placeholder="New client: their name" aria-label="New client's name">
+        <input class="dl-input" data-dl-client-about maxlength="300" placeholder="What they need, in one line (optional)" aria-label="What the client needs">
+        <button type="submit" class="dl-send-btn">New client</button>
       </form>
       <div class="dl-missions">${missionsHtml()}</div>
       <div data-dl-board-live>${boardLiveHtml()}</div>`;
@@ -1060,6 +1081,18 @@
     });
 
     root.addEventListener('submit', (e) => {
+      const cf = e.target.closest('[data-dl-client-form]');
+      if (cf) {
+        e.preventDefault();
+        const name = cf.querySelector('[data-dl-client-name]');
+        const about = cf.querySelector('[data-dl-client-about]');
+        if (!name || !name.value.trim()) return;
+        const agentSel = root.querySelector('[data-dl-board-agent]');
+        newClient(name.value, about ? about.value : '', agentSel ? agentSel.value : 'auto').then((res) => {
+          if (res && res.ok !== false) { name.value = ''; if (about) about.value = ''; }
+        });
+        return;
+      }
       const bf = e.target.closest('[data-dl-board-form]');
       if (!bf) return;
       e.preventDefault();

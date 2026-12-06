@@ -39,6 +39,7 @@ V1 = this repo's old `main` (branch `assimilis-v1` after the switch). Update thi
 | Engine licence and scan checks | `ElevEden Platform/anansi/lib/license.mjs`, `scan.mjs` (unchanged) and the licence policy from `util.mjs` → `components/assimilis-engine/lib/` | copied |
 | REA skill (MIT, morluto/rea) | `rea/.agents/skills/reverse-engineer-anything/` (`SKILL.md`, `references/`) and `rea/LICENSE` → `hermes-agent/skills/software-development/reverse-engineer-anything/`. V2 change: short description and credits in the frontmatter (Hermes's skill rules). REA itself is not copied: Hermes runs `npx -y rea-agents@7.0.0 mcp` | copied |
 | ICM Architect skill (MIT, wearecyberrock/icm-architect @ 8bc2f56) | `SKILL.md`, `LICENSE`, `references/`, `assets/templates/`, `scripts/` → `hermes-agent/skills/autonomous-ai-agents/icm-architect/`. V2 changes: short description, credits and Hermes metadata in the frontmatter, a "When to Use" section, `README.md` left out (Hermes's skill rules). Every Delegation Hub Board card's folder is built as an ICM workspace (`server/api/delegation_board.py`) | copied |
+| Agentsar client-delivery pack (owner's order, 2026-12-06; agentsar @ 584ea51) | `wearecyberrock/agentsar` `business/client-delivery/` (all of it but client folders) → `server/packs/client-delivery/`, plus `pack.json`. Its `_tools/index.py` and `links.py` are icm-architect's (MIT, licence kept as `_tools/LICENSE-icm-architect`). Edit it in agentsar first, then copy here | copied |
 
 ## From other repos
 
