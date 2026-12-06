@@ -81,6 +81,13 @@ jobs:
         working-directory: desktop
         shell: bash
         run: bash scripts/build-runtime.sh
+      - name: Check the first-run owner password and login on this OS (the runtime's own Python)
+        working-directory: desktop
+        shell: bash
+        run: |
+          if [ -x runtime/python/python.exe ]; then PY=runtime/python/python.exe
+          else PY="$(ls runtime/python/bin/ | grep -E '^python3\.[0-9]+$' | head -1)"; PY="runtime/python/bin/$PY"; fi
+          "$PY" scripts/smoke-accounts.py runtime
       - name: Build the installer
         working-directory: desktop
         shell: bash
@@ -102,7 +109,8 @@ jobs:
   release:
     needs: build
     # Publish what built, even if one platform failed (its old download stays until the next good build).
-    if: ${{ !cancelled() }}
+    # Only main and v2 publish: a run started by hand on another branch is a test build (installers stay as artifacts).
+    if: ${{ !cancelled() && (github.ref_name == 'main' || github.ref_name == 'v2') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

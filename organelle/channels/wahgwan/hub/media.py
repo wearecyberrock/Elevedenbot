@@ -13,6 +13,10 @@ import os
 import uuid
 from typing import Any
 
+# Windows (Assimilis Desktop) has no O_NOFOLLOW; O_BINARY keeps bytes untranslated there. Both are 0 elsewhere.
+_NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
+_BINARY = getattr(os, 'O_BINARY', 0)
+
 # Supported inbound types and their leading signatures.
 SIGNATURES = {
     'image/jpeg': (b'\xff\xd8\xff',),
@@ -153,7 +157,7 @@ class MediaMethods:
                 raise ValueError('Media storage must be a real directory')
             if not path.exists():
                 temporary = directory / ('.' + digest.hex() + '.tmp')
-                fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+                fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW | _BINARY, 0o600)
                 with os.fdopen(fd, 'wb') as stream:
                     stream.write(data)
                     stream.flush()
