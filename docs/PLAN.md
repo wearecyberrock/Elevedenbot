@@ -441,6 +441,20 @@ VPS stay separate installs (rule 8); the link only lets them message each other 
       Link, HES and sign-in paths, unless the owner sets an app password.
 - [ ] Waiting on Shakir: pair HES build with the new code path on a real phone; link the real Desktop and VPS.
 
+## Packs: Agentsar client delivery (owner's order, 2026-12-06)
+
+A pack is a folder of skills and process notes (an ICM workspace) that ships with Assimilis and any agent can follow.
+The first is Agentsar's client-delivery workspace (intake, SRS, proposal, build, handover, support). See
+`server/packs/README.md`.
+
+- [x] The pack ships in `server/packs/client-delivery/` (so Desktop and VPS both have it), with `pack.json`.
+- [x] Installed on first use into this machine's state folder; updates add new files, never overwrite the owner's.
+- [x] Delegation Hub > Board > **New client**: makes the client's folder with the pack's own tool and a card that works
+      in it, one stage per run ("Again" runs the next stage once its check passed). `api/packs.py`, `/api/packs`.
+- [x] Tests: `server/tests/test_packs.py`.
+- [ ] The Library: a screen listing packs, their records (clients) and settings, with install and update.
+- [ ] More packs, and packs from the Agentsar store (signed, with the same `pack.json`).
+
 ## Later (one at a time, each polished first)
 Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)
 

@@ -147,9 +147,17 @@ def board() -> dict[str, Any]:
     return {"ok": True, "columns": cols, "counts": {s: len(v) for s, v in cols.items()}, "max_parallel": MAX_PARALLEL}
 
 
+def _workdir(t: dict[str, Any]) -> str:
+    """Where the card's runs work: a pack record's own folder (set by api/packs.py), else the card's workspace."""
+    w = str(t.get("workdir") or "")
+    return w if w and Path(w).is_dir() else str(workspace(t))
+
+
 def _prompt(t: dict[str, Any]) -> tuple[str, str]:
     where = (f"\n\nWork in your current folder, an ICM workspace ({workspace(t)}): read AGENTS.md, CONTEXT.md and "
              "status.md first, put what you make in output/, and update status.md before you finish.")
+    if t.get("workdir"):
+        where = ""  # a pack card's title already says where and how to work
     if not t.get("goal"):
         return t["title"] + where, ""
     context = ""
@@ -172,7 +180,7 @@ def pull() -> list[str]:
             prompt, context = _prompt(t)
             agent = str(t.get("agent") or "auto")
             try:
-                run_id = _starter(prompt, None if agent == "auto" else [agent], context, str(workspace(t)))
+                run_id = _starter(prompt, None if agent == "auto" else [agent], context, _workdir(t))
             except Exception as exc:  # noqa: BLE001 - one bad card must not stop the board
                 run_id, t["error"] = "", str(exc)[:300]
             now = time.time()
@@ -188,7 +196,8 @@ def pull() -> list[str]:
     return started
 
 
-def add(title: str, *, agent: str = "auto", goal: bool = False) -> tuple[dict[str, Any], int]:
+def add(title: str, *, agent: str = "auto", goal: bool = False, workdir: str = "", label: str = "") -> tuple[dict[str, Any], int]:
+    """A new card. ``workdir`` and ``label`` come from server code only (packs), never from a request body."""
     title = str(title or "").strip()[:MAX_TITLE]
     if not title:
         return {"ok": False, "error": "A task needs a title"}, 400
@@ -202,6 +211,10 @@ def add(title: str, *, agent: str = "auto", goal: bool = False) -> tuple[dict[st
     now = time.time()
     task = {"id": "bt_" + uuid.uuid4().hex[:10], "title": title, "agent": agent, "goal": bool(goal), "status": "todo",
             "created": now, "updated": now, "rounds": 0, "run_id": "", "summary": "", "error": ""}
+    if workdir:
+        task["workdir"] = str(workdir)
+    if label:
+        task["label"] = str(label)[:200]
     with _LOCK:
         tasks = _load()
         if sum(1 for t in tasks if t.get("status") == "todo") >= MAX_TASKS // 2:

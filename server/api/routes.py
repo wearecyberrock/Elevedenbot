@@ -19718,6 +19718,14 @@ def handle_post(handler, parsed) -> bool:
         )
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/packs":
+        # Packs (api/packs.py): {op: list} | {op: install, id} | {op: new, id, name, about?, agent?} (a new client:
+        # its folder from the pack, and a Board card that works in it).
+        from api import packs
+
+        payload, status = packs.owner_api(body if isinstance(body, dict) else {})
+        return j(handler, payload, status=status)
+
     if parsed.path == "/api/agents/delegation/board":
         # Board: {op: "add", title, agent, goal} or {op: "move", id, status: todo|done|delete}.
         from api import delegation_board
