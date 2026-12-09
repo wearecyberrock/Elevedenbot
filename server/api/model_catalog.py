@@ -317,6 +317,191 @@ def build() -> dict:
     except Exception as e:
         sources["speech"] = {"ok": False, "count": 0, "error": type(e).__name__}
 
+    return _finalize_catalog(models, by_key, add, sources, hermes_providers)
+
+
+_PROVIDER_SPECS: tuple[dict, ...] = (
+    {"id": "anthropic", "label": "Anthropic", "auth_mode": "api_key", "env_vars": ("ANTHROPIC_API_KEY",), "hint": "Add ANTHROPIC_API_KEY in .env or Settings → Providers"},
+    {"id": "openai", "label": "OpenAI", "auth_mode": "api_key", "env_vars": ("OPENAI_API_KEY",), "hint": "Add OPENAI_API_KEY in .env or Settings → Providers"},
+    {"id": "openrouter", "label": "OpenRouter", "auth_mode": "api_key", "env_vars": ("OPENROUTER_API_KEY",), "hint": "Add OPENROUTER_API_KEY in .env or Settings → Providers"},
+    {"id": "gemini", "label": "Google Gemini", "auth_mode": "api_key", "env_vars": ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "hint": "Add GEMINI_API_KEY in .env or Settings → Providers"},
+    {"id": "antigravity", "label": "Antigravity", "auth_mode": "oauth", "env_vars": (), "hint": "Sign in to Google Antigravity in Settings → Providers"},
+    {"id": "openai-codex", "label": "OpenAI Codex", "auth_mode": "oauth", "env_vars": (), "hint": "Sign in with ChatGPT/Codex OAuth in Settings → Providers"},
+    {"id": "nous", "label": "Nous Portal", "auth_mode": "oauth", "env_vars": ("NOUS_API_KEY",), "hint": "Connect Nous Portal in Settings → Providers"},
+    {"id": "groq", "label": "Groq", "auth_mode": "api_key", "env_vars": ("GROQ_API_KEY",), "hint": "Add GROQ_API_KEY in .env or Settings → Providers"},
+    {"id": "xai", "label": "xAI", "auth_mode": "api_key", "env_vars": ("XAI_API_KEY",), "hint": "Add XAI_API_KEY in .env or Settings → Providers"},
+    {"id": "deepseek", "label": "DeepSeek", "auth_mode": "api_key", "env_vars": ("DEEPSEEK_API_KEY",), "hint": "Add DEEPSEEK_API_KEY in .env or Settings → Providers"},
+    {"id": "ollama", "label": "Ollama (Local)", "auth_mode": "local", "env_vars": ("OLLAMA_HOST",), "hint": "Start Ollama locally (http://127.0.0.1:11434) to auto-connect"},
+    {"id": "lmstudio", "label": "LM Studio (Local)", "auth_mode": "local", "env_vars": ("LMSTUDIO_HOST",), "hint": "Start LM Studio local server to auto-connect"},
+)
+
+_BASELINE_MODELS: tuple[dict, ...] = (
+    {"provider_id": "anthropic", "provider": "Anthropic", "model": "claude-sonnet-4-6", "label": "Claude Sonnet 4.6", "type": "text"},
+    {"provider_id": "openai", "provider": "OpenAI", "model": "gpt-4.1", "label": "GPT-4.1", "type": "text"},
+    {"provider_id": "gemini", "provider": "Google Gemini", "model": "gemini-2.5-pro", "label": "Gemini 2.5 Pro", "type": "text"},
+    {"provider_id": "openrouter", "provider": "OpenRouter", "model": "anthropic/claude-sonnet-4", "label": "Claude Sonnet 4 (OpenRouter)", "type": "text"},
+    {"provider_id": "antigravity", "provider": "Antigravity", "model": "gemini-4-neon-high", "label": "Gemini 4 Neon (High)", "type": "text"},
+    {"provider_id": "openai-codex", "provider": "OpenAI Codex", "model": "gpt-5.3-codex", "label": "GPT-5.3 Codex", "type": "code"},
+    {"provider_id": "anthropic", "provider": "Anthropic", "model": "claude-opus-4-6", "label": "Claude Opus 4.6 (Coding)", "type": "code"},
+    {"provider_id": "openai", "provider": "OpenAI", "model": "text-embedding-3-large", "label": "Text Embedding 3 Large", "type": "embedding"},
+    {"provider_id": "ollama", "provider": "Ollama (Local)", "model": "nomic-embed-text", "label": "Nomic Embed Text (Local)", "type": "embedding", "local": True},
+    {"provider_id": "openai", "provider": "OpenAI", "model": "gpt-4o-mini-tts", "label": "GPT-4o Mini TTS", "type": "audio"},
+)
+
+
+def _read_hermes_env_keys() -> set[str]:
+    """Return non-empty key names from os.environ and <HERMES_HOME>/.env without leaking values."""
+    import os
+    from pathlib import Path
+
+    found = {k for k, v in os.environ.items() if isinstance(v, str) and v.strip()}
+    try:
+        from api.config import _get_active_hermes_home
+        env_file = Path(_get_active_hermes_home()) / ".env"
+        if env_file.is_file():
+            for raw in env_file.read_text(encoding="utf-8", errors="replace").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and v:
+                    found.add(k)
+    except Exception:
+        pass
+    try:
+        from api import key_vault
+        for row in (key_vault.list_keys() or []):
+            if isinstance(row, dict) and row.get("name"):
+                found.add(str(row["name"]).strip().upper())
+    except Exception:
+        pass
+    return found
+
+
+def build_provider_readiness(hermes_providers: set[str] | None = None) -> dict[str, dict]:
+    """Inspect every core provider and report ready vs needs_setup with a clear reason."""
+    env_keys = _read_hermes_env_keys()
+    active_set = {p.lower() for p in (hermes_providers or set())}
+
+    ag_connected = False
+    ag_email = ""
+    try:
+        from api import oauth
+        ag_info = oauth.get_antigravity_account_info() or {}
+        ag_connected = bool(ag_info.get("connected"))
+        ag_email = str(ag_info.get("email") or "")
+    except Exception:
+        pass
+
+    pool_ready: set[str] = set()
+    try:
+        from api import oauth_pool
+        pool = oauth_pool.list_pool() or {}
+        for acct in (pool.get("accounts") or []):
+            if isinstance(acct, dict) and acct.get("status") not in ("expired", "revoked", "error"):
+                p = str(acct.get("provider") or "").lower()
+                if p:
+                    pool_ready.add(p)
+    except Exception:
+        pass
+
+    # Also check Hermes config/providers status if available
+    configured_from_api: set[str] = set()
+    try:
+        from api.config import get_providers_status
+        for row in (get_providers_status() or []):
+            if isinstance(row, dict) and row.get("has_key") and row.get("id"):
+                configured_from_api.add(str(row["id"]).lower())
+    except Exception:
+        pass
+
+    readiness: dict[str, dict] = {}
+    for spec in _PROVIDER_SPECS:
+        pid = spec["id"]
+        ready = False
+        reason = spec["hint"]
+        if pid in active_set or pid in configured_from_api:
+            ready = True
+            reason = "Configured"
+        elif pid == "antigravity" and (ag_connected or "antigravity" in pool_ready):
+            ready = True
+            reason = f"Signed in as {ag_email}" if ag_email else "Connected via Antigravity OAuth"
+        elif pid in pool_ready:
+            ready = True
+            reason = "Connected via OAuth"
+        elif any(k in env_keys for k in spec["env_vars"]):
+            ready = True
+            reason = "API key configured"
+        readiness[pid] = {
+            "id": pid,
+            "label": spec["label"],
+            "ready": ready,
+            "status": "ready" if ready else "needs_setup",
+            "auth_mode": spec["auth_mode"],
+            "reason": reason,
+        }
+    return readiness
+
+
+def _ensure_catalog_readiness_and_baselines(
+    models: list[dict],
+    by_key: dict[tuple, dict],
+    add_fn,
+    readiness: dict[str, dict],
+) -> None:
+    """Annotate every model with ready/status and ensure all 6 type buckets remain discoverable."""
+    # First annotate existing live models
+    for m in models:
+        pid = str(m.get("provider_id") or "").lower()
+        if pid and pid in readiness:
+            info = readiness[pid]
+            m.setdefault("ready", bool(info["ready"]))
+            m.setdefault("status", info["status"])
+            if not info["ready"]:
+                m.setdefault("reason", info["reason"])
+        else:
+            is_ready = bool(m.get("here", True))
+            m.setdefault("ready", is_ready)
+            m.setdefault("status", "ready" if is_ready else "needs_setup")
+
+    # Ensure curated baseline text/code/embedding/audio models exist with accurate readiness
+    # so fresh installs always get a structured, non-empty grouped catalog across all 6 types.
+    for b in _BASELINE_MODELS:
+        pid = b["provider_id"]
+        info = readiness.get(pid, {"ready": False, "status": "needs_setup", "reason": f"Configure {b['provider']} in Settings"})
+        k = ("llm", pid, b["model"])
+        if k in by_key:
+            continue
+        hermes_id = f"@{pid}:{b['model']}"
+        entry = {
+            "key": f"assimilis:{pid}:{b['model']}",
+            "label": b["label"],
+            "type": b["type"],
+            "provider": b["provider"],
+            "provider_id": pid,
+            "sources": ["Assimilis", "Antigravity"] if pid == "antigravity" else ["Assimilis"],
+            "runs": {
+                "assimilis": hermes_id,
+                "hermes": hermes_id,
+                "openmausbot": f"openai-compat-assimilis/{hermes_id}",
+            },
+            "ready": bool(info["ready"]),
+            "status": info["status"],
+            "baseline": True,
+        }
+        if not info["ready"]:
+            entry["reason"] = info["reason"]
+        if b.get("local"):
+            entry["local"] = True
+        add_fn(k, entry)
+
+
+def _finalize_catalog(models: list[dict], by_key: dict[tuple, dict], add_fn, sources: dict, hermes_providers: set[str]) -> dict:
+    readiness = build_provider_readiness(hermes_providers)
+    _ensure_catalog_readiness_and_baselines(models, by_key, add_fn, readiness)
+
     # One name per provider: "ALIBABA" and "BLACKFOREST_LABS" join "Alibaba" and "Black Forest Labs".
     names: dict[str, str] = {}
     for m in models:
@@ -329,14 +514,36 @@ def build() -> dict:
         m["provider"] = label.replace("_", " ").title() if label.isupper() or "_" in label else label
 
     order = {t["id"]: i for i, t in enumerate(TYPES)}
-    models.sort(key=lambda m: (order.get(m["type"], 99), m["provider"].lower(), m["label"].lower()))
+    # Sort ready models before needs_setup within each type bucket
+    models.sort(key=lambda m: (order.get(m["type"], 99), 0 if m.get("ready") else 1, m["provider"].lower(), m["label"].lower()))
+
     oauth_pool_summary = {}
     try:
         from api import oauth_pool
         oauth_pool_summary = oauth_pool.list_pool()
     except Exception:
         oauth_pool_summary = {}
-    return {"types": TYPES, "models": models, "sources": sources, "oauth_pool": oauth_pool_summary}
+
+    default_model = ""
+    active_provider = ""
+    try:
+        from api.config import get_effective_default_model, get_config_snapshot
+        cfg = get_config_snapshot() or {}
+        default_model = get_effective_default_model(cfg) or ""
+        mcfg = cfg.get("model") if isinstance(cfg.get("model"), dict) else {}
+        active_provider = str(mcfg.get("provider") or "")
+    except Exception:
+        pass
+
+    return {
+        "types": TYPES,
+        "models": models,
+        "sources": sources,
+        "providers": readiness,
+        "default_model": default_model,
+        "active_provider": active_provider,
+        "oauth_pool": oauth_pool_summary,
+    }
 
 
 def invalidate() -> None:

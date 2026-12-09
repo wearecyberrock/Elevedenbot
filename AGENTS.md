@@ -22,9 +22,8 @@ The owner, Shakir, decided: **Assimilis V2 is `main` and the only Assimilis on t
 
 A JARVIS-style holographic command centre for AI agents. One server program with a web UI:
 
-* **Desktop (first):** the server runs on the owner's machine, wrapped in Electron, packaged for Mac too.
-  It never depends on the VPS.
-* **VPS:** the same code, opened in a browser, behind the one Assimilis login.
+* **Desktop (first — Source-Folder + Bot/MCP Workspace, owner order 2026-12-08):** runs directly from source files & folders via `start.bat` / `start.ps1` (Windows) or `./start.sh` (Mac/Linux), using a local `.venv`, gitignored `data/` folder, stable local URL (`http://127.0.0.1:8780/world`), and stdio MCP server (`server/mcp_server.py`) usable from Antigravity, Claude Code, Codex, OpenMausBot, or Hermes. Never depends on the VPS. The old Electron `.exe` wrapper in `desktop/` is frozen/deprecated for local desktop use.
+* **VPS:** the same code, deployed via `deploy/vps/deploy.sh`, opened in a browser behind the one Assimilis login.
 
 Desktop and VPS are **separate installs that share nothing**. If they need to talk, they message each other or
 use a shared folder (e.g. Google Drive). Do not build sync between them.
@@ -35,10 +34,9 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
    OpenProject, Superset, Cal.com, AppFlowy, Chappa, Quantgent, Carmic, Open Higgsfield...) are **external** — connect
    them via MCP, plugins, or External Objects, never copy them into this repo. That was V1's mistake (2.4 GB and 116k
    files).
-2. **All agents live in code (and ship in both Desktop & VPS).** Do not commit build output (`node_modules/`, `dist/`,
-   `.next/`), installer archives, or generated graphs — **but every real Assimilis agent's full source code belongs in
-   this repo (`components/` / `hermes-agent/` / `roamies/`) and must be built and bundled into both `deploy/vps/deploy.sh`
-   and `desktop/scripts/build-runtime.sh`** so Desktop and VPS are equally complete and independent.
+2. **All agents live in code (and run locally on both Desktop & VPS).** Do not commit build output (`node_modules/`, `dist/`,
+   `.next/`, `.venv/`, `data/`), installer archives, or generated graphs — **but every real Assimilis agent's full source code belongs in
+   this repo (`components/` / `hermes-agent/` / `roamies/`) and runs directly from this workspace (via `start.bat`/`start.ps1`/`start.sh` on Desktop and `deploy/vps/deploy.sh` on VPS)** so Desktop and VPS are equally complete and independent. Read `OPINION.md` for creative & engineering taste ("Folders beat agents").
 3. **Copy from V1 on purpose, never in bulk.** V1 lives on branch `assimilis-v1`.
    `docs/SOURCES.md` lists what is taken from V1 and from where. Add to that list when you copy something.
 4. **Minimum change to what we import.** Roamies (`wearecyberrock/clean-r-2`) and `jarvis_ai` come in whole;

@@ -564,12 +564,11 @@ def _start_backend_heartbeat_refresher() -> None:
     stop_event = threading.Event()
 
     def _loop() -> None:
-        while not stop_event.is_set():
+        while not stop_event.wait(_HEARTBEAT_REFRESH_S):
             try:
                 _refresh_backend_heartbeat()
             except Exception:
                 logger.debug("heartbeat refresh loop iteration failed", exc_info=True)
-            stop_event.wait(_HEARTBEAT_REFRESH_S)
 
     def _atexit_clear():
         stop_event.set()

@@ -47,6 +47,18 @@ class Application:
         self.email_reset = EmailReset(store, send=getattr(link, 'send_system_email', None))
         self.origin = origin
         self.host = parsed.netloc
+        if loopback:
+            port_suffix = f":{parsed.port}" if parsed.port else ""
+            self.allowed_hosts = {
+                self.host,
+                f"127.0.0.1{port_suffix}",
+                f"localhost{port_suffix}",
+                f"[::1]{port_suffix}",
+            }
+            self.allowed_origins = {self.origin} | {f"http://{h}" for h in self.allowed_hosts}
+        else:
+            self.allowed_hosts = {self.host}
+            self.allowed_origins = {self.origin}
         self._login_attempts = {}
         self._login_lock = threading.Lock()
 
@@ -86,7 +98,7 @@ class Application:
                 query = parse_qs(env.get('QUERY_STRING',''),keep_blank_values=True,max_num_fields=6)
                 status,payload = self.hes.response(actor,method,path[len('/v1/hes/'):],query,body,device=device)
                 return self.reply(start_response,status,payload,headers)
-            if env.get('HTTP_HOST') != self.host:
+            if env.get('HTTP_HOST') not in self.allowed_hosts:
                 return self.reply(start_response,403,{'error':'forbidden'},headers)
             # Web chat: public, for visitors on a business's own website (no account, no cookie).
             if self.hub is not None and path.startswith('/v1/wahgwan/webchat/'):
@@ -101,7 +113,7 @@ class Application:
                 return self.reply(start_response,405,{'error':'method_not_allowed'},headers)
             body = {}
             if method != 'GET':
-                if env.get('HTTP_ORIGIN') != self.origin or env.get('HTTP_SEC_FETCH_SITE') == 'cross-site':
+                if env.get('HTTP_ORIGIN') not in self.allowed_origins or env.get('HTTP_SEC_FETCH_SITE') == 'cross-site':
                     return self.reply(start_response,403,{'error':'forbidden'},headers)
                 if env.get('CONTENT_TYPE','').split(';')[0] != 'application/json':
                     return self.reply(start_response,415,{'error':'json_required'},headers)

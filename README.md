@@ -1,35 +1,74 @@
-# Assimilis V2
+# Assimilis
 
-A JARVIS-style holographic command centre for your AI agents. Runs on your desktop (and Mac), and the same code
-runs on a VPS.
+A JARVIS-style holographic command centre and **Bot + Folder Workspace** for your AI agents. Runs directly from source on Windows, macOS, and Linux — and the same code runs on a VPS.
 
-> Status: stage 1 done and live on the VPS (see `docs/PLAN.md`). V2 is `main`; V1 is frozen on branch `assimilis-v1`.
+> **Desktop Architecture (2026-12-08):** Assimilis Desktop runs directly from source files & folders via `start.bat` / `start.ps1` / `start.sh` with a local `.venv`, a clean gitignored `data/` folder, a stable local URL (`http://127.0.0.1:8780/world`), and a built-in stdio MCP server (`server/mcp_server.py`). The legacy Electron `.exe` wrapper in `desktop/` is deprecated for local use.
 
-**Run it on this computer:** `./start.sh`, then open http://127.0.0.1:8787/ . **Desktop app:** `desktop/`. **Server:** `docs/SWITCH-TO-V2.md`.
+## Quickstart (Desktop — Source-Folder Mode)
 
-## What you get
+1. Copy `.env.example` to `.env` (optional: add API keys or configure them inside Settings / OAuth).
+2. Run the launcher for your OS:
+   - **Windows (CMD / double-click):** `start.bat`
+   - **Windows (PowerShell):** `.\start.ps1`
+   - **macOS / Linux:** `./start.sh`
+3. Open **http://127.0.0.1:8780/world** (or **http://localhost:8780/world**).
 
-* **The Core**: the main screen. Your agents, memory files and skills as glowing nodes around one core.
-  Filter it down to just agents, just memory, or everything. Right-click an agent to pick its model
-  (API or local) or open its dashboard. Live system stats around it.
-* **Hologram panels**: the AI pops up images, videos, web pages, charts and anything else in panels that fly in,
-  move and change shape. "Show me a video of how arc reactors work" just works.
-* **The Canvas**: V1's canvas of objects (notes, code, graphs, charts, records, AI brains, media and more), kept as
-  objects so the canvas code copies over easily. The AI can read and build on it; you can draw on it. The Core and the
-  canvas are one place: zoom out of the canvas to the Core, or open any node on the canvas, with a zoom transition.
-* **Memory**: Assimilis Memory, your Obsidian vault, Graphify and Supermemory, all visible in the Core.
-* **Voice**: talk to it like JARVIS. Local voice or a cloud voice, a setting away.
-* **Agents**: HES, Wha Gwan and the Companion (Roamies) now; OpenCode, Open Design, Open Higgsfield and Bot HQ in full
-  in stage 2; more later.
+First run creates `.venv/` once (hash-stamped so subsequent launches skip dependency checks in 0ms), syncs bundled plugins & skills in a single pass, and stores all private state inside `./data/` (`accounts/`, `home/`, `memory/`, `sessions/`, `logs/`, `config.yaml`).
 
-## Where it comes from
+## Connect Assimilis as an MCP Bot
 
-| Part | Source |
-|---|---|
-| Engine (Hermes, Antigravity, models, login, TUI) | Assimilis V1 |
-| Core, Canvas, memory system, HES, Wha Gwan | Assimilis V1 |
-| Hologram HUD, media panels, voice pipeline | [`wearecyberrock/jarvis_ai`](https://github.com/wearecyberrock/jarvis_ai) (MIT) |
-| Companion, glass, voice, agent cards | Roamies, [`wearecyberrock/clean-r-2`](https://github.com/wearecyberrock/clean-r-2) (MIT) |
+Every AI harness can connect directly to Assimilis via stdio MCP (`assimilis_list_models`, `assimilis_get_model_status`, `assimilis_set_model`, projects, sessions, memory, and agent controls):
 
-See [`docs/PLAN.md`](docs/PLAN.md) for the build plan and [`docs/SOURCES.md`](docs/SOURCES.md) for exactly what
-is taken from where.
+### Antigravity (`mcp_config.json`)
+```json
+{
+  "mcpServers": {
+    "assimilis": {
+      "command": "/path/to/Elevedenbot/start.sh",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+*(On Windows, use `"command": "C:\\path\\to\\Elevedenbot\\start.bat"`, `"args": ["--mcp"]`.)*
+
+### Claude Code
+```bash
+claude mcp add assimilis -- /path/to/Elevedenbot/start.sh --mcp
+```
+
+### Codex (`~/.codex/config.toml`)
+```toml
+[mcp_servers.assimilis]
+command = "/path/to/Elevedenbot/start.sh"
+args = ["--mcp"]
+```
+
+### OpenMausBot (`config.json`)
+```json
+{
+  "mcpServers": {
+    "assimilis": {
+      "command": "/path/to/Elevedenbot/start.sh",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+## What You Get
+
+* **The Core & Canvas (`/world`)**: Your agents, memory files, skills, and Delegation Hub / Command Office in one zoomable holographic workspace (Violet, Cyan, Amber, and flat Graphite themes).
+* **Unified Model Selection**: One grouped catalog (`GET /api/models/all`) across text, code, image, video, audio, and embedding providers — instant atomic persistence to `config.yaml` and per-agent `agent_models.json` without restarts.
+* **Memory**: Assimilis Memory, Obsidian vault, Graphify, and Supermemory inside `./data/`.
+* **Agents**: Hermes, OpenCode, T3 Code, Open Design, OpenMausBot, Bot HQ, Bot Kit, Companion (Roamies), HES, and Wha Gwan.
+
+## VPS Deployment
+
+On a VPS, updates continue to go through `deploy/vps/deploy.sh` (see [`docs/SWITCH-TO-V2.md`](docs/SWITCH-TO-V2.md)).
+
+## Docs & Direction
+
+* [`AGENTS.md`](AGENTS.md) — rules for every AI agent working here
+* [`OPINION.md`](OPINION.md) — owner creative & engineering taste ("Folders beat agents")
+* [`docs/PLAN.md`](docs/PLAN.md) & [`docs/SOURCES.md`](docs/SOURCES.md) — V2/V3 architecture and provenance

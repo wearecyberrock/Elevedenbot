@@ -372,7 +372,13 @@ def _record_install_state() -> None:
 
     record = installs_root() / install_owner() / "inputs" / ".project-root"
     if record.is_file():
-        os.utime(record.parent)  # a use, for the orphan sweep's retention clock
+        try:
+            os.utime(record.parent)  # a use, for the orphan sweep's retention clock
+        except OSError:
+            try:
+                os.utime(record)
+            except OSError:
+                pass
     else:
         record.parent.mkdir(parents=True, exist_ok=True)
         record.write_text(str(repo_root().resolve()), encoding="utf-8")

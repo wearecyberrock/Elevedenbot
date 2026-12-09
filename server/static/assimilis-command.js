@@ -422,11 +422,16 @@
   async function setModel(agent, model, provider) {
     try {
       const d = await postJSON('api/agents/models', { agent, model, provider });
+      if (d && d.ok === false) throw new Error(d.error || 'Model save rejected');
       st.agentModels = d.agents || {};
       redraw();
       const a = agentById(agent);
       activity((a ? a.label : agent) + ' now uses ' + (model || 'the Assimilis chat model'));
-    } catch (e) { activity('Could not set the model: ' + e.message); }
+    } catch (e) {
+      const msg = 'Could not set the model: ' + (e.message || String(e));
+      activity(msg);
+      if (window.AssimilisWorld && window.AssimilisWorld.toast) window.AssimilisWorld.toast(msg);
+    }
   }
 
   async function delegateTask(agentId, task, opts) {
@@ -575,8 +580,10 @@
         items.slice(0, 35).forEach((m) => {
           shown += 1;
           const mid = canonicalIdFor(m);
-          const srcs = (m.sources || []).map((s) => `<span class="cmd-src-badge">${esc(s)}</span>`).join('');
-          rows.push(`<button type="button" role="option" data-m="${esc(mid)}" data-p="${esc(m.provider || '')}" class="cmd-model-row ${mid === cur ? 'on' : ''}"><span>${esc(m.label || mid)}</span><span class="cmd-model-srcs">${srcs}</span></button>`);
+          const pid = m.provider_id || '';
+          const srcs = (m.sources || []).map((s) => `<span class="cmd-src-badge">${esc(s)}</span>`).join('')
+            + (m.ready === false ? '<span class="cmd-src-badge" title="Provider needs API key or sign-in">setup</span>' : '');
+          rows.push(`<button type="button" role="option" data-m="${esc(mid)}" data-p="${esc(pid)}" class="cmd-model-row ${mid === cur ? 'on' : ''}"><span>${esc(m.label || mid)}</span><span class="cmd-model-srcs">${srcs}</span></button>`);
         });
       });
 
