@@ -75,14 +75,17 @@ open(sys.argv[2], "w", encoding="utf-8").write("\n".join(reqs) + "\n")
 overrides = data.get("tool", {}).get("uv", {}).get("override-dependencies", [])
 open(sys.argv[3], "w", encoding="utf-8").write("\n".join(overrides) + "\n")
 '@
-  & $Py -c $extractCode (Join-Path $Root 'hermes-agent\pyproject.toml') $ReqTmp $OvrTmp
-  if ($UvCmd) {
-    & $UvCmd.Source pip install --python $Py -q -r (Join-Path $Root 'server\requirements.txt')
-    & $UvCmd.Source pip install --python $Py -q --override $OvrTmp -r $ReqTmp
-  } else {
-    & $Py -m pip install --disable-pip-version-check -q -r (Join-Path $Root 'server\requirements.txt')
-    & $Py -m pip install --disable-pip-version-check -q -r $ReqTmp
+  $extractCode | & $Py - (Join-Path $Root 'hermes-agent\pyproject.toml') $ReqTmp $OvrTmp
+  if ($LASTEXITCODE -ne 0) { throw "Failed to extract Hermes requirements (exit $LASTEXITCODE)" }
+  $UvBin = if ($UvCmd) { $UvCmd.Source } else { Join-Path $Venv 'Scripts\uv.exe' }
+  if (-not (Test-Path $UvBin)) {
+    & $Py -m pip install --disable-pip-version-check -q uv
+    if ($LASTEXITCODE -ne 0) { throw "Failed to bootstrap uv inside .venv" }
   }
+  & $UvBin pip install --python $Py -q -r (Join-Path $Root 'server\requirements.txt')
+  if ($LASTEXITCODE -ne 0) { throw "Failed to install server requirements" }
+  & $UvBin pip install --python $Py -q --override $OvrTmp -r $ReqTmp
+  if ($LASTEXITCODE -ne 0) { throw "Failed to install hermes-agent requirements" }
   Set-Content -Path $Stamp -Value $WantHash -Encoding utf8
 }
 
