@@ -1564,6 +1564,10 @@ class _CronJobConfig:
     cron_default_provider: str
 
 
+class _NoModelConfigured(RuntimeError):
+    """Raised when a cron job has no job/cron/default model configured yet."""
+
+
 def _load_cron_job_config(job: dict, job_id: str, job_name: str) -> _CronJobConfig:
     """Load config.yaml and resolve the run's model: per-job pin > cron.model (fleet default) >
     the main agent model (config ``model:``, then HERMES_MODEL) > the claimed welcome trial's. Re-read
@@ -1600,7 +1604,7 @@ def _load_cron_job_config(job: dict, job_id: str, job_name: str) -> _CronJobConf
     model = (model if isinstance(model, str) else "").strip() or trial_model()
     # Fail fast: an empty model otherwise reaches the provider as an opaque 400 (#23979).
     if not model:
-        raise RuntimeError(
+        raise _NoModelConfigured(
             f"Cron job '{job_name}' has no model configured "
             f"(job.model={job.get('model')!r}, "
             f"HERMES_MODEL={cron_env_setting('HERMES_MODEL')!r}, "
@@ -2589,6 +2593,9 @@ def run_job(
         logger.info("Job '%s' completed successfully", job_name)
         _audit.write(dict(result, response_silent=_is_cron_silence_response(final_response or "")), None)
         return True, output, final_response, None
+
+    except _NoModelConfigured as e:
+        return _blocked_config_result(job_id, job_name, str(e))
 
     except (Exception, ConfigBackendUnavailable) as e:  # the plane being down fails THIS fire only
         from storage_user_copy import error_type_name

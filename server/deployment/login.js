@@ -17,6 +17,12 @@
  // Reload only for a new fragment so the secure form captures it and scrubs it as at first load.
  window.addEventListener('hashchange', () => { if (location.hash) location.reload(); });
  const byId = id => document.getElementById(id);
+ if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+  const hint = byId('local-owner-hint');
+  const uInput = byId('username');
+  if (hint) { hint.textContent = 'Local desktop owner username: SHAKIRCREATOR (case-insensitive)'; hint.hidden = false; }
+  if (uInput && !uInput.placeholder) uInput.placeholder = 'SHAKIRCREATOR';
+ }
  // The World's live logo, fully automatic here: the arms turn into the eye's pixel cloud every few seconds.
  try {
   if (window.AssimilisLogo && byId('logo')) window.AssimilisLogo.mount(byId('logo'), {idPrefix: 'signinLogo', firstDispersionAt: 1.2, dispersionEvery: 4.5});

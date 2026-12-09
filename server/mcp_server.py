@@ -671,6 +671,127 @@ HANDLERS = {
     "list_sessions": handle_list_sessions,
 }
 
+async def handle_assimilis_list_models(args: dict) -> list[TextContent]:
+    from api import agent_models, model_catalog
+
+    refresh = bool(args.get("refresh"))
+    type_filter = str(args.get("type") or "").strip().lower()
+    ready_only = bool(args.get("ready_only"))
+    cat = model_catalog.catalog(force=refresh)
+    models = list(cat.get("models") or [])
+    if type_filter:
+        models = [m for m in models if str(m.get("type") or "").lower() == type_filter]
+    if ready_only:
+        models = [m for m in models if m.get("ready")]
+    payload = {
+        "ok": True,
+        "types": cat.get("types") or [],
+        "default_model": cat.get("default_model") or "",
+        "active_provider": cat.get("active_provider") or "",
+        "agent_models": (agent_models.load() or {}).get("agents") or {},
+        "providers": cat.get("providers") or {},
+        "count": len(models),
+        "models": models[:250],
+    }
+    return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, indent=2))]
+
+
+async def handle_assimilis_get_model_status(_args: dict) -> list[TextContent]:
+    from api import agent_models, config as cfg_api, model_catalog, oauth
+
+    snap = cfg_api.get_config_snapshot() or {}
+    mcfg = snap.get("model") if isinstance(snap.get("model"), dict) else {}
+    readiness = model_catalog.build_provider_readiness()
+    ag_info = {}
+    try:
+        ag_info = oauth.get_antigravity_account_info() or {}
+    except Exception:
+        pass
+    payload = {
+        "ok": True,
+        "default_model": cfg_api.get_effective_default_model(snap) or "",
+        "active_provider": str(mcfg.get("provider") or ""),
+        "agent_models": (agent_models.load() or {}).get("agents") or {},
+        "providers": readiness,
+        "ready_providers": [k for k, v in readiness.items() if v.get("ready")],
+        "antigravity": ag_info,
+    }
+    return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, indent=2))]
+
+
+async def handle_assimilis_set_model(args: dict) -> list[TextContent]:
+    from api import agent_models, config as cfg_api
+
+    model = str(args.get("model") or "").strip()
+    provider = str(args.get("provider") or "").strip() or None
+    agent = str(args.get("agent") or "").strip()
+    validate_ready = bool(args.get("validate_ready"))
+
+    if agent:
+        body = {
+            "agent": agent,
+            "model": model,
+            "provider": provider or "",
+            "validate_ready": validate_ready,
+        }
+        if args.get("oauth_account"):
+            body["oauth_account"] = str(args["oauth_account"])
+        res, status = agent_models.handle(body)
+        res["status_code"] = status
+        return [TextContent(type="text", text=json.dumps(res, ensure_ascii=False, indent=2))]
+
+    if not model:
+        return [TextContent(type="text", text=json.dumps({"ok": False, "error": "model is required"}, ensure_ascii=False))]
+    try:
+        res = cfg_api.set_hermes_default_model(model, provider=provider)
+        res["effective_default_model"] = cfg_api.get_effective_default_model()
+        return [TextContent(type="text", text=json.dumps(res, ensure_ascii=False, indent=2))]
+    except ValueError as exc:
+        return [TextContent(type="text", text=json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))]
+
+
+TOOLS.extend([
+    Tool(
+        name="assimilis_list_models",
+        description="List Assimilis's unified model catalog grouped by type (text, code, image, video, audio, embedding) with provider readiness.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "type": {"type": "string", "description": "Optional type filter: text, code, image, video, audio, embedding"},
+                "ready_only": {"type": "boolean", "description": "If true, return only models whose provider is currently ready"},
+                "refresh": {"type": "boolean", "description": "Force bypass catalog TTL cache"},
+            },
+            "required": [],
+        },
+    ),
+    Tool(
+        name="assimilis_get_model_status",
+        description="Return active default chat model, per-agent model overrides, provider readiness map, and Antigravity connection status.",
+        inputSchema={"type": "object", "properties": {}, "required": []},
+    ),
+    Tool(
+        name="assimilis_set_model",
+        description="Set Assimilis's default chat model (config.yaml) or a specific agent's model (agent_models.json) with immediate reload.",
+        inputSchema={
+            "type": "object",
+            "properties": {
+                "model": {"type": "string", "description": "Model ID (e.g. gpt-4.1, @anthropic:claude-sonnet-4-6, or empty string to reset an agent to chat default)"},
+                "provider": {"type": "string", "description": "Optional canonical provider ID (openai, anthropic, openrouter, gemini, antigravity, ollama, etc.)"},
+                "agent": {"type": "string", "description": "Optional agent ID (e.g. opencode, openmausbot, opendesign, t3code, companion). Omit to set default chat model."},
+                "oauth_account": {"type": "string", "description": "Optional OAuth pool account ID"},
+                "validate_ready": {"type": "boolean", "description": "If true, reject providers that are not yet configured"},
+            },
+            "required": ["model"],
+        },
+    ),
+])
+
+HANDLERS.update({
+    "assimilis_list_models": handle_assimilis_list_models,
+    "assimilis_get_model_status": handle_assimilis_get_model_status,
+    "assimilis_set_model": handle_assimilis_set_model,
+})
+
 for _tname, _mod_name, _desc, _ops in WORLD_ENTERPRISE_SPECS:
     TOOLS.append(
         Tool(

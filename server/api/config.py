@@ -6647,11 +6647,76 @@ def set_fallback_chain(entries) -> dict:
     return {"ok": True, "chain": clean}
 
 
+_CANONICAL_PROVIDER_LABEL_MAP: dict[str, str] = {
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "openrouter": "openrouter",
+    "google": "gemini",
+    "google gemini": "gemini",
+    "gemini": "gemini",
+    "antigravity": "antigravity",
+    "antigravity (google)": "antigravity",
+    "google antigravity": "antigravity",
+    "groq": "groq",
+    "xai": "xai",
+    "x.ai": "xai",
+    "deepseek": "deepseek",
+    "ollama": "ollama",
+    "lmstudio": "lmstudio",
+    "lm studio": "lmstudio",
+    "nous": "nous",
+    "nous portal": "nous",
+    "openai-codex": "openai-codex",
+    "codex": "openai-codex",
+    "copilot": "copilot",
+    "github copilot": "copilot",
+    "mistral": "mistral",
+    "together": "together",
+    "fireworks": "fireworks",
+    "perplexity": "perplexity",
+    "cohere": "cohere",
+    "bedrock": "bedrock",
+    "vertex": "vertex",
+    "azure": "azure",
+    "zai": "zai",
+    "z.ai": "zai",
+    "minimax": "minimax",
+    "moonshot": "moonshot",
+    "kimi": "kimi-coding",
+    "kimi-coding": "kimi-coding",
+    "dashscope": "dashscope",
+    "alibaba": "dashscope",
+    "custom": "custom",
+    "local": "custom",
+    "auto": "auto",
+}
+
+
+def normalize_provider_id(provider: str | None) -> str:
+    """Normalize a provider ID or display label to its canonical provider ID."""
+    raw = str(provider or "").strip()
+    if not raw:
+        return ""
+    low = raw.lower()
+    if low.startswith("custom:"):
+        return low
+    if low in _CANONICAL_PROVIDER_LABEL_MAP:
+        return _CANONICAL_PROVIDER_LABEL_MAP[low]
+    # Preserve valid registered custom/plugin provider slugs (e.g. minimax-cn, huggingface)
+    if re.fullmatch(r"[a-z0-9][a-z0-9_.:-]{0,63}", low):
+        return low
+    raise ValueError(f"Unsupported or invalid provider: {raw!r}")
+
+
 def set_hermes_default_model(model_id: str, provider: str | None = None, advanced: dict | None = None) -> dict:
     """Persist the Hermes default model in config.yaml and reload runtime config."""
     selected_model = str(model_id or "").strip()
     if not selected_model:
         raise ValueError("model is required")
+
+    requested_provider = normalize_provider_id(provider) if provider is not None and str(provider).strip() else ""
+    if requested_provider == "auto":
+        requested_provider = ""
 
     config_path = _get_config_path()
     # Hold _cfg_lock only around the read-modify-write of the YAML file.
@@ -6664,7 +6729,6 @@ def set_hermes_default_model(model_id: str, provider: str | None = None, advance
             model_cfg = {}
 
         previous_provider = str(model_cfg.get("provider") or "").strip()
-        requested_provider = str(provider or "").strip()
         resolved_model, resolved_provider, resolved_base_url = resolve_model_provider(
             selected_model
         )
@@ -6713,11 +6777,14 @@ def set_hermes_default_model(model_id: str, provider: str | None = None, advance
         _save_yaml_config_file(config_path, config_data)
     # Reload outside the lock — reload_config() acquires _cfg_lock itself.
     reload_config()
-    # Invalidate the TTL cache so the next /api/models call returns fresh data
-    # with the new default model. Do NOT call get_available_models() here —
-    # it triggers a live provider fetch (up to 8s) that blocks the HTTP response
-    # to the browser, causing a visible freeze on every Settings save (#895).
+    # Invalidate both the /api/models TTL cache and /api/models/all shared catalog
+    # immediately so every picker and MCP client observes the new default without restart.
     invalidate_models_cache()
+    try:
+        from api import model_catalog
+        model_catalog.invalidate()
+    except Exception:
+        pass
     return {"ok": True, "model": persisted_model, "provider": persisted_provider or None}
 
 

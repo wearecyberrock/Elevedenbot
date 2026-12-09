@@ -566,18 +566,41 @@ def _remove_anthropic_link_marker(hermes_home: Path) -> None:
 
 # ── Antigravity credential linking & PKCE OAuth ─────────────────────────────
 
+def _antigravity_token_candidates() -> list[Path]:
+    """Candidate paths for Antigravity CLI OAuth credentials across HOME and OS user profile."""
+    homes: list[Path] = []
+    for raw in (
+        os.environ.get("ANTIGRAVITY_HOME"),
+        os.environ.get("USERPROFILE"),
+        str(Path.home()),
+    ):
+        if raw:
+            p = Path(raw)
+            if p not in homes:
+                homes.append(p)
+    if os.name != "nt":
+        try:
+            import pwd
+            real_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+            if real_home not in homes:
+                homes.append(real_home)
+        except Exception:
+            pass
+    return [h / ".gemini" / "antigravity-cli" / "antigravity-oauth-token" for h in homes]
+
+
 def _read_antigravity_credentials(hermes_home: Path | None = None) -> dict[str, Any] | None:
     """Read Antigravity OAuth credentials from the host without exposing secrets."""
-    token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
-    if token_file.exists():
-        try:
-            data = json.loads(token_file.read_text(encoding="utf-8"))
-            if isinstance(data, dict) and (data.get("token") or data.get("id_token")):
-                return data
-        except Exception as exc:
-            logger.debug("Could not read Antigravity credentials: %s", exc)
+    for token_file in _antigravity_token_candidates():
+        if token_file.exists():
+            try:
+                data = json.loads(token_file.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and (data.get("token") or data.get("id_token") or data.get("access_token")):
+                    return data
+            except Exception as exc:
+                logger.debug("Could not read Antigravity credentials from %s: %s", token_file, exc)
 
-    # Fall back to Hermes auth.json credential_pool
+    # Fall back to Hermes auth.json credential_pool and providers.antigravity
     try:
         home = hermes_home or _get_active_hermes_home()
         auth_path = Path(home) / "auth.json"
@@ -595,6 +618,18 @@ def _read_antigravity_credentials(hermes_home: Path | None = None) -> dict[str, 
                         "auth_method": entry.get("source", "google_oauth"),
                         "id_token": entry.get("id_token", ""),
                     }
+        prov_entry = (auth.get("providers") or {}).get("antigravity")
+        if isinstance(prov_entry, dict) and (prov_entry.get("access_token") or prov_entry.get("refresh_token") or prov_entry.get("token")):
+            tok = prov_entry.get("token") if isinstance(prov_entry.get("token"), dict) else prov_entry
+            return {
+                "token": {
+                    "access_token": tok.get("access_token", ""),
+                    "refresh_token": tok.get("refresh_token", ""),
+                    "expiry": tok.get("expiry", ""),
+                },
+                "auth_method": prov_entry.get("source", "google_oauth"),
+                "id_token": prov_entry.get("id_token", ""),
+            }
     except Exception as exc:
         logger.debug("Could not read Antigravity from auth.json: %s", exc)
     return None

@@ -71,12 +71,20 @@ def lock_fd(fd: int, *, wait: bool, timeout: float | None = None) -> bool:
     deadline = None if timeout is None else time.monotonic() + timeout
     if os.name == "nt":
         import msvcrt
+        try:
+            if os.fstat(fd).st_size == 0:
+                os.lseek(fd, 0, os.SEEK_SET)
+                os.write(fd, b"\0")
+        except OSError:
+            pass
         while True:
             try:
                 os.lseek(fd, 0, os.SEEK_SET)
                 msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
                 return True
             except OSError as exc:
+                if exc.errno == errno.EINVAL:
+                    return True
                 if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
                     raise
             if not wait or (deadline is not None and time.monotonic() >= deadline):

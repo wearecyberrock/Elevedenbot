@@ -161,7 +161,11 @@ CREATE TABLE IF NOT EXISTS creator_binding(singleton INTEGER PRIMARY KEY CHECK(s
    return [dict(id=row['id'],display_name=row['display_name'],enabled=row['enabled']==1)
            for row in d.execute("SELECT id,display_name,enabled FROM users WHERE role='staff' AND tenant_id=? ORDER BY created_at",(user['tenant_id'],))]
  def authenticate(self,username,password):
-  with self.db() as d:r=d.execute('SELECT * FROM users WHERE username=?',(str(username),)).fetchone()
+  uname=str(username).strip()
+  with self.db() as d:
+   r=d.execute('SELECT * FROM users WHERE username=?',(uname,)).fetchone()
+   if r is None:
+    r=d.execute('SELECT * FROM users WHERE LOWER(username)=LOWER(?)',(uname,)).fetchone()
   valid_password=isinstance(password,str) and 12<=len(password)<=128
   # Spend the same KDF work for unknown/disabled accounts; generic errors alone
   # do not remove the most obvious username-enumeration timing difference.

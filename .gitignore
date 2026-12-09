@@ -7,6 +7,7 @@
 **/*.py[cod]
 **/.pytest_cache/
 **/.venv/
+/data/
 **/node_modules/
 **/*.log
 **/*.sqlite*

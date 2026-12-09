@@ -100,7 +100,7 @@ def _accounts_request(handler, method: str, sub: str, body: bytes | None = None)
     target = urlparse(ACCOUNTS_URL)
     headers = {"Host": handler.headers.get("Host", "127.0.0.1"), "X-Real-IP": handler.client_address[0]}
     for name in ("Content-Type", "Cookie", "Origin", "Referer", "Accept", "User-Agent", "X-Requested-With",
-                 "Authorization", "X-HES-Device", "X-HES-Signature"):
+                 "Authorization", "X-Assimilis-Session", "X-HES-Device", "X-HES-Signature"):
         if handler.headers.get(name):
             headers[name] = handler.headers[name]
     if body is not None and "Content-Type" not in headers:
@@ -395,7 +395,7 @@ def forward(handler, method: str, path_and_query: str) -> bool:
     body = handler.rfile.read(n) if n > 0 else None
     headers = {"Host": handler.headers.get("Host", "127.0.0.1"), "X-Real-IP": handler.client_address[0]}
     for name in ("Content-Type", "Cookie", "Origin", "Referer", "Accept", "User-Agent", "X-Requested-With",
-                 "Authorization", "X-HES-Device", "X-HES-Signature"):
+                 "Authorization", "X-Assimilis-Session", "X-HES-Device", "X-HES-Signature"):
         if handler.headers.get(name):
             headers[name] = handler.headers[name]
     try:
@@ -411,6 +411,17 @@ def forward(handler, method: str, path_and_query: str) -> bool:
         handler.end_headers()
         handler.wfile.write(data)
         return True
+    # In local single-user desktop mode (login not required), passive background probes from /world
+    # send X-Assimilis-Optional-Probe: 1 so an unauthenticated boot does not spam red 401s in DevTools.
+    if (
+        resp.status == 401
+        and method == "GET"
+        and sub.split("?", 1)[0] in ("/v1/me", "/v1/business/me")
+        and os.environ.get("ASSIMILIS_DESKTOP") == "1"
+        and not login_required()
+        and handler.headers.get("X-Assimilis-Optional-Probe") == "1"
+    ):
+        return _send_json(handler, 200, {"authenticated": False, "user": None, "business": None})
     handler.send_response(resp.status)
     for name, value in resp.getheaders():
         if name.lower() in ("content-type", "set-cookie", "location", "cache-control"):
