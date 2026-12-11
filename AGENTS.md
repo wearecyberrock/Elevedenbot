@@ -62,6 +62,10 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
     * **Canvas Objects (`kind: "object"`):** MUST register into `AssimilisWorld` / `AssimilisHoloObjects` so they appear in the native `OBJECTS` sidebar and `+ Add object` menu.
     * **Delegation, Kanban, Model/Profile Routes, & Workbenches:** MUST live inside `/delegation` (`agent_registry.py`, `delegation_routes.py`, `delegation_board.py`, `icm_workbench.py`).
     * **External Apps / Studios:** MUST connect via MCP, Plugins, or External Objects (`world_external.py`), never copied into core.
+13. **Zero-rebuild device export (owner order 2026-12-11).**
+    Exporting or moving Assimilis to another device MUST NOT require rebuilding the bundled agents from scratch (`botkit`, `openmausbot`, `hermes-web`, `opendesign`, `t3code`, `opencode`).
+    * Built outputs stay out of git commits (GitHub 100 MB file limit + OS-specific binaries like `opencode.exe`), **but** any export/installer/transfer flow MUST carry or auto-fetch prebuilt agent bundles (portable export archive with prebuilt outputs + build-stamp manifest, and/or GitHub Release `assimilis-prebuilt-<os>-<arch>.zip` auto-extracted before falling back to local compilation).
+    * `scripts/build_components.py` must trust valid prebuilt outputs / manifest stamps across file copies and ZIP extractions rather than forcing unnecessary rebuilds when timestamps shift.
 
 ## The look
 
