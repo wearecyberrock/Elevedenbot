@@ -629,6 +629,16 @@ def _synthesize_with_manager(
         err = str(st.get("error") or "Agent did not complete.")
         return f"{st.get('agent_label', st.get('agent'))} reported an error: {err}", err
 
+    # If a single recovery step succeeded after an earlier agent failed, return its result immediately (fast & clean)
+    ok_steps = [s for s in steps if s.get("ok")]
+    if len(ok_steps) == 1 and any(not s.get("ok") for s in steps):
+        st = ok_steps[0]
+        rec_lbl = str(st.get("agent_label") or st.get("agent") or "Manager")
+        failed_lbls = [str(s.get("agent_label") or s.get("agent")) for s in steps if not s.get("ok")]
+        base_sum = str(st.get("summary") or _summarize_text(st.get("output") or ""))
+        prefix = f"{rec_lbl} took over after {', '.join(failed_lbls)} failed: " if failed_lbls else ""
+        return (prefix + base_sum)[:260], str(st.get("output") or base_sum)
+
     # Multi-agent synthesis
     digest_parts: list[str] = []
     for st in steps:
@@ -1046,6 +1056,123 @@ def orchestrate_run(
                         fut.result()
                     except Exception:
                         pass
+
+            # Manager self-healing failover: if any specialist errored or hit a tool/access refusal,
+            # report back to the Manager so the Manager automatically takes over or re-delegates!
+            _SOFT_REFUSAL_RE = re.compile(
+                r"(only the openmausbot app on this computer|place-failed|can['’]t access your computer|"
+                r"switch mausbot to|chromium is not installed|browser automation couldn['’]t start|"
+                r"browser access isn['’]t connected|computer access isn['’]t connected|"
+                r"cannot open a browser|unable to open a browser)",
+                re.IGNORECASE,
+            )
+
+            def _step_needs_recovery(st: dict[str, Any]) -> tuple[bool, str]:
+                if not st.get("ok"):
+                    return True, str(st.get("error") or st.get("summary") or "agent failed")
+                body = f"{st.get('summary') or ''}\n{st.get('output') or ''}"
+                m = _SOFT_REFUSAL_RE.search(body)
+                if m:
+                    return True, f"capability refusal ({m.group(0)})"
+                return False, ""
+
+            def _pick_failover_agent(failed_st: dict[str, Any], tried: set[str]) -> tuple[str | None, str]:
+                f_aid = str(failed_st.get("agent") or "")
+                f_lbl = str(failed_st.get("agent_label") or f_aid)
+                # 1. Manager steps in directly if the Manager hasn't tried yet
+                if mgr_id not in tried and agent_registry.is_delegatable(mgr_id):
+                    return mgr_id, f"{mgr_spec['label']} (Manager) taking over after {f_lbl} failed"
+                # 2. Otherwise pick the strongest healthy fallback specialist (Hermes first — full tools/Chrome/PC)
+                cat = str(failed_st.get("category") or "")
+                candidates = ["hermes", "t3code", "opencode", "companion", "bothq"]
+                if cat == "coding":
+                    candidates = ["hermes", "opencode", "t3code", "bothq"]
+                elif cat == "design":
+                    candidates = ["hermes", "opendesign", "opencode"]
+                for cand in candidates:
+                    if cand not in tried and cand != f_aid and agent_registry.is_delegatable(cand):
+                        c_lbl = agent_registry.AGENT_BY_ID[cand]["label"]
+                        return cand, f"{mgr_spec['label']} re-delegating to {c_lbl} after {f_lbl} failed"
+                return None, ""
+
+            tried_agents: set[str] = {str(s.get("agent") or "") for s in step_records}
+            recovery_steps: list[dict[str, Any]] = []
+            for st in list(step_records):
+                needs_rec, fail_reason = _step_needs_recovery(st)
+                if not needs_rec:
+                    continue
+                if st.get("ok"):
+                    # Mark soft refusal step as error so Command Office clearly shows why failover happened
+                    upd_fail = _update_step(
+                        run_obj,
+                        st["step_id"],
+                        status="error",
+                        ok=False,
+                        error=fail_reason[:300],
+                        summary=f"Handed back to {mgr_spec['label']}: {fail_reason[:150]}",
+                    )
+                    _emit("agent.summary", {"run_id": run_id, **(upd_fail or {})})
+                rec_aid, rec_reason = _pick_failover_agent(st, tried_agents)
+                if not rec_aid:
+                    continue
+                tried_agents.add(rec_aid)
+                rec_spec = agent_registry.AGENT_BY_ID[rec_aid]
+                f_lbl = str(st.get("agent_label") or st.get("agent"))
+                handover_msg = (
+                    f"{f_lbl} could not complete its step ({fail_reason[:120]}) — "
+                    f"{mgr_spec['label']} is taking over via {rec_spec['label']}."
+                )
+                _append_thought(run_obj, None, handover_msg)
+                _emit("manager.thought", {
+                    "run_id": run_id, "manager": mgr_id, "manager_label": mgr_spec["label"],
+                    "thought": handover_msg,
+                })
+                rec_task = (
+                    f"{st['task']}\n\n"
+                    f"[Manager Failover Notice: {f_lbl} could not complete this task ({fail_reason[:180]}). "
+                    f"You ({rec_spec['label']}) are taking over — complete the request directly using Assimilis's "
+                    "native tools (`scripts/assimilis_pc.py` or `browser_action` / `desktop_action`) and leave any opened Chrome window open.]"
+                )
+                rec_step = {
+                    "step_id": f"{st['step_id']}_failover",
+                    "agent": rec_aid,
+                    "agent_label": rec_spec["label"],
+                    "agent_icon": rec_spec.get("icon") or rec_aid,
+                    "agent_accent": rec_spec.get("accent") or "#a855f7",
+                    "category": rec_spec.get("category") or "general",
+                    "category_label": rec_spec.get("category_label") or "General",
+                    "multi_agent": bool(rec_spec.get("multi_agent")),
+                    "url": rec_spec.get("url") or "",
+                    "task": rec_task,
+                    "reason": rec_reason,
+                    "recovered_from": st["agent"],
+                    "model": _effective_model_for(rec_aid, override=model),
+                    "status": "queued",
+                    "thoughts": [],
+                    "summary": "",
+                    "output": "",
+                    "via": "",
+                    "media_kind": "",
+                    "media_url": "",
+                    "brief_path": "",
+                    "ok": False,
+                    "error": "",
+                    "elapsed_ms": 0,
+                }
+                with _BUS_LOCK:
+                    run_obj["steps"].append(rec_step)
+                recovery_steps.append(rec_step)
+
+            if recovery_steps:
+                _emit("manager.plan", {
+                    "run_id": run_id,
+                    "manager": mgr_id,
+                    "manager_label": mgr_spec["label"],
+                    "plan_summary": f"Manager failover → {', '.join(s['agent_label'] for s in recovery_steps)}",
+                    "steps": _copy_run(run_obj)["steps"],
+                })
+                for r_st in recovery_steps:
+                    _run_step(r_st)
 
             # Manager synthesis phase
             with _BUS_LOCK:

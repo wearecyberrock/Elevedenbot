@@ -78,7 +78,11 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
         " gave it to you.\n"
         "Assimilis has one memory for every agent: search it with recall, and save lasting facts (about the owner,"
         " their work, decisions) with remember. Never put keys or passwords in memory.\n"
-        "Keys (API keys, tokens) are in the Assimilis key vault: list_keys, then get_key when this job needs one.\n\n"
+        "Keys (API keys, tokens) are in the Assimilis key vault: list_keys, then get_key when this job needs one.\n"
+        "Every Assimilis agent shares real visible Chrome & Windows PC control via the `assimilis-hub` MCP tools:"
+        " `browser_action` (e.g. `action=\"youtube\"` with `query`, `recent=true`, `play=1`; or `open`, `links`, `type`, `click`, `read`, `screenshot` — ALWAYS leave visible Chrome open when finished)"
+        " and `desktop_action` (`open`, `windows`, `focus`, `keys`, `screenshot`)."
+        " If your own runtime is blocked from completing a step, report the exact blocker clearly or hand off via `delegate`/`hand_off` so the Manager can reassign or complete it.\n\n"
     )
 
 
