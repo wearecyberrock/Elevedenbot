@@ -473,11 +473,13 @@
         stCls = run.status === 'error' ? 'is-error' : 'is-done';
         stTxt = statusLabel(run.status);
       }
+      const mcLink = `<a href="/delegation" class="dl-btn-sm" style="text-decoration:none;border-color:rgba(34,211,238,0.45);color:#7dd3fc" title="Open Dedicated Full-Screen Mission Control, ICM Workbench &amp; Git CLI">Mission Control ↗</a>`;
       const hudBtns = view.mode === 'hud'
-        ? `${window.AssimilisWorld && window.AssimilisWorld.spawnObject ? '<button type="button" class="dl-btn-sm" data-dl-act="pin-canvas" title="Place a Delegation Object on your Canvas">+ Canvas</button>' : ''}`
+        ? mcLink
+          + `${window.AssimilisWorld && window.AssimilisWorld.spawnObject ? '<button type="button" class="dl-btn-sm" data-dl-act="pin-canvas" title="Place a Delegation Object on your Canvas">+ Canvas</button>' : ''}`
           + `<button type="button" class="dl-btn-sm" data-dl-act="wide" title="Toggle wide view">${hudWide ? 'Compact' : 'Wide'}</button>`
           + `<button type="button" class="dl-btn-sm" data-dl-act="close-hud" aria-label="Close Delegation Hub">×</button>`
-        : `<button type="button" class="dl-btn-sm" data-dl-act="refresh" title="Refresh live state">Refresh</button>`;
+        : mcLink + `<button type="button" class="dl-btn-sm" data-dl-act="refresh" title="Refresh live state">Refresh</button>`;
 
       const modeBtn = (key, label) => `<button type="button" class="${view.displayMode === key ? 'on' : ''}" aria-pressed="${view.displayMode === key}" data-dl-mode="${key}">${label}</button>`;
       const viewToggle = `<div class="dl-view-switch" role="group" aria-label="Delegation view">${window.AssimilisCommandOffice ? modeBtn('office', 'Office') : ''}${modeBtn('feed', 'Feed')}${modeBtn('board', 'Board')}${modeBtn('routines', 'Routines')}</div>`;

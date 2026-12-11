@@ -677,16 +677,18 @@ def _save_cron_jobs(home: Path, jobs: list[dict[str, Any]]) -> None:
     _cron_file(home).write_text(json.dumps({"jobs": jobs}, indent=2), encoding="utf-8")
 
 
-def _run_bot_reply(profile_name: str, text: str) -> str:
-    """Ask Assimilis's configured Hermes engine / unified provider for a bot reply (honoring Core model choice)."""
-    chosen_model = "auto"
-    try:
-        from api import agent_models
-        saved = agent_models.model_for("botkit")
-        if saved and saved.get("model"):
-            chosen_model = str(saved["model"]).strip()
-    except Exception:
-        pass
+def _run_bot_reply(profile_name: str, text: str, *, model: str = "") -> str:
+    """Ask Assimilis's configured Hermes engine / unified provider for a bot reply (honoring explicit or Core model choice)."""
+    chosen_model = str(model or "").strip()
+    if not chosen_model or chosen_model in ("auto", "default"):
+        chosen_model = "auto"
+        try:
+            from api import agent_models
+            saved = agent_models.model_for("botkit")
+            if saved and saved.get("model"):
+                chosen_model = str(saved["model"]).strip()
+        except Exception:
+            pass
     try:
         from api import assimilis_provider
         res = assimilis_provider.complete_text(
@@ -823,7 +825,7 @@ def handle_rpc(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         now = time.time()
         turn_id = f"turn-{int(now * 1000)}"
         sess.setdefault("messages", []).append({"role": "user", "content": text, "timestamp": now})
-        reply = _run_bot_reply(sess.get("profile") or profile_name, text)
+        reply = _run_bot_reply(sess.get("profile") or profile_name, text, model=str(params.get("model") or ""))
         sess["messages"].append({"role": "assistant", "content": reply, "timestamp": time.time()})
         _save_session(home, sess)
         events = [

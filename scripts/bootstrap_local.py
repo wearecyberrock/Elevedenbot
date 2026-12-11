@@ -26,6 +26,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 BUNDLED_HERMES_PLUGINS: tuple[str, ...] = (
     "hud_display",
@@ -379,7 +380,135 @@ def reconcile_stale_gateway_state(hermes_home: Path) -> bool:
     return changed
 
 
-def run_desktop(repo_root: Path, env: dict[str, str], *, no_accounts: bool = False, non_interactive: bool = False) -> int:
+def ensure_obsidian_mcp_once(repo_root: Path, env: dict[str, str], *, quiet: bool = False) -> bool:
+    """Auto-provision Assimilis Obsidian Vault MCP on first run (never clobbers existing ~/.claude.json entries)."""
+    server_dir = str(repo_root / "server")
+    if server_dir not in sys.path:
+        sys.path.insert(0, server_dir)
+    old_data = os.environ.get("ASSIMILIS_DATA_DIR")
+    old_home = os.environ.get("HERMES_HOME")
+    try:
+        os.environ["ASSIMILIS_DATA_DIR"] = env["ASSIMILIS_DATA_DIR"]
+        os.environ["HERMES_HOME"] = env["HERMES_HOME"]
+        from api import cli_installer  # type: ignore
+
+        if cli_installer._obsidian_mcp_configured():
+            return False
+        res = cli_installer.provision_obsidian_mcp()
+        if res.get("ok") and not quiet:
+            print("[assimilis] Provisioned Obsidian Vault MCP", flush=True)
+        return bool(res.get("ok"))
+    except Exception as exc:
+        if not quiet:
+            print(f"[assimilis] note: Obsidian Vault MCP auto-provision skipped: {exc}", file=sys.stderr)
+        return False
+    finally:
+        if old_data is None:
+            os.environ.pop("ASSIMILIS_DATA_DIR", None)
+        else:
+            os.environ["ASSIMILIS_DATA_DIR"] = old_data
+        if old_home is None:
+            os.environ.pop("HERMES_HOME", None)
+        else:
+            os.environ["HERMES_HOME"] = old_home
+
+
+def ensure_components_ready_at_start(
+    repo_root: Path,
+    env: dict[str, str],
+    *,
+    quiet: bool = False,
+) -> bool:
+    """Build or fetch any missing/stale bundled agent components up front before server launch."""
+    if env.get("ASSIMILIS_SKIP_COMPONENT_BUILD", "").strip().lower() in ("1", "true", "yes"):
+        return False
+    builder_script = repo_root / "scripts" / "build_components.py"
+    if not builder_script.is_file():
+        return False
+    try:
+        scripts_dir = str(repo_root / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import build_components  # type: ignore
+
+        pending = build_components.missing_or_stale_components(repo_root)
+        if not pending:
+            if not quiet:
+                print("[assimilis] All bundled agents ready.", flush=True)
+            return True
+        if not quiet:
+            print(
+                f"[assimilis] Preparing missing/stale bundled agents at startup: {', '.join(pending)}",
+                flush=True,
+            )
+        results = build_components.build_components(
+            repo_root,
+            only=pending,
+            data_dir=Path(env["ASSIMILIS_DATA_DIR"]),
+            quiet=quiet,
+        )
+        failed = [r for r in results if r.status == "failed"]
+        if failed and not quiet:
+            print(
+                "[assimilis] warning: some agents could not be prepared: "
+                + ", ".join(f"{r.component} ({r.message})" for r in failed),
+                file=sys.stderr,
+                flush=True,
+            )
+        return not failed
+    except Exception as exc:
+        if not quiet:
+            print(f"[assimilis] warning: component preparation failed: {exc}", file=sys.stderr)
+        return False
+
+
+def start_component_builder_if_needed(
+    repo_root: Path,
+    env: dict[str, str],
+    logs_dir: Path,
+) -> tuple[subprocess.Popen | None, Any]:
+    """Launch scripts/build_components.py in the background if any bundled agent component is missing/stale."""
+    if env.get("ASSIMILIS_SKIP_COMPONENT_BUILD", "").strip().lower() in ("1", "true", "yes"):
+        return None, None
+    builder_script = repo_root / "scripts" / "build_components.py"
+    if not builder_script.is_file():
+        return None, None
+    try:
+        scripts_dir = str(repo_root / "scripts")
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        import build_components  # type: ignore
+
+        pending = build_components.missing_or_stale_components(repo_root)
+        if not pending:
+            return None, None
+        print(
+            f"[assimilis] Building missing/stale agent components in background: {', '.join(pending)} "
+            f"(logs: {logs_dir / 'component_builds.log'})",
+            flush=True,
+        )
+        log_fp = open(logs_dir / "component_builds.log", "ab")
+        proc = subprocess.Popen(
+            [sys.executable, str(builder_script)],
+            cwd=str(repo_root),
+            env=env,
+            stdout=log_fp,
+            stderr=log_fp,
+        )
+        return proc, log_fp
+    except Exception as exc:
+        print(f"[assimilis] warning: could not launch component builder: {exc}", file=sys.stderr)
+        return None, None
+
+
+def run_desktop(
+    repo_root: Path,
+    env: dict[str, str],
+    *,
+    no_accounts: bool = False,
+    non_interactive: bool = False,
+    no_build: bool = False,
+) -> int:
     host = env["ASSIMILIS_HOST"]
     port = env["ASSIMILIS_PORT"]
     probe_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
@@ -391,25 +520,34 @@ def run_desktop(repo_root: Path, env: dict[str, str], *, no_accounts: bool = Fal
         return 0
 
     sync_hermes_once(repo_root, env)
+    ensure_obsidian_mcp_once(repo_root, env)
     reconcile_stale_gateway_state(Path(env["HERMES_HOME"]))
 
+    bg_build = env.get("ASSIMILIS_BACKGROUND_BUILD", "").strip().lower() in ("1", "true", "yes")
+    if not no_build and not bg_build:
+        ensure_components_ready_at_start(repo_root, env)
+
     accounts_proc: subprocess.Popen | None = None
+    builder_proc: subprocess.Popen | None = None
     logs_dir = Path(env["ASSIMILIS_DATA_DIR"]) / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
     accounts_log_fp = None
+    builder_log_fp = None
 
     def _shutdown(*_args) -> None:
-        nonlocal accounts_proc
-        if accounts_proc is not None and accounts_proc.poll() is None:
-            try:
-                accounts_proc.terminate()
-                accounts_proc.wait(timeout=5)
-            except Exception:
+        nonlocal accounts_proc, builder_proc
+        for proc_name, proc in (("accounts", accounts_proc), ("builder", builder_proc)):
+            if proc is not None and proc.poll() is None:
                 try:
-                    accounts_proc.kill()
+                    proc.terminate()
+                    proc.wait(timeout=5)
                 except Exception:
-                    pass
-            accounts_proc = None
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+        accounts_proc = None
+        builder_proc = None
 
     try:
         if not no_accounts and (repo_root / "controlplane" / "deployment_app.py").is_file():
@@ -434,6 +572,8 @@ def run_desktop(repo_root: Path, env: dict[str, str], *, no_accounts: bool = Fal
             cwd=str(repo_root / "server"),
             env=env,
         )
+        if not no_build and bg_build:
+            builder_proc, builder_log_fp = start_component_builder_if_needed(repo_root, env, logs_dir)
         try:
             return server_proc.wait()
         except KeyboardInterrupt:
@@ -447,6 +587,8 @@ def run_desktop(repo_root: Path, env: dict[str, str], *, no_accounts: bool = Fal
         _shutdown()
         if accounts_log_fp is not None:
             accounts_log_fp.close()
+        if builder_log_fp is not None:
+            builder_log_fp.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -455,6 +597,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=None, help="Override server port (default 8780)")
     parser.add_argument("--sync-only", action="store_true", help="Only prepare data/ and sync Hermes plugins/skills")
     parser.add_argument("--no-accounts", action="store_true", help="Start server.py without controlplane/deployment_app.py")
+    parser.add_argument("--no-build", action="store_true", help="Skip background component builds on startup")
     parser.add_argument("--non-interactive", action="store_true", help="Do not prompt interactively for owner password")
     parser.add_argument("--print-deps-hash", action="store_true", help="Print SHA-256 of requirements files and exit")
     args, extra = parser.parse_known_args(argv)
@@ -466,10 +609,19 @@ def main(argv: list[str] | None = None) -> int:
     env = build_desktop_env(REPO_ROOT, port_override=args.port)
     if args.sync_only:
         sync_hermes_once(REPO_ROOT, env)
+        ensure_obsidian_mcp_once(REPO_ROOT, env)
+        if not args.no_build:
+            ensure_components_ready_at_start(REPO_ROOT, env)
         return 0
     if args.mcp:
         return run_mcp(REPO_ROOT, env, extra)
-    return run_desktop(REPO_ROOT, env, no_accounts=args.no_accounts, non_interactive=args.non_interactive)
+    return run_desktop(
+        REPO_ROOT,
+        env,
+        no_accounts=args.no_accounts,
+        non_interactive=args.non_interactive,
+        no_build=args.no_build,
+    )
 
 
 if __name__ == "__main__":

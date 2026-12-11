@@ -89,6 +89,17 @@ open(sys.argv[3], "w", encoding="utf-8").write("\n".join(overrides) + "\n")
   Set-Content -Path $Stamp -Value $WantHash -Encoding utf8
 }
 
+$HermesExe = Join-Path $Venv 'Scripts\hermes.exe'
+if (-not (Test-Path $HermesExe) -and (Test-Path (Join-Path $Root 'hermes-agent\pyproject.toml'))) {
+  Write-Info '[assimilis] Registering bundled hermes console entry in .venv...'
+  $UvBin = if ($UvCmd) { $UvCmd.Source } else { Join-Path $Venv 'Scripts\uv.exe' }
+  if (Test-Path $UvBin) {
+    & $UvBin pip install --python $Py -q --no-deps -e (Join-Path $Root 'hermes-agent')
+  } else {
+    & $Py -m pip install --disable-pip-version-check -q --no-deps -e (Join-Path $Root 'hermes-agent')
+  }
+}
+
 $LaunchArgs = @((Join-Path $Root 'scripts\bootstrap_local.py'))
 if ($Mcp) { $LaunchArgs += '--mcp' }
 if ($Port -gt 0) { $LaunchArgs += @('--port', "$Port") }

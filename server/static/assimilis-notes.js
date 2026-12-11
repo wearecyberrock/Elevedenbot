@@ -10692,6 +10692,10 @@
       return {
         id: run, label: m.label, group: typeLabel(m.type) + ' · ' + m.provider,
         rank: (own(m.type) ? 0 : 100) + order(m.type), sources: via,
+        provider: m.provider || '', provider_id: m.provider_id || '',
+        ready: m.ready !== false, status: m.status || (m.ready === false ? 'needs_setup' : 'ready'),
+        reason: m.reason || '', local: Boolean(m.local),
+        canHermes: Boolean(m.runs && m.runs.hermes),
         disabled: false, why: '', type: m.type
       };
     });
@@ -10813,8 +10817,20 @@
     const cur = picker.current || '';
     const extra = (picker.extras || []).find((e) => e.id === cur);
     if (extra) return extra.label;
-    const m = (picker.list || []).find((x) => x.id === cur);
-    return m ? m.label : (cur || ((picker.extras || [])[0] || {}).label || 'Default model');
+    const list = picker.list || [];
+    const exact = list.find((x) => x.id === cur);
+    if (exact) return exact.label;
+    // Account-qualified OAuth model: @provider#account_id:model -> clean human label
+    const qm = String(cur).match(/^@([a-z0-9._-]+)#([^:]+):(.+)$/i);
+    if (qm) {
+      const prov = qm[1];
+      const bare = qm[3];
+      const normalized = `@${prov}:${bare}`;
+      const match = list.find((x) => x.id === normalized || x.id === bare || String(x.id || '').endsWith(':' + bare));
+      if (match) return match.label;
+      return bare.replace(/^[^/]+\//, '');
+    }
+    return cur || ((picker.extras || [])[0] || {}).label || 'Default model';
   }
   function registerModelPicker(key, picker) {
     modelPickers[key] = picker;

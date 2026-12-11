@@ -30,7 +30,7 @@ MAX_PARALLEL = 2
 MAX_TASKS = 200
 MAX_ROUNDS = 5
 MAX_TITLE = 2000
-STATUSES = ("todo", "running", "done", "failed")
+STATUSES = ("todo", "running", "review", "done", "failed")
 GOAL_MET = "GOAL MET"
 
 _LOCK = threading.RLock()
@@ -59,10 +59,17 @@ def _save(tasks: list[dict[str, Any]]) -> None:
     os.replace(tmp, p)
 
 
-def _start_run(prompt: str, agents: list[str] | None, context: str, workdir: str) -> str:
+def _start_run(prompt: str, agents: list[str] | None, context: str, workdir: str, model: str = "", workbench_id: str = "") -> str:
     from api import agent_delegation
-    payload, status = agent_delegation.orchestrate_run(prompt, agents=agents, context=context, source="board",
-                                                       workdir=workdir)
+    payload, status = agent_delegation.orchestrate_run(
+        prompt,
+        agents=agents,
+        model=model,
+        context=context,
+        source="board",
+        workdir=workdir,
+        workbench_id=workbench_id,
+    )
     return str(payload.get("run_id") or (payload.get("run") or {}).get("id") or "") if status < 300 else ""
 
 
@@ -142,7 +149,7 @@ def board() -> dict[str, Any]:
         tasks = _load()
     cols = {s: [t for t in tasks if t.get("status") == s] for s in STATUSES}
     cols["todo"].sort(key=lambda t: t.get("created", 0))
-    for s in ("running", "done", "failed"):
+    for s in ("running", "review", "done", "failed"):
         cols[s].sort(key=lambda t: t.get("updated", 0), reverse=True)
     return {"ok": True, "columns": cols, "counts": {s: len(v) for s, v in cols.items()}, "max_parallel": MAX_PARALLEL}
 
@@ -179,8 +186,28 @@ def pull() -> list[str]:
                 break
             prompt, context = _prompt(t)
             agent = str(t.get("agent") or "auto")
+            model_arg = ""
+            wb_id = str(t.get("workbench_id") or "")
+            if t.get("model_route") or t.get("profile_route"):
+                try:
+                    from api import delegation_routes
+                    rr = delegation_routes.resolve_route(
+                        f"route:{t['model_route']}" if t.get("model_route") else "",
+                        str(t.get("profile_route") or ""),
+                    )
+                    if rr.get("model"):
+                        model_arg = rr["model"]
+                    if agent == "auto" and rr.get("agent"):
+                        agent = rr["agent"]
+                    if rr.get("instructions"):
+                        context = (rr["instructions"] + "\n\n" + context).strip()
+                except Exception:
+                    pass
             try:
-                run_id = _starter(prompt, None if agent == "auto" else [agent], context, _workdir(t))
+                if _starter is _start_run:
+                    run_id = _start_run(prompt, None if agent == "auto" else [agent], context, _workdir(t), model=model_arg, workbench_id=wb_id)
+                else:
+                    run_id = _starter(prompt, None if agent == "auto" else [agent], context, _workdir(t))
             except Exception as exc:  # noqa: BLE001 - one bad card must not stop the board
                 run_id, t["error"] = "", str(exc)[:300]
             now = time.time()
@@ -196,7 +223,18 @@ def pull() -> list[str]:
     return started
 
 
-def add(title: str, *, agent: str = "auto", goal: bool = False, workdir: str = "", label: str = "") -> tuple[dict[str, Any], int]:
+def add(
+    title: str,
+    *,
+    agent: str = "auto",
+    goal: bool = False,
+    workdir: str = "",
+    label: str = "",
+    model_route: str = "",
+    profile_route: str = "",
+    workbench_id: str = "",
+    stage: str = "",
+) -> tuple[dict[str, Any], int]:
     """A new card. ``workdir`` and ``label`` come from server code only (packs), never from a request body."""
     title = str(title or "").strip()[:MAX_TITLE]
     if not title:
@@ -211,6 +249,22 @@ def add(title: str, *, agent: str = "auto", goal: bool = False, workdir: str = "
     now = time.time()
     task = {"id": "bt_" + uuid.uuid4().hex[:10], "title": title, "agent": agent, "goal": bool(goal), "status": "todo",
             "created": now, "updated": now, "rounds": 0, "run_id": "", "summary": "", "error": ""}
+    if model_route:
+        task["model_route"] = str(model_route).strip().lower()[:40]
+    if profile_route:
+        task["profile_route"] = str(profile_route).strip().lower()[:40]
+    if workbench_id:
+        task["workbench_id"] = str(workbench_id).strip()[:80]
+        if not workdir:
+            try:
+                from api import icm_workbench
+                wb = icm_workbench.get_workbench(task["workbench_id"])
+                if wb and wb.get("exists"):
+                    workdir = str(wb["path"])
+            except Exception:
+                pass
+    if stage:
+        task["stage"] = str(stage).strip()[:60]
     if workdir:
         task["workdir"] = str(workdir)
     if label:
@@ -234,12 +288,12 @@ def move(task_id: str, status: str) -> tuple[dict[str, Any], int]:
             return {"ok": False, "error": "No such task"}, 404
         if status == "delete":
             tasks.remove(t)
-        elif status in ("todo", "done"):
+        elif status in ("todo", "review", "done"):
             if t.get("status") == "running" and status == "todo":
                 return {"ok": False, "error": "It is running: stop it in the hub first"}, 409
             t.update(status=status, updated=time.time(), error="")
         else:
-            return {"ok": False, "error": "status must be todo, done or delete"}, 400
+            return {"ok": False, "error": "status must be todo, review, done or delete"}, 400
         _save(tasks)
     pull()
     return {"ok": True, **board()}, 200

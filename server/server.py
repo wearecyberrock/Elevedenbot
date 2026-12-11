@@ -573,6 +573,7 @@ def main() -> None:
     install_crash_visibility()
 
     print_startup_config()
+    os.environ["HERMES_WEBUI_PORT"] = str(PORT)
 
     fd_limit = _raise_fd_soft_limit()
     if fd_limit.get("status") == "raised":
@@ -731,6 +732,12 @@ def main() -> None:
     print(f'  Then open:     {scheme}://localhost:{PORT}', flush=True)
     print('', flush=True)
 
+    try:
+        from api.agent_prewarm import start_prewarm_thread
+        start_prewarm_thread()
+    except Exception as e:
+        print(f'[!!] WARNING: Agent prewarm failed to start: {e}', flush=True)
+
     # ctl.sh stops the WebUI with SIGTERM. Python's default SIGTERM handler
     # terminates the process WITHOUT unwinding the try/finally around
     # serve_forever(), so drain_all_on_shutdown() (which flushes in-flight
@@ -785,5 +792,10 @@ def main() -> None:
             stop_session_channel_reaper()
         except Exception:
             logger.debug("Failed to stop SessionChannel reaper during shutdown", exc_info=True)
+        try:
+            from api.agent_prewarm import stop_all_spawned
+            stop_all_spawned()
+        except Exception:
+            logger.debug("Failed to stop prewarmed bundled agents during shutdown", exc_info=True)
 if __name__ == '__main__':
     main()

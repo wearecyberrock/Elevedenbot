@@ -22,7 +22,7 @@ export function serviceWorker(directory: string) {
     workbox: {
       // Workbox runs after Sentry's upload and cleanup, so do not publish an unuploaded map.
       sourcemap: false,
-      globDirectory: directory,
+      globDirectory: directory.replaceAll("\\", "/"),
       clientsClaim: false,
       // Keep each open tab on its complete build until all old clients close.
       skipWaiting: false,

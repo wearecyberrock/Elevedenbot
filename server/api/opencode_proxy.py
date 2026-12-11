@@ -756,8 +756,8 @@ def _to_opencode_ref(model: str, provider: str = "", raw_ref: str = "") -> str:
     """Convert any Assimilis (model, provider) pair into an OpenCode 'provider/model' reference."""
     from api import assimilis_provider, model_catalog
 
-    raw = str(raw_ref or model or "").strip()
-    clean_model = str(model or "").strip()
+    raw = re.sub(r"^@([a-z0-9._-]+)#[^:]+:", r"@\1:", str(raw_ref or model or "").strip(), flags=re.IGNORECASE)
+    clean_model = re.sub(r"^@([a-z0-9._-]+)#[^:]+:", r"@\1:", str(model or "").strip(), flags=re.IGNORECASE)
     prov_l = str(provider or "").strip().lower()
     if "antigravity" in prov_l:
         prov_l = "antigravity"
@@ -1231,9 +1231,21 @@ def proxy_http(handler, method: str, parsed) -> bool:
     target = subpath + (("?" + query_str) if query_str else "")
 
     if not ensure_local_server():
-        msg = b"OpenCode is not running on this machine yet. Start assimilis-code.socket or install `opencode`."
+        building_html = None
+        if "text/html" in str(handler.headers.get("Accept") or ""):
+            try:
+                from api.component_build_status import building_page_if_active
+                building_html = building_page_if_active("opencode", "OpenCode")
+            except Exception:
+                building_html = None
+        if building_html is not None:
+            msg = building_html
+            ctype = "text/html; charset=utf-8"
+        else:
+            msg = b"OpenCode is not running on this machine yet. Start assimilis-code.socket or install `opencode`."
+            ctype = "text/plain; charset=utf-8"
         handler.send_response(503)
-        handler.send_header("Content-Type", "text/plain; charset=utf-8")
+        handler.send_header("Content-Type", ctype)
         handler.send_header("Content-Length", str(len(msg)))
         handler.end_headers()
         if method != "HEAD":

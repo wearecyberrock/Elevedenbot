@@ -72,6 +72,55 @@ def _opencode_to_hermes_provider(oc_id: str) -> str:
     return ""
 
 
+def _canonical_provider_id(raw: str, label: str = "") -> str:
+    """Normalize heterogeneous agent/provider names into canonical Assimilis provider_ids."""
+    s = str(raw or "").strip().lower()
+    lbl = str(label or "").strip().lower()
+    if "assimilis" in s or "assimilis" in lbl:
+        return "assimilis"
+    if s in ("antigravity", "agy", "google-antigravity") or "antigravity" in s or "antigravity" in lbl:
+        return "antigravity"
+    if s in ("openai-codex", "codex", "chatgpt", "chatgpt-oauth") or "codex" in s or "chatgpt" in lbl:
+        return "openai-codex"
+    if s in ("anthropic", "claude", "claude-code", "claude-oauth") or s.startswith("claude"):
+        return "anthropic"
+    if s in ("openrouter", "open-router"):
+        return "openrouter"
+    if s in ("openai", "openai-api"):
+        return "openai"
+    if s in ("gemini", "google", "google-gemini", "google-ai", "vertex"):
+        return "gemini"
+    if s in ("deepseek",):
+        return "deepseek"
+    if s in ("xai", "x-ai", "grok"):
+        return "xai"
+    if s in ("groq",):
+        return "groq"
+    if s in ("nous", "nous-portal"):
+        return "nous"
+    if s in ("ollama",):
+        return "ollama"
+    if s in ("lmstudio", "lm-studio"):
+        return "lmstudio"
+    if s.startswith("openai-compat-assimilis") or s.startswith("assimilis"):
+        return "assimilis"
+    return s
+
+
+def _canonical_model_slug(provider_id: str, model_id: str) -> str:
+    """Canonical dedup key for a model under a provider (prevents Assimilis/OpenCode/OpenMausBot duplicates)."""
+    mid = str(model_id or "").strip().lower()
+    if mid.startswith("@") and ":" in mid:
+        mid = mid.split(":", 1)[1]
+    pid = str(provider_id or "").strip().lower()
+    if pid and pid not in ("openrouter", "nous", "opencode-zen", "opencode-go", "nvidia"):
+        for pref in (f"{pid}/", "openai/" if pid == "openai-codex" else "", "google/" if pid == "gemini" else ""):
+            if pref and mid.startswith(pref):
+                mid = mid[len(pref):]
+                break
+    return mid
+
+
 def _assimilis_models() -> tuple[list[dict], set[str]]:
     from api.config import get_available_models
     data = get_available_models() or {}
@@ -183,12 +232,12 @@ def build() -> dict:
             t = kind_of(r["model"], r["label"])
             pid_l = str(r["provider"] or "").lower()
             hermes_id = str(r["hermes"] or "")
-            if pid_l == "antigravity":
-                # Keep canonical @antigravity:<model> even when Antigravity is the active provider
-                # (where config._apply_provider_prefix strips the @ prefix), so cross-agent callers
-                # always route through the Antigravity CLI/OAuth runner cleanly.
-                bare_ag = hermes_id.split(":", 1)[1] if hermes_id.startswith("@") and ":" in hermes_id else r["model"]
-                hermes_id = f"@antigravity:{bare_ag}"
+            if pid_l:
+                # Always keep canonical @<provider>:<model> so cross-provider picks
+                # (e.g. OpenRouter when config.yaml default provider is Antigravity)
+                # never get hijacked by the default provider.
+                bare_m = hermes_id.split(":", 1)[1] if hermes_id.startswith("@") and ":" in hermes_id else r["model"]
+                hermes_id = f"@{pid_l}:{bare_m}"
             assimilis_id = hermes_id or f"assimilis:{pid_l}:{r['model']}"
             runs: dict[str, str] = {
                 "assimilis": assimilis_id,
@@ -218,7 +267,7 @@ def build() -> dict:
             }
             if is_local:
                 entry["local"] = True
-            add(("llm", pid_l, r["model"]), entry)
+            add(("llm", _canonical_provider_id(pid_l, r["providerLabel"]), _canonical_model_slug(pid_l, r["model"])), entry)
         sources["assimilis"] = {"ok": True, "count": len(rows)}
     except Exception as e:  # the engine is not importable here
         sources["assimilis"] = {"ok": False, "count": 0, "error": type(e).__name__}
@@ -227,7 +276,7 @@ def build() -> dict:
         rows = _opencode_models()
         for r in rows:
             t = kind_of(r["model"], r["label"], r["hint"])
-            pid = _opencode_to_hermes_provider(r["oc"])
+            pid = _opencode_to_hermes_provider(r["oc"]) or _canonical_provider_id(r["oc"], r["ocLabel"])
             oc_ref = f"{r['oc']}/{r['model']}"
             assim_ref = f"opencode:{oc_ref}"
             runs = {
@@ -239,9 +288,10 @@ def build() -> dict:
                 runs["hermes"] = f"@{pid}:{r['model']}"
                 runs["assimilis"] = f"@{pid}:{r['model']}"
                 runs["openmausbot"] = f"openai-compat-assimilis/@{pid}:{r['model']}"
-            add(("llm", pid or ("oc:" + r["oc"]), r["model"]),
+            add(("llm", pid or ("oc:" + r["oc"]), _canonical_model_slug(pid, r["model"])),
                 {"key": f"opencode:{r['oc']}:{r['model']}", "label": r["label"], "type": t,
-                 "provider": r["ocLabel"], "sources": ["OpenCode"], "runs": runs})
+                 "provider": r["ocLabel"], "provider_id": pid or ("oc:" + r["oc"]),
+                 "sources": ["OpenCode"], "runs": runs})
         sources["opencode"] = {"ok": True, "count": len(rows)}
     except Exception as e:
         sources["opencode"] = {"ok": False, "count": 0, "error": str(e)[:200]}
@@ -252,36 +302,55 @@ def build() -> dict:
             t = kind_of(r["model"], r["label"])
             omb_ref = f"{r['instance']}/{r['model']}"
             assim_ref = f"openmausbot:{omb_ref}"
+            raw_omb_prov = r.get("instance") or r.get("driver") or ""
+            if str(raw_omb_prov).lower() in ("openai-compat", "openai-compatible"):
+                raw_omb_prov = r.get("providerLabel") or raw_omb_prov
+            canon_pid = _canonical_provider_id(raw_omb_prov, r.get("providerLabel") or "")
+            if canon_pid == "assimilis":
+                # Skip bridged loopback copies of Assimilis's own models to prevent duplicates
+                continue
             runs = {
                 "openmausbot": omb_ref,
                 "assimilis": assim_ref,
                 "opencode": f"assimilis-{t}/{assim_ref}",
             }
-            src_tags = ["OpenMausBot", "Antigravity"] if "antigravity" in r["instance"].lower() or "antigravity" in r["driver"].lower() else ["OpenMausBot"]
-            add(("llm", "omb:" + r["instance"], r["model"]),
+            if t in ("text", "code") and canon_pid and canon_pid in hermes_providers:
+                bare_m = _canonical_model_slug(canon_pid, r["model"]) if canon_pid != "openrouter" else r["model"]
+                runs["hermes"] = f"@{canon_pid}:{bare_m}"
+                runs["assimilis"] = f"@{canon_pid}:{bare_m}"
+            src_tags = ["OpenMausBot", "Antigravity"] if canon_pid == "antigravity" else ["OpenMausBot"]
+            add(("llm", canon_pid or ("omb:" + r["instance"]), _canonical_model_slug(canon_pid, r["model"])),
                 {"key": f"openmausbot:{r['instance']}:{r['model']}", "label": r["label"], "type": t,
-                 "provider": r["providerLabel"], "sources": src_tags, "runs": runs})
+                 "provider": r["providerLabel"], "provider_id": canon_pid or ("omb:" + r["instance"]),
+                 "sources": src_tags, "runs": runs})
         sources["openmausbot"] = {"ok": True, "count": len(rows)}
     except Exception as e:
         sources["openmausbot"] = {"ok": False, "count": 0, "error": str(e)[:200]}
 
     try:
         ohf, ogai = _studio_models()
+        env_keys_studio = _read_hermes_env_keys()
+        muapi_ready = "MUAPI_API_KEY" in env_keys_studio
         for m in ohf:
             aid = "higgsfield:" + m["id"]
-            add(("studio", m["id"]), {"key": aid, "label": m["label"], "type": m["type"],
-                                      "provider": "Open Higgsfield", "sources": ["Higgsfield"],
+            lbl_key = re.sub(r"[^a-z0-9]+", "", str(m["label"]).lower()) or m["id"]
+            add(("studio", m["type"], lbl_key), {"key": aid, "label": m["label"], "type": m["type"],
+                                      "provider": "Open Higgsfield", "provider_id": "higgsfield",
+                                      "sources": ["Higgsfield"],
                                       "runs": {"studio": m["id"], "assimilis": aid,
                                                "opencode": f"assimilis-{m['type']}/{aid}",
                                                "openmausbot": f"openai-compat-assimilis/{aid}"}, "here": m["here"]})
         for m in ogai:
             aid = m["id"]
-            add(("studio", m["id"]), {"key": aid, "label": m["label"], "type": m["type"],
+            lbl_key = re.sub(r"[^a-z0-9]+", "", str(m["label"]).lower()) or m["id"]
+            add(("studio", m["type"], lbl_key), {"key": aid, "label": m["label"], "type": m["type"],
                                       "provider": m["provider"] or "Open Generative AI",
+                                      "provider_id": "ogai",
                                       "sources": ["Open Generative AI"],
                                       "runs": {"studio": m["id"], "assimilis": aid,
                                                "opencode": f"assimilis-{m['type']}/{aid}",
-                                               "openmausbot": f"openai-compat-assimilis/{aid}"}})
+                                               "openmausbot": f"openai-compat-assimilis/{aid}"},
+                                      "here": muapi_ready})
         sources["higgsfield"] = {"ok": True, "count": len(ohf)}
         sources["ogai"] = {"ok": bool(ogai), "count": len(ogai)}
     except Exception as e:
@@ -293,8 +362,8 @@ def build() -> dict:
             up = comfyui.reachable()
             rows = comfyui.models()
             for m in rows:
-                add(("studio", m["id"]), {"key": m["id"], "label": m["label"], "type": m["type"],
-                                          "provider": "ComfyUI", "sources": ["ComfyUI"],
+                add(("studio", m["type"], m["id"]), {"key": m["id"], "label": m["label"], "type": m["type"],
+                                          "provider": "ComfyUI", "provider_id": "comfyui", "sources": ["ComfyUI"],
                                           "runs": {"studio": m["id"], "assimilis": m["id"],
                                                    "opencode": f"assimilis-{m['type']}/{m['id']}",
                                                    "openmausbot": f"openai-compat-assimilis/{m['id']}"},
@@ -307,6 +376,7 @@ def build() -> dict:
         rows = _speech_models()
         for m in rows:                                 # with no speech engine, the list is exactly as it was
             add(("speech", m["id"]), {"key": m["id"], "label": m["label"], "type": "audio", "provider": m["provider"],
+                                      "provider_id": "speech",
                                       "sources": [m["source"]],
                                       "runs": {"speech": m["id"], "assimilis": m["id"],
                                                "opencode": f"assimilis-audio/{m['id']}",
@@ -341,7 +411,9 @@ _BASELINE_MODELS: tuple[dict, ...] = (
     {"provider_id": "gemini", "provider": "Google Gemini", "model": "gemini-2.5-pro", "label": "Gemini 2.5 Pro", "type": "text"},
     {"provider_id": "openrouter", "provider": "OpenRouter", "model": "anthropic/claude-sonnet-4", "label": "Claude Sonnet 4 (OpenRouter)", "type": "text"},
     {"provider_id": "antigravity", "provider": "Antigravity", "model": "gemini-4-neon-high", "label": "Gemini 4 Neon (High)", "type": "text"},
-    {"provider_id": "openai-codex", "provider": "OpenAI Codex", "model": "gpt-5.3-codex", "label": "GPT-5.3 Codex", "type": "code"},
+    {"provider_id": "openai-codex", "provider": "OpenAI Codex", "model": "gpt-6-sol", "label": "GPT-6 Sol (Codex)", "type": "code"},
+    {"provider_id": "openai-codex", "provider": "OpenAI Codex", "model": "gpt-5.6-sol", "label": "GPT-5.6 Sol (Codex)", "type": "code"},
+    {"provider_id": "openai-codex", "provider": "OpenAI Codex", "model": "gpt-5.5", "label": "GPT-5.5 (Codex)", "type": "code"},
     {"provider_id": "anthropic", "provider": "Anthropic", "model": "claude-opus-4-6", "label": "Claude Opus 4.6 (Coding)", "type": "code"},
     {"provider_id": "openai", "provider": "OpenAI", "model": "text-embedding-3-large", "label": "Text Embedding 3 Large", "type": "embedding"},
     {"provider_id": "ollama", "provider": "Ollama (Local)", "model": "nomic-embed-text", "label": "Nomic Embed Text (Local)", "type": "embedding", "local": True},
@@ -468,10 +540,16 @@ def _ensure_catalog_readiness_and_baselines(
 
     # Ensure curated baseline text/code/embedding/audio models exist with accurate readiness
     # so fresh installs always get a structured, non-empty grouped catalog across all 6 types.
+    live_codex_present = any(
+        isinstance(k, tuple) and len(k) >= 2 and k[0] == "llm" and k[1] == "openai-codex"
+        for k in by_key
+    )
     for b in _BASELINE_MODELS:
         pid = b["provider_id"]
+        if pid == "openai-codex" and live_codex_present:
+            continue
         info = readiness.get(pid, {"ready": False, "status": "needs_setup", "reason": f"Configure {b['provider']} in Settings"})
-        k = ("llm", pid, b["model"])
+        k = ("llm", pid, _canonical_model_slug(pid, b["model"]))
         if k in by_key:
             continue
         hermes_id = f"@{pid}:{b['model']}"

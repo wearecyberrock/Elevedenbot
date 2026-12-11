@@ -191,7 +191,7 @@ def _stop_spawned() -> None:
 atexit.register(_stop_spawned)
 
 
-def ensure_running(wait_seconds: float = 12.0) -> bool:
+def ensure_running(wait_seconds: float = 25.0) -> bool:
     """Ensure OpenDesign is reachable on loopback (VPS socket or Desktop auto-spawn)."""
     global _SPAWNED_PROC, _SPAWNED_PORT
     h, p = _host(), _port()
@@ -468,6 +468,13 @@ def _rewrite_html(raw: bytes, csrf_token: str, prefix: str = DESIGN_PREFIX) -> b
 
 
 def _setup_page_html(reason: str) -> bytes:
+    try:
+        from api.component_build_status import building_page_if_active
+        building = building_page_if_active("opendesign", "Open Design")
+        if building is not None:
+            return building
+    except Exception:
+        pass
     safe_reason = html.escape(reason)
     page = f"""<!doctype html>
 <html lang="en">

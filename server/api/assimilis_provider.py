@@ -103,7 +103,13 @@ def base_url() -> str:
     explicit = os.environ.get("ASSIMILIS_PROVIDER_BASE_URL", "").strip()
     if explicit:
         return explicit.rstrip("/")
-    port = os.environ.get("HERMES_WEBUI_PORT") or os.environ.get("PORT") or "8790"
+    port = os.environ.get("HERMES_WEBUI_PORT") or os.environ.get("PORT") or ""
+    if not port:
+        try:
+            from api.config import PORT as _CFG_PORT
+            port = str(_CFG_PORT)
+        except Exception:
+            port = "8780"
     return f"http://127.0.0.1:{port}/api/public/assimilis/v1"
 
 
@@ -861,16 +867,20 @@ def _run_antigravity_cli_turn(
         "--output-format", "stream-json",
         "--dangerously-skip-permissions",
     ]
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        cwd=cwd_path if cwd_path and os.path.isdir(cwd_path) else None,
-        env=proc_env,
-        bufsize=1,
-    )
+    popen_kwargs: dict[str, Any] = {
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "cwd": cwd_path if cwd_path and os.path.isdir(cwd_path) else None,
+        "env": proc_env,
+        "bufsize": 1,
+    }
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen(cmd, **popen_kwargs)
     assert proc.stdin is not None and proc.stdout is not None
     proc.stdin.write(json.dumps({"event": "user", "message": {"content": formatted}}) + "\n")
     proc.stdin.flush()
@@ -1091,7 +1101,9 @@ def _run_antigravity_inprocess(
     target_model, agy_bin, token_file = _antigravity_cli_ready(model_ref)
     env_overrides, acct_pub = oauth_pool.prepare_antigravity_env(oauth_account)
     acct_id = str((acct_pub or {}).get("id") or "")
-    has_token = bool(env_overrides.get("HOME")) or token_file.exists()
+    # On Windows, agy.exe authenticates via its native OS credential store (~/.gemini/google_accounts.json)
+    # rather than the Linux antigravity-oauth-token file.
+    has_token = (os.name == "nt") or bool(env_overrides.get("HOME")) or token_file.exists()
     if agy_bin and has_token:
         oauth_pool.record_account_usage(acct_id, delta_inflight=1)
         try:

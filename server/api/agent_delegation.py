@@ -775,6 +775,8 @@ def orchestrate_run(
     manager: str = "",
     agents: list[str] | None = None,
     model: str = "",
+    profile_route: str = "",
+    workbench_id: str = "",
     context: str = "",
     source: str = "delegation-object",
     show_panel: bool = False,
@@ -800,6 +802,33 @@ def orchestrate_run(
     clean_prompt = str(prompt or "").strip()
     if not clean_prompt:
         return {"ok": False, "error": "prompt is required"}, 400
+
+    # Assimilis 3: Resolve Model/Profile Routes + deterministic ICM Workbench AGENTS.md context
+    if model or profile_route:
+        try:
+            from api import delegation_routes
+            rr = delegation_routes.resolve_route(model, profile_route)
+            if rr.get("model"):
+                model = rr["model"]
+            if not agents and rr.get("agent"):
+                agents = [rr["agent"]]
+            if rr.get("instructions"):
+                context = (rr["instructions"] + "\n\n" + str(context or "")).strip()
+        except Exception:
+            pass
+
+    if workbench_id:
+        try:
+            from api import icm_workbench
+            wb = icm_workbench.get_workbench(workbench_id)
+            if wb and wb.get("exists"):
+                if not workdir:
+                    workdir = str(wb["path"])
+                wb_ctx = icm_workbench.workbench_context_block(workbench_id)
+                if wb_ctx:
+                    context = (wb_ctx + str(context or "")).strip()
+        except Exception:
+            pass
 
     mgr_id = agent_registry.resolve_agent_id(manager) if manager else None
     if not mgr_id or mgr_id not in agent_registry.AGENT_BY_ID:
@@ -1098,6 +1127,19 @@ def delegate(
     clean_task = str(task or "").strip()
     if not clean_task:
         return {"ok": False, "error": "task is required"}, 400
+
+    if model and str(model).lower().startswith(("route:", "profile:")):
+        try:
+            from api import delegation_routes
+            rr = delegation_routes.resolve_route(model)
+            if rr.get("model"):
+                model = rr["model"]
+            if (not agent or str(agent).lower() == "auto") and rr.get("agent"):
+                agent = rr["agent"]
+            if rr.get("instructions"):
+                context = (rr["instructions"] + "\n\n" + str(context or "")).strip()
+        except Exception:
+            pass
 
     raw_agent = str(agent or "auto").strip()
     auto_reason = ""
@@ -1541,7 +1583,7 @@ def relay_run(
             if aid and aid not in chain and agent_registry.is_delegatable(aid):
                 chain.append(aid)
     else:
-        others = [a["id"] for a in agent_registry.delegatable_agents() and a["id"] != mgr_id]
+        others = [a["id"] for a in agent_registry.delegatable_agents() if a["id"] != mgr_id]
         chain = [mgr_id, *others]
 
     relay_id = "relay_" + uuid.uuid4().hex[:10]

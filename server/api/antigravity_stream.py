@@ -107,23 +107,40 @@ def _find_or_provision_antigravity_bin() -> str | None:
     found = shutil.which("agy")
     if found:
         return found
-    for cand in (
+    repo_root = Path(__file__).resolve().parents[2]
+    exe = "agy.exe" if os.name == "nt" else "agy"
+    candidates = [
+        repo_root / ".tools" / "antigravity" / exe,
         Path("/usr/local/bin/agy"),
         Path.home() / ".local" / "bin" / "agy",
-        Path.home() / ".hermes" / "tools" / "antigravity" / "agy",
-    ):
-        if cand.exists() and os.access(cand, os.X_OK):
+        Path.home() / ".hermes" / "tools" / "antigravity" / exe,
+    ]
+    if os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            candidates.insert(0, Path(local_app) / "agy" / "bin" / "agy.exe")
+        candidates.insert(0, Path.home() / "AppData" / "Local" / "agy" / "bin" / "agy.exe")
+    for cand in candidates:
+        if cand.is_file() and (os.name == "nt" or os.access(cand, os.X_OK)):
             return str(cand)
 
-    # Auto-provision on Linux if binary is completely missing
+    # Auto-provision portable Antigravity CLI into .tools/antigravity/ across Linux, macOS, and Windows
     try:
-        import platform, tarfile, urllib.request
+        import platform, tarfile, urllib.request, zipfile
+        sys_name = platform.system().lower()
         arch = platform.machine().lower()
-        plat_id = "linux-x64" if arch in ("x86_64", "amd64") else ("linux-arm" if "arm" in arch or "aarch64" in arch else None)
-        if not plat_id:
-            return None
-        tool_dir = Path.home() / ".hermes" / "tools" / "antigravity"
-        tool_bin = tool_dir / "agy"
+        is_arm = "arm" in arch or "aarch64" in arch
+        if sys_name == "windows":
+            plat_id = "windows-arm64" if is_arm else "windows-x64"
+            archive_name = "Antigravity.zip"
+        elif sys_name == "darwin":
+            plat_id = "darwin-arm64" if is_arm else "darwin-x64"
+            archive_name = "Antigravity.tar.gz"
+        else:
+            plat_id = "linux-arm" if is_arm else "linux-x64"
+            archive_name = "Antigravity.tar.gz"
+        tool_dir = repo_root / ".tools" / "antigravity"
+        tool_bin = tool_dir / exe
         req = urllib.request.urlopen("https://antigravity-hub-auto-updater-974169037036.us-central1.run.app/releases", timeout=8)
         rel_data = json.loads(req.read().decode())
         versions = rel_data.get("versions", [])
@@ -131,20 +148,28 @@ def _find_or_provision_antigravity_bin() -> str | None:
             return None
         ver = versions[0].get("version")
         exec_id = versions[0].get("execution_id")
-        dl_url = f"https://storage.googleapis.com/antigravity-public/antigravity-hub/{ver}-{exec_id}/{plat_id}/Antigravity.tar.gz"
+        dl_url = f"https://storage.googleapis.com/antigravity-public/antigravity-hub/{ver}-{exec_id}/{plat_id}/{archive_name}"
         tool_dir.mkdir(parents=True, exist_ok=True)
-        archive_path = tool_dir / "Antigravity.tar.gz"
+        archive_path = tool_dir / archive_name
         urllib.request.urlretrieve(dl_url, archive_path)
-        with tarfile.open(archive_path, "r:gz") as tar:
-            tar.extractall(path=tool_dir)
+        if archive_name.endswith(".zip"):
+            with zipfile.ZipFile(archive_path, "r") as zf:
+                zf.extractall(path=tool_dir)
+        else:
+            with tarfile.open(archive_path, "r:gz") as tar:
+                tar.extractall(path=tool_dir)
         archive_path.unlink(missing_ok=True)
-        for p in tool_dir.rglob("agy"):
+        for p in tool_dir.rglob(exe):
             if p.is_file():
-                p.chmod(0o755)
+                if os.name != "nt":
+                    p.chmod(0o755)
                 if p != tool_bin:
                     try:
-                        tool_bin.unlink(missing_ok=True)
-                        tool_bin.symlink_to(p)
+                        if os.name == "nt":
+                            shutil.copy2(p, tool_bin)
+                        else:
+                            tool_bin.unlink(missing_ok=True)
+                            tool_bin.symlink_to(p)
                     except Exception:
                         pass
                 return str(p)
@@ -155,13 +180,25 @@ def _find_or_provision_antigravity_bin() -> str | None:
 
 def _resolve_antigravity_model(model_name: str | None) -> str:
     clean = str(model_name or "").strip()
-    if clean.startswith("@antigravity#") and ":" in clean:
-        clean = clean.split(":", 1)[1]
-    elif clean.startswith("@antigravity:"):
-        clean = clean[len("@antigravity:"):]
-    elif clean.startswith("@"):
-        clean = clean.split(":", 1)[-1]
-    return ANTIGRAVITY_MODEL_MAP.get(clean.lower(), clean or "Gemini 4 Hydrogen (Low)")
+    if not clean or clean.lower() in ("auto", "default"):
+        return "Gemini 4 Neon (Medium)"
+    if clean.startswith("@"):
+        low = clean.lower()
+        if low.startswith("@antigravity#") and ":" in clean:
+            clean = clean.split(":", 1)[1].strip()
+        elif low.startswith("@antigravity:"):
+            clean = clean[len("@antigravity:"):].strip()
+        else:
+            # Explicit non-Antigravity provider ref (e.g. @openai-codex:gpt-6-luna) cannot be
+            # passed directly to `agy --model`; fall back to Antigravity's default model.
+            return "Gemini 4 Neon (Medium)"
+    mapped = ANTIGRAVITY_MODEL_MAP.get(clean.lower())
+    if mapped:
+        return mapped
+    low_c = clean.lower()
+    if low_c.startswith(("gemini", "claude", "orchestrator")):
+        return clean
+    return "Gemini 4 Neon (Medium)"
 
 
 def _hermes_home_dir() -> Path:
@@ -396,26 +433,33 @@ def _run_antigravity_streaming(
             return
 
         # Auto-refresh Google OAuth token if approaching expiration (within 10 minutes)
+        has_file_creds = False
         try:
-            from api.oauth import refresh_antigravity_token_if_needed
+            from api.oauth import _read_antigravity_credentials, refresh_antigravity_token_if_needed
             refresh_antigravity_token_if_needed()
+            has_file_creds = _read_antigravity_credentials() is not None
         except Exception:
             pass
 
-        token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
-        if not token_file.exists():
-            err_msg = (
-                "Antigravity Google OAuth token not found. "
-                "Open Settings → Providers → Antigravity and click 'Sign in with Google' to connect your account."
-            )
-            logger.error(err_msg)
-            put("apperror", {
-                "label": "Google Authentication Required",
-                "type": "auth_required",
-                "message": err_msg,
-            })
-            put("done", {})
-            return
+        # On Windows (and macOS Desktop), agy.exe authenticates via the native desktop
+        # credential store rather than the Linux headless ~/.gemini/antigravity-cli/antigravity-oauth-token file.
+        # Only pre-gate on the Linux token file when not on Windows; if agy itself is unauthenticated,
+        # its subprocess error is caught below with the login instructions.
+        if os.name != "nt" and not has_file_creds:
+            token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
+            if not token_file.exists():
+                err_msg = (
+                    "Antigravity Google OAuth token not found. "
+                    "Open Settings → Providers → Antigravity and click 'Sign in with Google' to connect your account."
+                )
+                logger.error(err_msg)
+                put("apperror", {
+                    "label": "Google Authentication Required",
+                    "type": "auth_required",
+                    "message": err_msg,
+                })
+                put("done", {})
+                return
 
         cmd = [
             agy_bin,
@@ -427,15 +471,19 @@ def _run_antigravity_streaming(
 
         cwd_path = _default_agy_cwd(workspace)
 
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            cwd=cwd_path,
-            bufsize=1,
-        )
+        popen_kwargs = {
+            "stdin": subprocess.PIPE,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            "cwd": cwd_path,
+            "bufsize": 1,
+        }
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.Popen(cmd, **popen_kwargs)
 
         def _cancel_monitor():
             cancel_event.wait()

@@ -428,6 +428,7 @@ def _find_or_register_assimilis_instance() -> tuple[str, dict[str, dict]]:
     st, data = internal_call("GET", "/api/instances", timeout=8.0)
     by_id: dict[str, dict] = {}
     assimilis_live_id = ""
+    stale_ids: list[str] = []
     if st == 200 and isinstance(data, dict):
         for row in data.get("instances") or []:
             if not isinstance(row, dict):
@@ -436,12 +437,24 @@ def _find_or_register_assimilis_instance() -> tuple[str, dict[str, dict]]:
             if not iid:
                 continue
             by_id[iid] = row
-            if (
+            row_url = str(row.get("url") or "").rstrip("/")
+            is_assim = (
                 iid == ASSIMILIS_INSTANCE_ID
-                or str(row.get("url") or "").rstrip("/") == base_url
+                or "/api/public/assimilis/v1" in row_url
                 or str(row.get("displayName") or "") == ASSIMILIS_DISPLAY_NAME
-            ):
-                assimilis_live_id = iid
+            )
+            if is_assim:
+                if row_url == base_url:
+                    assimilis_live_id = iid
+                else:
+                    stale_ids.append(iid)
+
+    for sid in stale_ids:
+        try:
+            internal_call("DELETE", f"/api/instances/{sid}", timeout=8.0)
+            by_id.pop(sid, None)
+        except Exception:
+            pass
 
     if not assimilis_live_id:
         st_add, add_res = internal_call("POST", "/api/instances/openai-compat", {
@@ -867,6 +880,13 @@ def _rewrite_html(raw: bytes, csrf_token: str) -> bytes:
 
 
 def _unavailable_page(reason: str) -> bytes:
+    try:
+        from api.component_build_status import building_page_if_active
+        building = building_page_if_active("openmausbot", "OpenMausBot")
+        if building is not None:
+            return building
+    except Exception:
+        pass
     safe = _html.escape(reason or "OpenMausBot is not running yet.")
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"

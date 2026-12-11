@@ -13735,7 +13735,11 @@ def _run_agent_streaming(
     When ephemeral=True, session mutations are skipped — used by /btw to get
     a streaming answer without persisting to the parent session.
     """
-    if str(model_provider or "").strip().lower() == "antigravity" or str(model or "").strip().lower().startswith("@antigravity:"):
+    from api.config import _parse_provider_qualified_model_id as _parse_pqm
+    _parsed_pqm = _parse_pqm(model) if isinstance(model, str) else None
+    _explicit_pqm_prov = str(_parsed_pqm[1] or "").strip().lower() if _parsed_pqm else ""
+    _eff_prov_low = str(model_provider or "").strip().lower().split("#", 1)[0]
+    if _explicit_pqm_prov == "antigravity" or (not _explicit_pqm_prov and _eff_prov_low == "antigravity"):
         from api.antigravity_stream import _run_antigravity_streaming
         return _run_antigravity_streaming(
             session_id,
