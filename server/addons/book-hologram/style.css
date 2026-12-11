@@ -1,0 +1,123 @@
+.ah-book-shell {
+  position: fixed;
+  right: 26px;
+  bottom: 84px;
+  width: 390px;
+  z-index: 9400;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 20%, rgba(34, 211, 238, 0.14), rgba(8, 12, 24, 0.94) 72%);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 32px rgba(34, 211, 238, 0.22);
+  backdrop-filter: blur(14px);
+  color: #e2e8f0;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
+}
+.ah-book-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  cursor: move;
+  background: rgba(15, 23, 42, 0.8);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.ah-book-stage {
+  perspective: 1100px;
+  padding: 20px 18px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.ah-book-3d {
+  position: relative;
+  width: 330px;
+  height: 210px;
+  transform-style: preserve-3d;
+  transform: rotateX(14deg) rotateY(-8deg);
+  transition: transform 0.35s ease;
+}
+.ah-book-3d:hover {
+  transform: rotateX(7deg) rotateY(0deg);
+}
+.ah-book-spine {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px;
+  background: linear-gradient(180deg, #38bdf8, #a855f7);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.9);
+  border-radius: 3px;
+}
+.ah-book-page {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 49%;
+  padding: 12px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.88), rgba(30, 27, 75, 0.72));
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  box-shadow: inset 0 0 24px rgba(56, 189, 248, 0.14), 0 0 18px rgba(139, 92, 246, 0.18);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ah-book-page.left { left: 0; transform-origin: right center; transform: rotateY(10deg); }
+.ah-book-page.right { right: 0; transform-origin: left center; transform: rotateY(-10deg); }
+.ah-book-page.flipping {
+  animation: ahPageFlip 0.45s ease;
+}
+@keyframes ahPageFlip {
+  0% { transform: rotateY(-10deg); }
+  50% { transform: rotateY(-82deg); filter: brightness(1.4); }
+  100% { transform: rotateY(-10deg); }
+}
+.ah-book-ch {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #38bdf8;
+}
+.ah-book-txt {
+  font-size: 11px;
+  line-height: 1.45;
+  color: #e0f2fe;
+  white-space: pre-wrap;
+  overflow-y: auto;
+  flex: 1;
+  font-family: "JetBrains Mono", Consolas, monospace;
+}
+.ah-book-glow-base {
+  width: 240px;
+  height: 10px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.65), transparent 70%);
+  filter: blur(2px);
+}
+.ah-book-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+}
+.ah-book-btn {
+  padding: 4px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.12);
+  color: #e0f2fe;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ah-book-btn:hover { background: rgba(56, 189, 248, 0.24); }

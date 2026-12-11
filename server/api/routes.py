@@ -16657,6 +16657,25 @@ def handle_get(handler, parsed) -> bool:
         handler.end_headers()
         handler.wfile.write(data_bytes)
         return True
+    if parsed.path == "/api/addons":
+        from api import addons
+        return j(handler, addons.list_addons())
+    if parsed.path.startswith("/api/addons/asset/"):
+        from api import addons
+        rest = _original_api_path(handler, parsed)[len("/api/addons/asset/"):].strip("/")
+        if "/" in rest:
+            aid, rel = rest.split("/", 1)
+            raw, ctype = addons.read_asset(unquote(aid), unquote(rel))
+            if raw is not None:
+                handler.send_response(200)
+                handler.send_header("Content-Type", ctype)
+                handler.send_header("Content-Length", str(len(raw)))
+                handler.send_header("Cache-Control", "no-cache")
+                _security_headers(handler)
+                handler.end_headers()
+                handler.wfile.write(raw)
+                return True
+        return j(handler, {"ok": False, "error": "Addon asset not found"}, status=404)
     if parsed.path == "/api/workbenches":
         from api import icm_workbench
         return j(handler, icm_workbench.list_workbenches())
@@ -19812,6 +19831,27 @@ def handle_post(handler, parsed) -> bool:
         b = body if isinstance(body, dict) else {}
         saved = delegation_routes.save(b)
         return j(handler, {"ok": True, **saved}, status=200)
+
+    if parsed.path == "/api/addons/create":
+        from api import addons
+
+        payload, status = addons.create_addon(body if isinstance(body, dict) else {})
+        return j(handler, payload, status=status)
+
+    if parsed.path.startswith("/api/addons/"):
+        from api import addons
+
+        b = body if isinstance(body, dict) else {}
+        parts = [unquote(p) for p in parsed.path[len("/api/addons/"):].strip("/").split("/") if p]
+        if len(parts) == 2:
+            aid, sub = parts
+            if sub == "toggle":
+                en = b.get("enabled") if "enabled" in b else None
+                payload, status = addons.toggle_addon(aid, enabled=en)
+                return j(handler, payload, status=status)
+            if sub == "delete":
+                payload, status = addons.delete_addon(aid)
+                return j(handler, payload, status=status)
 
     if parsed.path == "/api/workbenches":
         from api import icm_workbench
