@@ -19707,6 +19707,23 @@ def handle_post(handler, parsed) -> bool:
         payload, status = holo_browser.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/companion/float":
+        # Pop out Assimilis Companion (Roamies) as a floating Always-on-Top desktop window.
+        repo_root = Path(__file__).resolve().parents[2]
+        ps_launcher = repo_root / "scripts" / "launch_companion.ps1"
+        if os.name == "nt" and ps_launcher.is_file():
+            try:
+                subprocess.Popen(
+                    ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(ps_launcher)],
+                    cwd=str(repo_root),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return j(handler, {"ok": True, "launched": str(ps_launcher)})
+            except Exception as exc:
+                return j(handler, {"ok": False, "error": str(exc)}, status=500)
+        return j(handler, {"ok": False, "error": "Desktop floating Companion launcher is available on Windows desktop installs."}, status=400)
+
     if parsed.path == "/api/world/voice":
         # The voice studio (VoiceStudio · assimilated): voices, stories, transcripts and dubs.
         from api import world_voice

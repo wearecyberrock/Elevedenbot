@@ -2,11 +2,13 @@
 """Assimilis Native PC & Real-Browser Controller (zero external deps, Chrome/Edge CDP + Win32).
 
 Gives every Assimilis agent (Antigravity `agy`, Hermes, Codex, Claude Code, OpenCode,
-Companion) instant control over:
-  1. Real installed Chrome/Edge browser via CDP (visible headed window or headless),
-     persisting across commands on a dedicated profile + debug port (default 9229).
-  2. Native Windows desktop actions (open apps/URLs, list/focus windows, send keys,
-     take screenshots) without requiring Playwright's bundled Chromium download.
+OpenMausBot, Companion) instant, fast control over:
+  1. Real installed Chrome/Edge browser via CDP (VISIBLE foreground desktop window by default,
+     or --headless), persisting across commands on a dedicated profile + debug port (default 9229).
+  2. One-shot compound commands (`browser youtube "naruto" --play 1`, `browser run '[...]'`)
+     with smart DOM polling so multi-step browsing finishes in ~3-5s instead of 4 slow AI turns.
+  3. Native Windows desktop actions (open apps/URLs, list/focus windows, send keys,
+     real desktop screenshot).
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlparse
@@ -65,6 +68,61 @@ def find_browser() -> str | None:
         if found:
             return found
     return None
+
+
+def _win32_bring_browser_to_front(title_hint: str = "") -> bool:
+    """Force the Assimilis Chrome/Edge window visibly to the foreground on Windows via user32.dll."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        SW_RESTORE = 9
+        SW_SHOW = 5
+        HWND_TOPMOST = -1
+        HWND_NOTOPMOST = -2
+        SWP_NOMOVE = 0x0002
+        SWP_NOSIZE = 0x0001
+        SWP_SHOWWINDOW = 0x0040
+
+        matched: list[int] = []
+        hint_low = (title_hint or "").strip().lower()
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def _enum_cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd):
+                return True
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            title = buf.value
+            low = title.lower()
+            if hint_low and hint_low in low:
+                matched.insert(0, hwnd)
+            elif "google chrome" in low or "microsoft\u200b edge" in low or "microsoft edge" in low or "youtube" in low:
+                if "assimilis" not in low:
+                    matched.append(hwnd)
+            return True
+
+        user32.EnumWindows(_enum_cb, 0)
+        if not matched:
+            return False
+        hwnd = matched[0]
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, SW_RESTORE)
+        else:
+            user32.ShowWindow(hwnd, SW_SHOW)
+        # Brief topmost toggle guarantees Windows brings the window above other apps
+        user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
+        user32.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW)
+        user32.SetForegroundWindow(hwnd)
+        return True
+    except Exception:
+        return False
 
 
 class _CDPWebSocket:
@@ -139,7 +197,6 @@ class _CDPWebSocket:
             if op == 0x8:
                 raise RuntimeError("CDP WebSocket closed by browser")
             if op == 0x9:
-                # Pong
                 continue
             if op in (0x0, 0x1, 0x2):
                 parts.append(payload)
@@ -164,18 +221,41 @@ class _CDPWebSocket:
             pass
 
 
-def _cdp_get_json(port: int, path: str, timeout: float = 3.0):
+def _cdp_get_json(port: int, path: str, timeout: float = 2.0):
     with NO_PROXY_OPENER.open(f"http://127.0.0.1:{port}{path}", timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
-def ensure_browser(port: int = DEFAULT_PORT, *, headless: bool = False) -> dict:
-    """Connect to running Assimilis Chrome/Edge on `port`, or launch it."""
+def _close_browser(port: int) -> bool:
     try:
-        targets = _cdp_get_json(port, "/json/list", timeout=1.5)
-        pages = [t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
-        if pages:
-            return pages[0]
+        ver = _cdp_get_json(port, "/json/version", timeout=1.5)
+        ws_url = ver.get("webSocketDebuggerUrl")
+        if ws_url:
+            ws = _CDPWebSocket(ws_url, timeout=5.0)
+            ws.call("Browser.close")
+            ws.close()
+            time.sleep(0.4)
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def ensure_browser(port: int = DEFAULT_PORT, *, headless: bool = False) -> dict:
+    """Connect to running Assimilis Chrome/Edge on `port`, or launch it visibly on desktop."""
+    try:
+        ver = _cdp_get_json(port, "/json/version", timeout=1.2)
+        ua = str(ver.get("User-Agent") or "")
+        is_running_headless = "HeadlessChrome" in ua
+        # If a previous headless instance is sitting on this port but caller wants a VISIBLE window,
+        # restart Chrome visibly so the user actually sees it on their desktop!
+        if not headless and is_running_headless:
+            _close_browser(port)
+        else:
+            targets = _cdp_get_json(port, "/json/list", timeout=1.2)
+            pages = [t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
+            if pages:
+                return pages[0]
     except Exception:
         pass
 
@@ -192,37 +272,45 @@ def ensure_browser(port: int = DEFAULT_PORT, *, headless: bool = False) -> dict:
         "--no-default-browser-check",
         "--disable-background-networking",
         "--disable-features=Translate",
-        "--window-size=1366,860",
+        "--window-size=1280,820",
+        "--window-position=80,40",
     ]
     if headless:
         argv.append("--headless=new")
+    else:
+        argv.append("--new-window")
     argv.append("about:blank")
 
     env = dict(os.environ)
     for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         env.pop(k, None)
 
-    creationflags = 0
+    popen_kwargs: dict = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "env": env,
+    }
     if os.name == "nt":
-        creationflags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen(
-        argv,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env=env,
-        creationflags=creationflags,
-        start_new_session=(os.name != "nt"),
-    )
+        # CRITICAL: Do NOT use DETACHED_PROCESS for visible Chrome — it hides/suppresses GUI focus.
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0 if headless else 1  # SW_HIDE vs SW_SHOWNORMAL
+        popen_kwargs["startupinfo"] = si
+        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        popen_kwargs["start_new_session"] = True
 
-    deadline = time.time() + 20.0
+    subprocess.Popen(argv, **popen_kwargs)
+
+    deadline = time.time() + 18.0
     while time.time() < deadline:
         try:
-            targets = _cdp_get_json(port, "/json/list", timeout=1.5)
+            targets = _cdp_get_json(port, "/json/list", timeout=1.2)
             pages = [t for t in targets if t.get("type") == "page" and t.get("webSocketDebuggerUrl")]
             if pages:
                 return pages[0]
         except Exception:
-            time.sleep(0.25)
+            time.sleep(0.2)
     raise RuntimeError(f"Browser launched ({exe}) but CDP port {port} did not become ready.")
 
 
@@ -233,20 +321,73 @@ def _eval_js(ws: _CDPWebSocket, expr: str):
     return (res.get("result") or {}).get("value")
 
 
+def _wait_ready(ws: _CDPWebSocket, selector: str = "", timeout: float = 8.0) -> None:
+    """Fast smart poll instead of blind sleep: returns as soon as page + optional selector is ready."""
+    deadline = time.time() + max(0.5, timeout)
+    sel_js = json.dumps(selector) if selector else "''"
+    while time.time() < deadline:
+        try:
+            ok = _eval_js(
+                ws,
+                f"(() => {{ const r = document.readyState; const s = {sel_js}; "
+                f"if (s) return Boolean(document.querySelector(s)); "
+                f"return r === 'complete' || r === 'interactive'; }})()",
+            )
+            if ok:
+                return
+        except Exception:
+            pass
+        time.sleep(0.18)
+
+
+def _extract_links(ws: _CDPWebSocket, flt: str = "", limit: int = 12) -> dict:
+    flt_json = json.dumps((flt or "").strip().lower())
+    lim = int(limit or 12)
+    js = f"""
+    (() => {{
+      const flt = {flt_json};
+      const out = [];
+      const seen = new Set();
+      const yt = [...document.querySelectorAll('a#video-title, a#video-title-link, ytd-video-renderer a#video-title')];
+      const nodes = yt.length ? yt : [...document.querySelectorAll('a[href]')];
+      for (const a of nodes) {{
+        const text = (a.getAttribute('title') || a.innerText || a.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+        const href = a.href || '';
+        if (!text || !href || href.startsWith('javascript:') || seen.has(href)) continue;
+        if (flt && !text.toLowerCase().includes(flt) && !href.toLowerCase().includes(flt)) continue;
+        seen.add(href);
+        const card = a.closest('ytd-video-renderer, ytd-rich-item-renderer, article, li');
+        const meta = card ? (card.querySelector('#metadata-line, .inline-metadata-item')?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 80) : '';
+        out.push({{index: out.length + 1, title: text.slice(0, 120), meta, href}});
+        if (out.length >= {lim}) break;
+      }}
+      return {{ok: true, title: document.title, url: location.href, count: out.length, links: out}};
+    }})()
+    """
+    return _eval_js(ws, js) or {"ok": False, "links": []}
+
+
+def _navigate(ws: _CDPWebSocket, url: str, *, headless: bool, wait_selector: str = "", max_wait: float = 6.0) -> dict:
+    if not url.startswith(("http://", "https://", "about:")):
+        url = "https://" + url
+    ws.call("Page.navigate", {"url": url})
+    time.sleep(0.35)
+    _wait_ready(ws, wait_selector, timeout=max_wait)
+    info = _eval_js(ws, "({title: document.title, url: location.href, readyState: document.readyState})") or {}
+    if not headless:
+        try:
+            ws.call("Page.bringToFront")
+        except Exception:
+            pass
+        _win32_bring_browser_to_front(str(info.get("title") or ""))
+    return info
+
+
 def cmd_browser(args: argparse.Namespace) -> dict:
     port = args.port
     if args.action == "close":
-        try:
-            ver = _cdp_get_json(port, "/json/version", timeout=2.0)
-            ws_url = ver.get("webSocketDebuggerUrl")
-            if ws_url:
-                ws = _CDPWebSocket(ws_url)
-                ws.call("Browser.close")
-                ws.close()
-                return {"ok": True, "action": "close"}
-        except Exception:
-            pass
-        return {"ok": True, "action": "close", "note": "not running"}
+        closed = _close_browser(port)
+        return {"ok": True, "action": "close", "closed": closed}
 
     page = ensure_browser(port, headless=args.headless)
     ws = _CDPWebSocket(page["webSocketDebuggerUrl"], timeout=25.0)
@@ -255,55 +396,50 @@ def cmd_browser(args: argparse.Namespace) -> dict:
         ws.call("Runtime.enable")
 
         if args.action == "open":
-            url = args.url
-            if not url.startswith(("http://", "https://", "about:")):
-                url = "https://" + url
-            ws.call("Page.navigate", {"url": url})
-            time.sleep(args.wait)
-            if not args.headless and os.name == "nt":
-                try:
-                    ws.call("Page.bringToFront")
-                    subprocess.run(
-                        ["powershell", "-NoProfile", "-Command",
-                         "$ws = New-Object -ComObject WScript.Shell; $null = $ws.AppActivate('Chrome'); $null = $ws.AppActivate('Edge')"],
-                        capture_output=True, timeout=4, check=False,
-                    )
-                except Exception:
-                    pass
-            info = _eval_js(ws, "({title: document.title, url: location.href, readyState: document.readyState})")
-            return {"ok": True, "action": "open", "browser": find_browser(), "port": port, "visible": not args.headless, **(info or {})}
+            info = _navigate(ws, args.url, headless=args.headless, max_wait=args.wait)
+            return {"ok": True, "action": "open", "browser": find_browser(), "port": port, "visible": not args.headless, **info}
+
+        if args.action == "youtube":
+            # One-shot fast YouTube search + optional play top/Nth video in ONE call (~4s total!)
+            q = urllib.parse.quote_plus(args.query)
+            sort_param = "&sp=CAI%253D" if args.recent else ""
+            search_url = f"https://www.youtube.com/results?search_query={q}{sort_param}"
+            _navigate(ws, search_url, headless=args.headless, wait_selector="a#video-title[href*='/watch'], a#video-title-link[href*='/watch']", max_wait=12.0)
+            time.sleep(0.5)
+            res = _extract_links(ws, "", limit=10)
+            links = res.get("links") or []
+            chosen = None
+            if args.play and links:
+                idx = max(0, min(len(links) - 1, int(args.play) - 1))
+                chosen = links[idx]
+                vinfo = _navigate(ws, chosen["href"], headless=args.headless, wait_selector="video", max_wait=8.0)
+                return {
+                    "ok": True,
+                    "action": "youtube",
+                    "visible": not args.headless,
+                    "query": args.query,
+                    "played": chosen,
+                    "page": vinfo,
+                    "top_results": links[:5],
+                }
+            return {
+                "ok": True,
+                "action": "youtube",
+                "visible": not args.headless,
+                "query": args.query,
+                "url": res.get("url"),
+                "title": res.get("title"),
+                "top_results": links[:8],
+            }
 
         if args.action == "links":
-            flt = json.dumps((args.filter or "").strip().lower())
-            lim = int(args.limit or 15)
-            js = f"""
-            (() => {{
-              const flt = {flt};
-              const out = [];
-              const seen = new Set();
-              // Prefer YouTube video title links when on YouTube
-              const yt = [...document.querySelectorAll('a#video-title, a#video-title-link, ytd-video-renderer a#video-title')];
-              const nodes = yt.length ? yt : [...document.querySelectorAll('a[href]')];
-              for (const a of nodes) {{
-                const text = (a.getAttribute('title') || a.innerText || a.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
-                const href = a.href || '';
-                if (!text || !href || href.startsWith('javascript:') || seen.has(href)) continue;
-                if (flt && !text.toLowerCase().includes(flt) && !href.toLowerCase().includes(flt)) continue;
-                seen.add(href);
-                const card = a.closest('ytd-video-renderer, ytd-rich-item-renderer, article, li');
-                const meta = card ? (card.querySelector('#metadata-line, .inline-metadata-item')?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 80) : '';
-                out.push({{index: out.length + 1, title: text.slice(0, 120), meta, href}});
-                if (out.length >= {lim}) break;
-              }}
-              return {{ok: true, title: document.title, url: location.href, count: out.length, links: out}};
-            }})()
-            """
-            return _eval_js(ws, js)
+            return _extract_links(ws, args.filter, limit=args.limit)
 
         if args.action == "type":
             sel_json = json.dumps(args.selector)
             txt_json = json.dumps(args.text)
             submit_js = "true" if args.submit else "false"
+            _wait_ready(ws, args.selector.split(",")[0].strip(), timeout=5.0)
             js = f"""
             (() => {{
               const sels = {sel_json}.split(',').map(s => s.trim()).filter(Boolean);
@@ -330,6 +466,8 @@ def cmd_browser(args: argparse.Namespace) -> dict:
             }})()
             """
             out = _eval_js(ws, js)
+            if not args.headless:
+                _win32_bring_browser_to_front(str((out or {}).get("title") or ""))
             return out if isinstance(out, dict) else {"ok": False, "raw": out}
 
         if args.action == "click":
@@ -350,7 +488,10 @@ def cmd_browser(args: argparse.Namespace) -> dict:
               return {{ok: true, clicked: (el.innerText || el.getAttribute('aria-label') || el.tagName).trim().slice(0, 80), url: location.href}};
             }})()
             """
-            return _eval_js(ws, js)
+            out = _eval_js(ws, js)
+            if not args.headless:
+                _win32_bring_browser_to_front("")
+            return out
 
         if args.action == "read":
             sel_json = json.dumps(args.selector or "body")
@@ -406,14 +547,12 @@ def cmd_desktop(args: argparse.Namespace) -> dict:
         return {"ok": True, "windows": items}
 
     if args.action == "focus":
-        title = args.title.replace("'", "''")
-        ps = (
-            "$ws = New-Object -ComObject WScript.Shell; "
-            f"$ok = $ws.AppActivate('{title}'); "
-            "if ($ok) { 'OK' } else { 'NOT_FOUND' }"
-        )
-        proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=10)
-        ok = "OK" in (proc.stdout or "")
+        ok = _win32_bring_browser_to_front(args.title)
+        if not ok:
+            title = args.title.replace("'", "''")
+            ps = f"$ws = New-Object -ComObject WScript.Shell; if ($ws.AppActivate('{title}')) {{ 'OK' }} else {{ 'NOT_FOUND' }}"
+            proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True, timeout=10)
+            ok = "OK" in (proc.stdout or "")
         return {"ok": ok, "focused": args.title}
 
     if args.action == "keys":
@@ -445,12 +584,17 @@ def main(argv: list[str] | None = None) -> int:
 
     pb = sub.add_parser("browser", help="Control real installed Chrome/Edge via CDP")
     pb.add_argument("--port", type=int, default=DEFAULT_PORT)
-    pb.add_argument("--headless", action="store_true", help="Run browser headless instead of a visible window")
+    pb.add_argument("--headless", action="store_true", help="Run browser headless instead of a visible desktop window")
     bsub = pb.add_subparsers(dest="action", required=True)
 
     p_open = bsub.add_parser("open")
     p_open.add_argument("url")
-    p_open.add_argument("--wait", type=float, default=2.5)
+    p_open.add_argument("--wait", type=float, default=6.0)
+
+    p_yt = bsub.add_parser("youtube", help="Fast 1-shot YouTube search + optional play video")
+    p_yt.add_argument("query")
+    p_yt.add_argument("--recent", action="store_true", help="Sort by upload date")
+    p_yt.add_argument("--play", type=int, default=0, help="Immediately open result #N (e.g. --play 1)")
 
     p_type = bsub.add_parser("type")
     p_type.add_argument("selector")
@@ -465,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_links = bsub.add_parser("links")
     p_links.add_argument("filter", nargs="?", default="")
-    p_links.add_argument("--limit", type=int, default=15)
+    p_links.add_argument("--limit", type=int, default=12)
 
     p_eval = bsub.add_parser("eval")
     p_eval.add_argument("expr")

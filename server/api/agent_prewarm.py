@@ -60,7 +60,7 @@ def prewarm_all_agents() -> dict[str, str]:
 
     def _warm_opendesign() -> tuple[str, str]:
         from api import opendesign_proxy
-        ok = opendesign_proxy.ensure_running(40.0)
+        ok = opendesign_proxy.ensure_running(60.0)
         return "opendesign", ("ready" if ok else "unavailable")
 
     def _warm_hermes_ui() -> tuple[str, str]:

@@ -94,6 +94,21 @@ def _platform_toolsets(cfg: dict) -> list[str] | None:
         return None
 
 
+def _pc_control_note() -> str:
+    repo_root = Path(__file__).resolve().parents[2]
+    pc_cli = repo_root / "scripts" / "assimilis_pc.py"
+    venv_py = repo_root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+    py_cmd = str(venv_py) if venv_py.is_file() else sys.executable
+    return (
+        "\n\n[Assimilis Native Chrome & Desktop Control]\n"
+        f'For ANY browser/YouTube/PC task, run "{py_cmd}" "{pc_cli}" directly via terminal:\n'
+        f'- 1-shot YouTube search & play: `"{py_cmd}" "{pc_cli}" browser youtube "<query>" --play 1` (add `--recent` for newest)\n'
+        f'- Open visible Chrome URL: `"{py_cmd}" "{pc_cli}" browser open "<url>"` | `browser links` | `browser type "<sel>" "<txt>"` | `browser click "<target>"` | `browser read`\n'
+        f'- Desktop control: `"{py_cmd}" "{pc_cli}" desktop open "<app>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"`\n'
+        "Never say Chromium is missing or tell the user to switch MausBot to This computer."
+    )
+
+
 def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", session_id: str = "",
                      note: Note = _noop, on_delta: Callable[[str], None] | None = None,
                      workdir: str = "", oauth_account: str = "") -> dict:
@@ -116,7 +131,7 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
             res = assimilis_provider._run_antigravity_inprocess(
                 model or "@antigravity:gemini-4-hydrogen-low",
                 msgs,
-                system_prompt=system_prompt,
+                system_prompt=(str(system_prompt or "") + _pc_control_note()).strip(),
                 oauth_account=eff_acct,
             )
             if res.get("text"):
@@ -147,11 +162,24 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
                 ag_model = str(main_model or "gemini-4-hydrogen-low")
                 if not ag_model.lower().startswith("@antigravity:"):
                     ag_model = f"@antigravity:{ag_model}"
+                repo_root = Path(__file__).resolve().parents[2]
+                pc_cli = repo_root / "scripts" / "assimilis_pc.py"
+                venv_py = repo_root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+                py_cmd = str(venv_py) if venv_py.is_file() else sys.executable
+                pc_note = (
+                    "\n\n[Assimilis Native Chrome & Desktop Control]\n"
+                    f'For ANY browser/YouTube/PC task, run "{py_cmd}" "{pc_cli}" directly via terminal:\n'
+                    f'- 1-shot YouTube search & play: `"{py_cmd}" "{pc_cli}" browser youtube "<query>" --play 1` (add `--recent` for newest)\n'
+                    f'- Open visible Chrome URL: `"{py_cmd}" "{pc_cli}" browser open "<url>"` | `browser links` | `browser type "<sel>" "<txt>"` | `browser click "<target>"` | `browser read`\n'
+                    f'- Desktop control: `"{py_cmd}" "{pc_cli}" desktop open "<app>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"`\n'
+                    "Never say Chromium is missing or tell the user to switch MausBot to This computer."
+                )
+                eff_sys = (str(system_prompt or "") + pc_note).strip()
                 note(f"Hermes reasoning via {ag_model}…")
                 res = assimilis_provider._run_antigravity_inprocess(
                     ag_model,
                     [{"role": "user", "content": task}],
-                    system_prompt=system_prompt,
+                    system_prompt=eff_sys,
                     oauth_account=eff_acct,
                 )
                 if res.get("text"):
@@ -954,18 +982,23 @@ def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = 
     except Exception as exc:
         logger.debug("Desktop Companion dispatch unavailable (%s); running built-in Roamies Companion", exc)
 
-    from api import agent_models, assimilis_provider
+    from api import agent_models
     chosen = agent_models.model_for("companion")
     comp_model = (model if model and model not in ("auto", "default") else "") or chosen.get("model") or "@antigravity:gemini-4-hydrogen-low"
-    note("Assimilis Companion (Roamies) is answering…")
-    ans = assimilis_provider.complete_text(
-        comp_model,
-        [{"role": "user", "content": task}],
-        system_prompt=(
-            "You are Assimilis Companion (Roamies), the pixel sidekick agent running inside Assimilis "
-            "(available on both VPS at /companion/ and Desktop). Be direct, friendly, and concise, and "
-            "follow delegation instructions accurately."
-        ),
+    note("Assimilis Companion (Roamies) is working with full PC & browser hands…")
+    comp_sys = (
+        "You are Assimilis Companion (Roamies), the floating desktop sidekick agent for Assimilis "
+        "(roaming on Desktop via Assimilis Companion and at /companion/). "
+        "You have FULL real PC & browser control via scripts/assimilis_pc.py (visible Chrome, 1-shot YouTube search/play, "
+        "clicking, typing, reading pages, opening Windows apps, files, and terminal). "
+        "Always ACT directly on the user's request instead of saying you cannot access their computer. "
+        "Be direct, friendly, and concise."
+    )
+    ans = run_hermes_agent(
+        task,
+        model=comp_model,
+        system_prompt=comp_sys,
+        note=note,
         oauth_account=chosen.get("oauth_account") or "",
     )
     return {

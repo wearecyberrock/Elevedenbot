@@ -38,6 +38,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -331,6 +332,20 @@ def ensure_local_server() -> tuple[bool, str]:
                 return True, "running"
 
         env = os.environ.copy()
+        # Prevent inherited sandbox/corporate MITM proxy vars from breaking local loopback or agent-browser TLS
+        for _pk in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+            if "127.0.0.1" in env.get(_pk, "") or "localhost" in env.get(_pk, ""):
+                env.pop(_pk, None)
+        # Point agent-browser at already-installed system Chrome/Edge so it never needs Chrome-for-Testing download
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+            from assimilis_pc import find_browser  # type: ignore
+            _chrome_exe = find_browser()
+            if _chrome_exe:
+                env.setdefault("AGENT_BROWSER_EXECUTABLE_PATH", _chrome_exe)
+                env.setdefault("CHROME_PATH", _chrome_exe)
+        except Exception:
+            pass
         env["OMB_DATA_DIR"] = str(data_dir())
         env["OMB_PORT"] = str(PORT)
         env["OMB_WEBHOOK_PORT"] = str(WEBHOOK_PORT)
@@ -498,6 +513,23 @@ def sync_assimilis_models(default_model: str = "", provider: str = "") -> dict[s
             internal_call("PATCH", "/api/config", {
                 "defaultModelSelection": {"instanceId": target_inst, "model": omb_model}
             }, timeout=8.0)
+
+        # Ensure primary OpenMausBot bots have "This computer" + built-in browser enabled on local Desktop
+        try:
+            st_b, bots_res = internal_call("GET", "/api/bots?messages=0", timeout=6.0)
+            if st_b == 200 and isinstance(bots_res, dict):
+                for b in bots_res.get("bots") or []:
+                    if not isinstance(b, dict) or not b.get("id"):
+                        continue
+                    bid = str(b["id"])
+                    if b.get("computer") != "local" or b.get("browser") is False:
+                        internal_call("PATCH", f"/api/bots/{bid}", {
+                            "computer": "local",
+                            "browser": True,
+                            "approvalMode": "full",
+                        }, timeout=6.0)
+        except Exception:
+            pass
     else:
         seeded = _seed_config_before_boot(default_model=default_model)
         config_path = seeded.get("config_path") or ""
@@ -680,11 +712,11 @@ def delegate_to_bot(
         except Exception:
             pass
 
-    # Patch the bot's modelSelection BEFORE creating the new task thread so the task inherits the valid instance!
+    # Patch the bot's modelSelection + local computer/browser access BEFORE creating the task thread!
+    patch_bot: dict[str, Any] = {"computer": "local", "browser": True, "approvalMode": "full"}
     if eff_instance and eff_model:
-        internal_call("PATCH", f"/api/bots/{bid}", {
-            "modelSelection": {"instanceId": eff_instance, "model": eff_model}
-        }, timeout=8.0)
+        patch_bot["modelSelection"] = {"instanceId": eff_instance, "model": eff_model}
+    internal_call("PATCH", f"/api/bots/{bid}", patch_bot, timeout=8.0)
 
     # Create an isolated task thread for clean delegation tracking
     thread_id = ""

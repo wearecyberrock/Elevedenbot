@@ -405,6 +405,8 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
                             ("antigravity", r"\b(antigravity|agy)\b", "Antigravity")):
         if re.search(pat, s) and cli_engines.is_ready(aid):
             return aid, f"Asked for {label}, which is installed and signed in on this machine"
+    if re.search(r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot)\b.*\b(youtube|browser|chrome|edge|website|url|https?://|google|desktop|notepad|app|file)\b", s) or re.search(r"\b(open\s+youtube|open\s+chrome|open\s+browser)\b", s):
+        return "hermes", "Live browser/PC control routed directly to Hermes native Chrome/CDP controller"
     if re.search(r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b", s):
         return "t3code", "Multi-CLI coding session routed to T3 Code"
     if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign|image|video|comic|storyboard|hologram|3d\s+model)\b", s):
@@ -415,7 +417,7 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
         return "bothq", "Multi-agent specialist task routed to Bot HQ"
     if re.search(r"\b(email\s+draft|draft\s+email|remote\s+mac|slack|texting[- ]?style|bot\s*kit)\b", s):
         return "botkit", "Bot Kit workflow routed to Bot Kit"
-    if re.search(r"\b(mausbot|openmausbot|routine|browser\s+bot|personal\s+bot|team\s+bot|whatsapp|wha\s*gwan|client\s+reply|habit|quest|hes|research|reddit|youtube)\b", s):
+    if re.search(r"\b(mausbot|openmausbot|routine|browser\s+bot|personal\s+bot|team\s+bot|whatsapp|wha\s*gwan|client\s+reply|habit|quest|hes|research|reddit)\b", s):
         return "openmausbot", "Personal/workflow task routed to OpenMausBot"
     if re.search(r"\b(companion|roamies|desktop\s+sidekick)\b", s):
         return "companion", "Desktop companion task routed to Companion"
@@ -460,10 +462,10 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
          f"Prepare the email/Slack/Bot Kit action for: {prompt}", "Needs Bot Kit workflow"),
         ("bothq", r"\b(squad|swarm|multi[- ]?agent\s+review|bot\s*hq)\b",
          f"Run a multi-specialist squad review for: {prompt}", "Needs Bot HQ specialist squad"),
-        ("openmausbot", r"\b(mausbot|openmausbot|browser\s+bot|personal\s+bot|routine|whatsapp|wha\s*gwan|client\s+reply|research|competitor|reddit|youtube|habit|quest|hes)\b",
+        ("openmausbot", r"\b(mausbot|openmausbot|browser\s+bot|personal\s+bot|routine|whatsapp|wha\s*gwan|client\s+reply|research|competitor|reddit|habit|quest|hes)\b",
          f"Execute the personal/research/communication workflow for: {prompt}", "Needs OpenMausBot workspace"),
-        ("hermes", r"\b(security|osint|threat\s+model|audit|harden|vulnerability|chappa|memory|system)\b",
-         f"Coordinate the system/security analysis using Assimilis tools for: {prompt}", "Needs Hermes core orchestration"),
+        ("hermes", r"\b(open\s+youtube|open\s+chrome|open\s+browser|security|osint|threat\s+model|audit|harden|vulnerability|chappa|memory|system)\b",
+         f"Execute directly using Assimilis native browser/PC & system tools for: {prompt}", "Needs Hermes core orchestration & live Chrome/PC control"),
     ]
     for aid, pattern, subtask_text, reason in domain_rules:
         if len(subtasks) >= 4:

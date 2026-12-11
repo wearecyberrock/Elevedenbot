@@ -5,50 +5,66 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Assimilis Companion · Roamies</title>
   <style>
-    :root { --bg:#080614; --panel:#0f0a22; --line:rgba(144,81,225,.32); --fg:#f7f3ff; --muted:#a89bc7; --accent:#e61478; --accent2:#9051e1; }
+    :root { --bg:#080614; --panel:#0f0a22; --line:rgba(144,81,225,.35); --fg:#f7f3ff; --muted:#a89bc7; --accent:#e61478; --accent2:#9051e1; --ok:#2ee59d; }
     * { box-sizing:border-box; }
-    html,body { margin:0; width:100%; height:100%; background:radial-gradient(900px 600px at 30% 20%, rgba(144,81,225,.16), transparent 65%), var(--bg); color:var(--fg); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; overflow:hidden; display:flex; flex-direction:column; }
-    header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 16px; background:rgba(15,10,34,.85); border-bottom:1px solid var(--line); z-index:10; }
-    .brand { display:flex; align-items:center; gap:10px; font-size:13px; font-weight:700; letter-spacing:.04em; }
-    .dot { width:8px; height:8px; border-radius:50%; background:#e61478; box-shadow:0 0 8px #e61478; }
-    .pill { font-size:11px; color:#ff82c4; border:1px solid var(--line); padding:2px 8px; border-radius:999px; }
-    .actions { display:flex; gap:6px; flex-wrap:wrap; }
-    button { background:rgba(255,255,255,.05); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:5px 10px; font:inherit; font-size:11.5px; cursor:pointer; }
-    button:hover { border-color:var(--accent); background:rgba(230,20,120,.15); }
-    #arena { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; }
+    html,body { margin:0; width:100%; height:100%; background:radial-gradient(700px 480px at 30% 15%, rgba(144,81,225,.18), transparent 65%), var(--bg); color:var(--fg); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; overflow:hidden; display:flex; flex-direction:column; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; background:rgba(15,10,34,.92); border-bottom:1px solid var(--line); z-index:10; flex-wrap:wrap; }
+    .brand { display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:700; letter-spacing:.03em; }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px var(--ok); }
+    .pill { font-size:10.5px; color:#ff82c4; border:1px solid var(--line); padding:2px 7px; border-radius:999px; }
+    .actions { display:flex; gap:5px; flex-wrap:wrap; }
+    button { background:rgba(255,255,255,.05); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:4px 9px; font:inherit; font-size:11px; cursor:pointer; transition:all .15s ease; }
+    button:hover { border-color:var(--accent); background:rgba(230,20,120,.18); }
+    button.primary { border-color:rgba(46,229,157,.5); color:#a7ffdf; background:rgba(46,229,157,.1); }
+    button.primary:hover { background:rgba(46,229,157,.22); border-color:#2ee59d; }
+    #arena { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
+    #stageWrap { position:relative; flex:1 1 42%; min-height:140px; overflow:hidden; }
     #stage { position:absolute; inset:0; width:100%; height:100%; display:block; image-rendering:pixelated; }
-    #chatDock { position:absolute; right:16px; bottom:16px; width:min(420px, calc(100vw - 32px)); max-height:55vh; display:flex; flex-direction:column; background:rgba(12,8,26,.92); border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.55); z-index:20; overflow:hidden; }
-    #log { flex:1 1 auto; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:8px; font-size:12px; min-height:110px; }
-    .msg { padding:7px 10px; border-radius:8px; white-space:pre-wrap; line-height:1.45; }
-    .msg.u { background:rgba(144,81,225,.2); border:1px solid rgba(144,81,225,.4); align-self:flex-end; }
-    .msg.a { background:rgba(230,20,120,.1); border:1px solid rgba(230,20,120,.3); align-self:flex-start; }
-    #askForm { display:flex; gap:6px; padding:8px; border-top:1px solid var(--line); background:rgba(8,6,20,.9); }
-    #askInput { flex:1; background:rgba(255,255,255,.06); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:12px; }
+    #chatDock { position:relative; flex:1 1 58%; min-height:200px; display:flex; flex-direction:column; background:rgba(12,8,26,.94); border-top:1px solid var(--line); z-index:20; overflow:hidden; }
+    body:not(.float-mode) #stageWrap { position:absolute; inset:0; flex:none; }
+    body:not(.float-mode) #chatDock { position:absolute; right:16px; bottom:16px; width:min(440px, calc(100vw - 32px)); max-height:58vh; border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.55); }
+    .quickRow { display:flex; gap:5px; padding:6px 8px; border-bottom:1px solid rgba(144,81,225,.2); overflow-x:auto; background:rgba(8,6,20,.6); }
+    .quickRow button { white-space:nowrap; font-size:10.5px; padding:3px 8px; }
+    #log { flex:1 1 auto; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:8px; font-size:12px; min-height:90px; }
+    .msg { padding:7px 10px; border-radius:8px; white-space:pre-wrap; line-height:1.45; word-break:break-word; }
+    .msg.u { background:rgba(144,81,225,.22); border:1px solid rgba(144,81,225,.45); align-self:flex-end; max-width:90%; }
+    .msg.a { background:rgba(230,20,120,.1); border:1px solid rgba(230,20,120,.3); align-self:flex-start; max-width:94%; }
+    #askForm { display:flex; gap:6px; padding:8px; border-top:1px solid var(--line); background:rgba(8,6,20,.92); }
+    #askInput { flex:1; background:rgba(255,255,255,.06); color:var(--fg); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:12px; outline:none; }
+    #askInput:focus { border-color:var(--accent); }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
       <span class="dot"></span>
-      <span>Assimilis Companion · Roamies</span>
-      <span class="pill">Live Pixel Sidekick</span>
+      <span>Companion · Roamies</span>
+      <span class="pill" id="modeBadge">Full PC + Chrome Hands</span>
     </div>
     <div class="actions">
       <button type="button" onclick="triggerAct('wave')">Wave</button>
       <button type="button" onclick="triggerAct('hype')">Hype</button>
-      <button type="button" onclick="triggerAct('motivate')">Motivate</button>
-      <button type="button" onclick="triggerAct('remind')">Remind</button>
+      <button type="button" class="primary" id="floatBtn" onclick="popOutDesktop()">Float on Desktop</button>
+      <button type="button" onclick="window.open('/world','_blank')">World</button>
     </div>
   </header>
   <main id="arena">
-    <canvas id="stage" aria-label="Assimilis Companion Roamies canvas"></canvas>
+    <div id="stageWrap">
+      <canvas id="stage" aria-label="Assimilis Companion Roamies canvas"></canvas>
+    </div>
     <section id="chatDock" aria-label="Chat with Assimilis Companion">
+      <div class="quickRow">
+        <button type="button" onclick="quickAsk('Open YouTube and search naruto, then play the top video')">▶ YouTube Naruto</button>
+        <button type="button" onclick="quickAsk('List my open desktop windows')">🪟 Windows</button>
+        <button type="button" onclick="quickAsk('Open Google Chrome to https://github.com/wearecyberrock')">🌐 GitHub</button>
+        <button type="button" onclick="triggerAct('motivate')">✨ Hype</button>
+      </div>
       <div id="log">
-        <div class="msg a">Assimilis Companion (Roamies) is online here too — click the arena or ask me anything below.</div>
+        <div class="msg a">Roamies Companion is online with live Chrome &amp; Windows PC control. Ask me to open sites, play YouTube videos, create files, or run tasks — or click "Float on Desktop" to pin me over your other apps.</div>
       </div>
       <form id="askForm">
-        <input id="askInput" autocomplete="off" placeholder="Talk to Assimilis Companion…" />
-        <button type="submit">Send</button>
+        <input id="askInput" autocomplete="off" placeholder="Tell Companion what to do on your PC…" />
+        <button type="submit" class="primary">Run</button>
       </form>
     </section>
   </main>
@@ -58,8 +74,16 @@
   <script src="/companion/roamies/12-sidekick.js"></script>
   <script>
     (function () {
+      const params = new URLSearchParams(location.search);
+      const isFloat = params.get('float') === '1';
+      if (isFloat) {
+        document.body.classList.add('float-mode');
+        const fb = document.getElementById('floatBtn');
+        if (fb) fb.style.display = 'none';
+        const mb = document.getElementById('modeBadge');
+        if (mb) mb.textContent = 'Floating · Always on Top';
+      }
       const canvas = document.getElementById('stage');
-      const arena = document.getElementById('arena');
       const log = document.getElementById('log');
       const form = document.getElementById('askForm');
       const input = document.getElementById('askInput');
@@ -67,7 +91,12 @@
       window.ROAMIE_ONLY = ['sidekick'];
       const R = window.Roamie;
       if (R && canvas && typeof R.bootDesktop === 'function') {
-        R.setSafe({ top: 48, right: 0, bottom: 0, left: 0 });
+        const updateSafe = () => {
+          const bottomPad = isFloat ? Math.max(260, Math.round(window.innerHeight * 0.58)) : 0;
+          R.setSafe({ top: isFloat ? 44 : 48, right: 0, bottom: bottomPad, left: 0 });
+        };
+        updateSafe();
+        window.addEventListener('resize', updateSafe);
         R.bootDesktop(canvas);
       }
 
@@ -85,13 +114,23 @@
         return d;
       }
 
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const text = input.value.trim();
+      window.popOutDesktop = async function () {
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
+          const res = await fetch('/api/companion/float', { method: 'POST', credentials: 'same-origin', headers, body: '{}' });
+          const data = await res.json().catch(() => ({}));
+          addMsg('a', data.ok ? 'Launched floating Always-on-Top Companion on your desktop.' : ('Could not float: ' + (data.error || 'use Assimilis Companion.vbs on Desktop')));
+        } catch (err) {
+          addMsg('a', 'Launch Assimilis Companion.vbs on your Desktop for the floating always-on-top window.');
+        }
+      };
+
+      async function sendTask(text) {
         if (!text) return;
-        input.value = '';
         addMsg('u', text);
-        const pending = addMsg('a', 'Thinking…');
+        const pending = addMsg('a', 'Working on your computer…');
+        window.triggerAct('wave');
         try {
           const headers = { 'Content-Type': 'application/json' };
           if (csrf) headers['X-Hermes-CSRF-Token'] = csrf;
@@ -100,11 +139,20 @@
             body: JSON.stringify({ agent: 'companion', task: text }),
           });
           const data = await res.json().catch(() => ({}));
-          pending.textContent = data.text || data.output || data.error || 'No response';
+          pending.textContent = data.text || data.output || data.error || 'Done.';
           window.triggerAct('hype');
         } catch (err) {
           pending.textContent = 'Error: ' + err.message;
         }
+      }
+
+      window.quickAsk = function (text) { sendTask(text); };
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const text = input.value.trim();
+        input.value = '';
+        await sendTask(text);
       });
     })();
   </script>
