@@ -82,10 +82,17 @@ $hostExe = $appHosts | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 if ($hostExe) {
     if (-not (Test-Path $ProfileDir)) { New-Item -ItemType Directory -Path $ProfileDir -Force | Out-Null }
+    # Clear inherited proxy env vars so localhost 127.0.0.1 never stalls or shows a blank window
+    $env:HTTP_PROXY = ""
+    $env:HTTPS_PROXY = ""
+    $env:http_proxy = ""
+    $env:https_proxy = ""
     $winArgs = @(
         "--app=$TargetUrl",
         "--user-data-dir=$ProfileDir",
-        "--window-size=1366,768",
+        "--window-size=1280,760",
+        "--window-position=40,20",
+        "--proxy-bypass-list=127.0.0.1;localhost",
         "--class=AssimilisDesktop",
         "--no-first-run",
         "--no-default-browser-check",
