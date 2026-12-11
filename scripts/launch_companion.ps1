@@ -23,9 +23,12 @@ try {
 } catch {}
 
 if (-not $ready) {
-  Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",(Join-Path $RepoRoot "start.ps1"),"-NoAccounts","-NonInteractive" -WorkingDirectory $RepoRoot -WindowStyle Hidden
-  for ($i = 0; $i -lt 30; $i++) {
-    Start-Sleep -Seconds 1
+  $manifestPath = Join-Path $RepoRoot ".assimilis-prebuilt-manifest.json"
+  $sArgs = @("-NoProfile","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-File",(Join-Path $RepoRoot "start.ps1"),"-NoAccounts","--non-interactive")
+  if (Test-Path $manifestPath) { $sArgs += "--no-build" }
+  Start-Process -FilePath "powershell.exe" -ArgumentList $sArgs -WorkingDirectory $RepoRoot -WindowStyle Hidden
+  for ($i = 0; $i -lt 60; $i++) {
+    Start-Sleep -Milliseconds 700
     try {
       $r = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/world" -TimeoutSec 2 -Proxy $null
       if ($r.StatusCode -eq 200) { $ready = $true; break }

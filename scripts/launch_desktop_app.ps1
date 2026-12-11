@@ -60,10 +60,12 @@ function Test-AssimilisUp {
 # 1. Silently boot Assimilis server in background if not already running
 if (-not (Test-AssimilisUp -Url $HealthUrl)) {
     $startScript = Join-Path $RepoRoot "start.ps1"
-    $psArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startScript`" -NoAccounts -NonInteractive -Port $Port"
+    $manifestPath = Join-Path $RepoRoot ".assimilis-prebuilt-manifest.json"
+    $fastFlag = if (Test-Path $manifestPath) { " --no-build" } else { "" }
+    $psArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$startScript`" -NoAccounts -Port $Port --non-interactive$fastFlag"
     Start-Process -FilePath "powershell.exe" -ArgumentList $psArgs -WorkingDirectory $RepoRoot -WindowStyle Hidden | Out-Null
-    for ($i = 0; $i -lt 45; $i++) {
-        Start-Sleep -Milliseconds 700
+    for ($i = 0; $i -lt 90; $i++) {
+        Start-Sleep -Milliseconds 600
         if (Test-AssimilisUp -Url $HealthUrl) { break }
     }
 }
