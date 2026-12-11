@@ -6340,14 +6340,14 @@
     `• Canvas & Server Automations: {"action":"run_all_automations","query":"..."}, {"action":"run_subcanvas","id":"..."}, {"action":"create_cron","name":"...","schedule":"daily 08:00","prompt":"..."}, {"action":"run_cron|pause_cron|resume_cron","job_id":"..."}\n` +
     `• Fleet/Promises/Auto: {"action":"device_control","kind":"ask|shell|open_url|open_path|notify","task":"..."}, {"action":"create_promise|complete_promise",...}, {"action":"full_auto","enabled":true|false}\n` +
     `• HUD/Visual/Declutter: {"action":"hud_control","hud":"core-thread|core-card|read:*|companion|system|account|panel","open":true}, {"action":"draw_visual","kind":"flow|card|bars|table|timeline|math|graph|list","title":"...","items":[...]}, {"action":"declutter","mode":"tidy|zen|clear_ink|reset"}\n` +
-    `• Screen UI control: <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|open|wait",...}],"done":true}</desktop_actions>\n` +
+    `• Assimilis in-page UI control ONLY (NEVER for external websites like YouTube/Google): <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|wait",...}],"done":true}</desktop_actions>. For external websites/browsers/files/apps, ALWAYS run your real browser/terminal tools (scripts/assimilis_pc.py browser open/type/links/click/read/screenshot or browser_exec) so Chrome opens visibly and you can read the live page and click real elements.\n` +
     `• Full Object World control (spawn/build/connect/edit_*/interact_object/delegate/add_record/focus/preview) runs directly when inspecting or acting on the canvas.\n` +
     `[/Assimilis Core — Direct HUD & Voice Session]\n`;
 
   const COMPANION_PROTOCOL_NOTE =
     `\n[Assimilis Companion — Floating HUD & Screen Control]\n` +
     `You are Assimilis Companion (lightweight voice/HUD form). Expand to Core for multi-step batch, server crons, or full Object World builds.\n` +
-    `• Screen control: <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|open|wait",...}],"done":true}</desktop_actions>\n` +
+    `• Assimilis in-page UI control ONLY (NEVER for external websites): <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|wait",...}],"done":true}</desktop_actions>. For external websites/browsers/apps/files, ALWAYS run your real browser/terminal tools (scripts/assimilis_pc.py or browser_exec) instead.\n` +
     `• Self-Control (open, close, move, resize, arrange, camera, HUD, Ink, View): <CANVAS_MUTATE>{"action":"open_part|close_part|move_part|resize_part|arrange|pan_zoom|hud_control|draw_visual|declutter|focus|preview|open_app|switch_view",...}</CANVAS_MUTATE>\n` +
     `[/Assimilis Companion — Floating HUD & Screen Control]\n`;
 
@@ -6396,7 +6396,7 @@
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
       `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
-      `• When asked to click, type, fill forms, or operate controls visible on screen, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions> or {"action":"screen_action","steps":[...]}.\n` +
+      `• For controls INSIDE the Assimilis UI page only, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"wait",...}],"done":true}</desktop_actions>. NEVER use <desktop_actions> for external websites (YouTube, Google, etc.), browsers, files, or external apps — ALWAYS use your real terminal/browser/file tools (scripts/assimilis_pc.py browser open/type/links/click/read/screenshot, browser_exec, computer_use) so you actually see and drive the real visible Chrome window.\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
   }

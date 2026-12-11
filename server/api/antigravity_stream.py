@@ -300,11 +300,12 @@ def _build_assimilis_system_context(workspace: str, session=None) -> str:
         "## Native Local PC & Real Browser Automation (INSTALLED & READY)\n"
         "You have full local control of this computer (files, terminal, apps, and real installed Chrome/Edge browser). "
         "NEVER fail with 'Chromium is not installed' or try to launch Playwright's bundled Chromium.\n"
-        f"For ANY live browser task (opening URLs, YouTube, clicking, typing in search/forms, reading pages, taking screenshots), "
-        f"run Assimilis's native Chrome/Edge CDP controller via your terminal tool:\n"
-        f'- Open a real visible browser tab: `"{py_cmd}" "{pc_cli}" browser open "https://www.youtube.com"` (add `--headless` if background only)\n'
-        f'- Type into an input box: `"{py_cmd}" "{pc_cli}" browser type "input[name=\'search_query\'], input#search" "ai content"` (add `--submit` to press Enter)\n'
-        f'- Click selector or button text: `"{py_cmd}" "{pc_cli}" browser click "<selector-or-text>"`\n'
+        f"For ANY live browser task (opening URLs, YouTube, searching, picking/playing a video, clicking, typing in forms, reading pages, taking screenshots), "
+        f"NEVER emit `<desktop_actions>` for external websites — ALWAYS run Assimilis's native Chrome/Edge CDP controller via your terminal tool (it opens a REAL visible Chrome window on the user's screen and lets you SEE and interact with the loaded page):\n"
+        f'- Open a real visible browser tab: `"{py_cmd}" "{pc_cli}" browser open "https://www.youtube.com"` (add `--headless` only if explicitly asked for background)\n'
+        f'- List real links / YouTube video titles & URLs on the loaded page: `"{py_cmd}" "{pc_cli}" browser links` (optional filter word, e.g. `browser links naruto`)\n'
+        f'- Type into an input box: `"{py_cmd}" "{pc_cli}" browser type "input[name=\'search_query\'], input#search" "naruto"` (add `--submit` to press Enter)\n'
+        f'- Click selector or visible link/button text: `"{py_cmd}" "{pc_cli}" browser click "<selector-or-text>"` (or `browser open "<video-href>"` to open a chosen video directly)\n'
         f'- Read title, URL, text & input values: `"{py_cmd}" "{pc_cli}" browser read`\n'
         f'- Run JS / screenshot / close: `browser eval "<js>"`, `browser screenshot "<path.png>"`, `browser close`\n'
         f"For native Windows desktop control (open apps, list/focus windows, send keys, desktop screenshot):\n"

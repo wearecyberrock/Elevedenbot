@@ -260,8 +260,45 @@ def cmd_browser(args: argparse.Namespace) -> dict:
                 url = "https://" + url
             ws.call("Page.navigate", {"url": url})
             time.sleep(args.wait)
+            if not args.headless and os.name == "nt":
+                try:
+                    ws.call("Page.bringToFront")
+                    subprocess.run(
+                        ["powershell", "-NoProfile", "-Command",
+                         "$ws = New-Object -ComObject WScript.Shell; $null = $ws.AppActivate('Chrome'); $null = $ws.AppActivate('Edge')"],
+                        capture_output=True, timeout=4, check=False,
+                    )
+                except Exception:
+                    pass
             info = _eval_js(ws, "({title: document.title, url: location.href, readyState: document.readyState})")
-            return {"ok": True, "action": "open", "browser": find_browser(), "port": port, **(info or {})}
+            return {"ok": True, "action": "open", "browser": find_browser(), "port": port, "visible": not args.headless, **(info or {})}
+
+        if args.action == "links":
+            flt = json.dumps((args.filter or "").strip().lower())
+            lim = int(args.limit or 15)
+            js = f"""
+            (() => {{
+              const flt = {flt};
+              const out = [];
+              const seen = new Set();
+              // Prefer YouTube video title links when on YouTube
+              const yt = [...document.querySelectorAll('a#video-title, a#video-title-link, ytd-video-renderer a#video-title')];
+              const nodes = yt.length ? yt : [...document.querySelectorAll('a[href]')];
+              for (const a of nodes) {{
+                const text = (a.getAttribute('title') || a.innerText || a.getAttribute('aria-label') || '').replace(/\\s+/g, ' ').trim();
+                const href = a.href || '';
+                if (!text || !href || href.startsWith('javascript:') || seen.has(href)) continue;
+                if (flt && !text.toLowerCase().includes(flt) && !href.toLowerCase().includes(flt)) continue;
+                seen.add(href);
+                const card = a.closest('ytd-video-renderer, ytd-rich-item-renderer, article, li');
+                const meta = card ? (card.querySelector('#metadata-line, .inline-metadata-item')?.innerText || '').replace(/\\s+/g, ' ').trim().slice(0, 80) : '';
+                out.push({{index: out.length + 1, title: text.slice(0, 120), meta, href}});
+                if (out.length >= {lim}) break;
+              }}
+              return {{ok: true, title: document.title, url: location.href, count: out.length, links: out}};
+            }})()
+            """
+            return _eval_js(ws, js)
 
         if args.action == "type":
             sel_json = json.dumps(args.selector)
@@ -425,6 +462,10 @@ def main(argv: list[str] | None = None) -> int:
 
     p_read = bsub.add_parser("read")
     p_read.add_argument("--selector", default="body")
+
+    p_links = bsub.add_parser("links")
+    p_links.add_argument("filter", nargs="?", default="")
+    p_links.add_argument("--limit", type=int, default=15)
 
     p_eval = bsub.add_parser("eval")
     p_eval.add_argument("expr")
