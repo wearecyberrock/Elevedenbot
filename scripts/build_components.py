@@ -16,6 +16,7 @@ Components built:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -25,14 +26,19 @@ import subprocess
 import sys
 import tarfile
 import time
+import urllib.error
 import urllib.request
 import zipfile
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / ".tools"
+PREBUILT_MANIFEST_NAME = ".assimilis-prebuilt-manifest.json"
+DEFAULT_PREBUILT_REPO = "wearecyberrock/Elevedenbot"
+PLATFORM_AGNOSTIC_COMPONENTS = frozenset({"botkit", "openmausbot", "hermes-web", "t3code"})
 
 SKIP_WALK_DIRS = frozenset({
     "node_modules",
@@ -299,13 +305,279 @@ def component_sources(repo_root: Path, name: str) -> list[Path]:
     return mapping[name]
 
 
+def current_platform_tag() -> str:
+    sys_name = platform.system().lower()
+    machine = platform.machine().lower()
+    if sys_name.startswith("win"):
+        os_tag = "windows"
+    elif sys_name == "darwin":
+        os_tag = "darwin"
+    else:
+        os_tag = "linux"
+    arch = "arm64" if machine in ("arm64", "aarch64") else "x64"
+    return f"{os_tag}-{arch}"
+
+
+def component_source_fingerprint(repo_root: Path, name: str) -> str:
+    """Fast deterministic fingerprint of a component's tracked sources (immune to ZIP/copy mtime shifts)."""
+    h = hashlib.sha256()
+    file_entries: list[tuple[str, Path, int]] = []
+    repo_root_str = str(repo_root)
+
+    def _scan_dir(d: Path) -> None:
+        try:
+            with os.scandir(d) as it:
+                entries = sorted(it, key=lambda e: e.name)
+        except OSError:
+            return
+        for entry in entries:
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    if entry.name not in SKIP_WALK_DIRS:
+                        _scan_dir(Path(entry.path))
+                elif entry.is_file(follow_symlinks=False):
+                    st = entry.stat(follow_symlinks=False)
+                    rel = os.path.relpath(entry.path, repo_root_str).replace("\\", "/")
+                    file_entries.append((rel, Path(entry.path), st.st_size))
+            except OSError:
+                continue
+
+    for src in component_sources(repo_root, name):
+        if not src.exists():
+            continue
+        if src.is_file():
+            try:
+                st = src.stat()
+                rel = src.relative_to(repo_root).as_posix()
+                file_entries.append((rel, src, st.st_size))
+            except OSError:
+                pass
+            continue
+        _scan_dir(src)
+
+    file_entries.sort(key=lambda item: item[0])
+    # Full content hash for small source trees (<= 50 files) and key manifest/config files;
+    # fast (rel_path, byte_size) hash for large multi-thousand-file trees to avoid Windows AV open latency.
+    hash_all_contents = len(file_entries) <= 50
+    key_manifests = {"package.json", "package-lock.json", "vite.config.ts", "tsconfig.json"}
+    for rel, fp, size in file_entries:
+        h.update(f"{rel}:{size}\x00".encode("utf-8"))
+        if hash_all_contents or fp.name in key_manifests:
+            try:
+                with open(fp, "rb") as f:
+                    while True:
+                        chunk = f.read(65536)
+                        if not chunk:
+                            break
+                        h.update(chunk)
+            except OSError:
+                h.update(b"<unreadable>")
+            h.update(b"\x00")
+    return h.hexdigest()
+
+
+def _git_head_sha(repo_root: Path) -> str:
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return proc.stdout.strip()
+    except Exception:
+        pass
+    return ""
+
+
+def load_prebuilt_manifest(repo_root: Path) -> dict[str, Any]:
+    path = repo_root / PREBUILT_MANIFEST_NAME
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_prebuilt_manifest(repo_root: Path, components: list[str] | None = None) -> dict[str, Any]:
+    """Stamp ready components with source content hashes so exported/copied installs skip rebuilding."""
+    manifest = load_prebuilt_manifest(repo_root)
+    comps = dict(manifest.get("components") or {}) if isinstance(manifest.get("components"), dict) else {}
+    plat = current_platform_tag()
+    targets = list(components) if components else list(COMPONENT_ORDER)
+    for name in targets:
+        if name not in COMPONENT_ORDER:
+            continue
+        outs = component_outputs(repo_root, name)
+        if not all(p.is_file() for p in outs):
+            continue
+        comps[name] = {
+            "source_hash": component_source_fingerprint(repo_root, name),
+            "platform": plat,
+            "platform_agnostic": name in PLATFORM_AGNOSTIC_COMPONENTS,
+            "outputs": [p.relative_to(repo_root).as_posix() for p in outs],
+            "stamped_at": datetime.now(timezone.utc).isoformat(),
+        }
+    payload: dict[str, Any] = {
+        "version": 1,
+        "platform": plat,
+        "git_commit": _git_head_sha(repo_root) or manifest.get("git_commit", ""),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "components": comps,
+    }
+    path = repo_root / PREBUILT_MANIFEST_NAME
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return payload
+
+
+def manifest_matches_component(repo_root: Path, name: str, manifest: dict[str, Any] | None = None) -> bool:
+    data = manifest if manifest is not None else load_prebuilt_manifest(repo_root)
+    comps = data.get("components")
+    if not isinstance(comps, dict):
+        return False
+    entry = comps.get(name)
+    if not isinstance(entry, dict):
+        return False
+    want_hash = str(entry.get("source_hash") or "").strip()
+    if not want_hash:
+        return False
+    if not entry.get("platform_agnostic"):
+        entry_plat = str(entry.get("platform") or data.get("platform") or "").strip()
+        if entry_plat and entry_plat != current_platform_tag():
+            return False
+    return component_source_fingerprint(repo_root, name) == want_hash
+
+
 def is_component_ready(repo_root: Path, name: str, *, check_stale: bool = True) -> bool:
     outs = component_outputs(repo_root, name)
     if not all(p.is_file() for p in outs):
         return False
     if not check_stale:
         return True
+    if manifest_matches_component(repo_root, name):
+        return True
     return _outputs_up_to_date(outs, component_sources(repo_root, name))
+
+
+def _safe_extract_zip(zip_path: Path, dest_dir: Path) -> int:
+    """Safely extract a prebuilt pack zip into dest_dir, blocking path traversal."""
+    dest_resolved = dest_dir.resolve()
+    count = 0
+    with zipfile.ZipFile(zip_path, "r") as zf:
+        for info in zf.infolist():
+            member = info.filename.replace("\\", "/")
+            if not member or member.startswith("/") or ".." in Path(member).parts:
+                continue
+            target = (dest_resolved / member).resolve()
+            try:
+                target.relative_to(dest_resolved)
+            except ValueError:
+                continue
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(info, "r") as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst, length=1024 * 1024)
+            if not _is_windows():
+                unix_mode = (info.external_attr >> 16) & 0o777
+                if unix_mode:
+                    try:
+                        os.chmod(target, unix_mode)
+                    except OSError:
+                        pass
+            count += 1
+    return count
+
+
+def try_install_prebuilt_pack(
+    repo_root: Path,
+    needed: list[str],
+    *,
+    quiet: bool = False,
+) -> list[str]:
+    """Try installing prebuilt agent outputs from a local pack or GitHub Release before compiling."""
+    if not needed:
+        return []
+    plat = current_platform_tag()
+    pack_name = f"assimilis-prebuilt-{plat}.zip"
+
+    # 1. Check local drop-in packs first (USB/Drive/manual export next to repo)
+    local_candidates: list[Path] = []
+    env_pack = os.environ.get("ASSIMILIS_PREBUILT_PACK", "").strip()
+    if env_pack and not env_pack.startswith(("http://", "https://")):
+        local_candidates.append(Path(env_pack))
+    local_candidates.extend([
+        repo_root / pack_name,
+        repo_root / "assimilis-prebuilt.zip",
+        repo_root.parent / pack_name,
+    ])
+    for cand in local_candidates:
+        if cand.is_file():
+            if not quiet:
+                print(f"[build] unpacking local prebuilt pack: {cand}", flush=True)
+            try:
+                extracted = _safe_extract_zip(cand, repo_root)
+                ready_now = [n for n in needed if is_component_ready(repo_root, n)]
+                if not quiet:
+                    print(f"[build] unpacked {extracted} files -> {len(ready_now)}/{len(needed)} components ready", flush=True)
+                if ready_now:
+                    return ready_now
+            except Exception as exc:
+                if not quiet:
+                    print(f"[build] local prebuilt pack failed ({exc}); falling back", file=sys.stderr, flush=True)
+
+    # 2. Check optional remote URL or GitHub Release asset (zero-rebuild fresh git clone)
+    if os.environ.get("ASSIMILIS_NO_PREBUILT_DOWNLOAD", "").strip().lower() in ("1", "true", "yes"):
+        return []
+    urls: list[str] = []
+    if env_pack and env_pack.startswith(("http://", "https://")):
+        urls.append(env_pack)
+    else:
+        repo_slug = os.environ.get("ASSIMILIS_PREBUILT_REPO", DEFAULT_PREBUILT_REPO).strip() or DEFAULT_PREBUILT_REPO
+        urls.extend([
+            f"https://github.com/{repo_slug}/releases/download/prebuilt-latest/{pack_name}",
+            f"https://github.com/{repo_slug}/releases/latest/download/{pack_name}",
+        ])
+
+    cache_dir = repo_root / ".tools" / "prebuilt-cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp_zip = cache_dir / f"{pack_name}.tmp"
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Assimilis-Prebuilt-Fetcher/3.0"})
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                if getattr(resp, "status", 200) != 200:
+                    continue
+                if not quiet:
+                    print(f"[build] downloading prebuilt agent pack from {url} ...", flush=True)
+                with open(tmp_zip, "wb") as out:
+                    shutil.copyfileobj(resp, out, length=1024 * 1024)
+            extracted = _safe_extract_zip(tmp_zip, repo_root)
+            try:
+                tmp_zip.unlink()
+            except OSError:
+                pass
+            ready_now = [n for n in needed if is_component_ready(repo_root, n)]
+            if not quiet:
+                print(f"[build] prebuilt pack unpacked ({extracted} files) -> {len(ready_now)}/{len(needed)} ready", flush=True)
+            if ready_now:
+                return ready_now
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError, zipfile.BadZipFile):
+            try:
+                if tmp_zip.exists():
+                    tmp_zip.unlink()
+            except OSError:
+                pass
+            continue
+    return []
 
 
 def find_bun_bin(repo_root: Path = REPO_ROOT) -> str | None:
@@ -966,6 +1238,12 @@ def build_components(
             print("[build] Another component build is already running; skipping duplicate launch.", flush=True)
         return [BuildResult(name, "skipped", "build already running in another process") for name in targets]
 
+    # Try zero-rebuild prebuilt pack (local drop-in or GitHub Release) before compiling anything
+    if not force:
+        needed_now = [n for n in targets if n in _BUILDERS and not is_component_ready(repo_root, n)]
+        if needed_now:
+            try_install_prebuilt_pack(repo_root, needed_now, quiet=quiet)
+
     state: dict[str, Any] = {
         "pid": os.getpid(),
         "started_at": time.time(),
@@ -1030,6 +1308,10 @@ def build_components(
                     _BUILDERS[name](repo_root, log_fp)
                 if not is_component_ready(repo_root, name, check_stale=False):
                     raise RuntimeError(f"Expected build outputs missing after build: {component_outputs(repo_root, name)}")
+                try:
+                    write_prebuilt_manifest(repo_root, [name])
+                except Exception:
+                    pass
                 dur = round(time.monotonic() - t0, 1)
                 free_after = _free_disk_gb(repo_root)
                 msg = f"built in {dur}s (free={free_after:.2f} GB)"
@@ -1082,11 +1364,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_GB, help="Skip builds if free disk drops below this GB")
     parser.add_argument("--prune-caches", action="store_true", help="Remove disposable build caches after checking/building")
     parser.add_argument("--from-source", action="store_true", help="Compile opencode from source instead of fetching prebuilt binary")
+    parser.add_argument("--stamp-manifest", action="store_true", help="Write .assimilis-prebuilt-manifest.json for all currently built components and exit")
+    parser.add_argument("--no-prebuilt-download", action="store_true", help="Do not attempt to fetch prebuilt agent pack from GitHub Releases")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
     args = parser.parse_args(argv)
 
     if args.from_source:
         os.environ["ASSIMILIS_BUILD_OPENCODE_FROM_SOURCE"] = "1"
+    if args.no_prebuilt_download:
+        os.environ["ASSIMILIS_NO_PREBUILT_DOWNLOAD"] = "1"
+    if args.stamp_manifest:
+        payload = write_prebuilt_manifest(REPO_ROOT, args.only)
+        if not args.quiet:
+            print(f"[stamp] wrote {PREBUILT_MANIFEST_NAME} ({len(payload.get('components', {}))} components, platform={payload.get('platform')})")
+        return 0
     if args.prune_caches:
         removed = prune_disposable_caches(REPO_ROOT)
         if not args.quiet:

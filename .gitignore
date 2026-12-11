@@ -4,6 +4,10 @@
 !.env.example
 !.env.docker.example
 /.tools/
+/.assimilis-prebuilt-manifest.json
+/assimilis-prebuilt*.zip
+/Assimilis-Portable-*.zip
+/exports/
 **/__pycache__/
 **/*.py[cod]
 **/.pytest_cache/
