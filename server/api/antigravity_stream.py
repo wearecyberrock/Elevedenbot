@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -287,11 +288,28 @@ def _build_assimilis_system_context(workspace: str, session=None) -> str:
         except Exception as exc:
             logger.debug("Failed reading MEMORY.md: %s", exc)
 
-    # 4. Workspace & Session Context
+    # 4. Workspace & Local PC / Real Browser Control Capabilities
     ws_str = _default_agy_cwd(workspace)
+    repo_root = Path(__file__).resolve().parents[2]
+    pc_cli = repo_root / "scripts" / "assimilis_pc.py"
+    venv_py = repo_root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+    py_cmd = str(venv_py) if venv_py.is_file() else sys.executable
     sections.append(
         f"Active workspace: {ws_str}\n"
-        "Always use this directory for file and terminal operations unless explicitly requested otherwise."
+        "Always use this directory for file and terminal operations unless explicitly requested otherwise.\n\n"
+        "## Native Local PC & Real Browser Automation (INSTALLED & READY)\n"
+        "You have full local control of this computer (files, terminal, apps, and real installed Chrome/Edge browser). "
+        "NEVER fail with 'Chromium is not installed' or try to launch Playwright's bundled Chromium.\n"
+        f"For ANY live browser task (opening URLs, YouTube, clicking, typing in search/forms, reading pages, taking screenshots), "
+        f"run Assimilis's native Chrome/Edge CDP controller via your terminal tool:\n"
+        f'- Open a real visible browser tab: `"{py_cmd}" "{pc_cli}" browser open "https://www.youtube.com"` (add `--headless` if background only)\n'
+        f'- Type into an input box: `"{py_cmd}" "{pc_cli}" browser type "input[name=\'search_query\'], input#search" "ai content"` (add `--submit` to press Enter)\n'
+        f'- Click selector or button text: `"{py_cmd}" "{pc_cli}" browser click "<selector-or-text>"`\n'
+        f'- Read title, URL, text & input values: `"{py_cmd}" "{pc_cli}" browser read`\n'
+        f'- Run JS / screenshot / close: `browser eval "<js>"`, `browser screenshot "<path.png>"`, `browser close`\n'
+        f"For native Windows desktop control (open apps, list/focus windows, send keys, desktop screenshot):\n"
+        f'- `"{py_cmd}" "{pc_cli}" desktop open "<app-or-url>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"` | `desktop screenshot "<path.png>"`\n'
+        "You can also drive Assimilis's in-canvas Live Browser via `POST http://127.0.0.1:8780/api/holo/browser`."
     )
 
     return "\n\n".join(sections)
