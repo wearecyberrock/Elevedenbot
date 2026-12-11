@@ -24,3 +24,10 @@
   - Canvas autosaves never enter `HTTP 409` retry loops.
   - Fresh installs with no model configured yet skip cron runs gracefully instead of crashing in a loop.
 - **Never commit secrets or personal data:** API keys belong in `.env` or encrypted `data/accounts/accounts.sqlite`, never in git.
+
+## 4. Native Extension & Integration Discipline (Zero Parallel UIs)
+- **Always use the native Assimilis slot — never bolt on a separate floating widget:**
+  - **Every 3D Hologram** goes into the native **`HOLO`** system (`AssimilisHoloModels` Three.js WebGL SDF specs + `HOLO` sidebar tab + `data/addons/<id>/spec.json`). Never build a separate floating hologram card or overlay button.
+  - **Every Canvas Object** goes into `AssimilisWorld` (`OBJECTS` sidebar / `+ Add object`).
+  - **Every Delegation / Kanban / ICM Workbench / Git CLI tool** lives inside full-screen `/delegation` Mission Control.
+  - **Desktop App Feel with Live Editable Source:** Launch via standalone frameless app window (`Assimilis App.vbs` / `scripts/launch_desktop_app.ps1`) backed by the live source folder and `data/addons/` — zero browser tabs, zero frozen `.exe` rebuilds.

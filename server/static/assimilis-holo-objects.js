@@ -560,7 +560,20 @@
   async function assetGet(key) { const db = await assetDb(); return new Promise((res, rej) => { const t = db.transaction('files'); const g = t.objectStore('files').get(key); g.onsuccess = () => res(g.result); g.onerror = () => rej(g.error); }); }
   // Built-in holograms and the AI's own specs come from assimilis-holo-models.js (loaded on first use; the surface
   // is meshed in a web worker so the canvas never freezes).
-  const MODELS = { human: 'Human body', armor: 'Iron-style armour', batsignal: 'Bat signal', sportscar: 'Sports coupé' };
+  const MODELS = { human: 'Human body', book: 'Open Book', armor: 'Iron-style armour', batsignal: 'Bat signal', sportscar: 'Sports coupé' };
+  const ADDON_SPECS = new Map();
+  function registerAddonHologram(id, label, spec) {
+    const key = String(id || '').trim().toLowerCase();
+    if (!key) return;
+    MODELS[key] = String(label || key);
+    if (spec && typeof spec === 'object') {
+      ADDON_SPECS.set(key, spec);
+      if (window.AssimilisHoloModels && typeof window.AssimilisHoloModels.registerModel === 'function') {
+        window.AssimilisHoloModels.registerModel(key, spec);
+      }
+    }
+    try { renderLeftPanel(); } catch (_) {}
+  }
   const HOLO_COLORS = { cyan: 0x00e5ff, gold: 0xffc14d, amber: 0xffa31a, magenta: 0xff2d95, violet: 0xb388ff, emerald: 0x2ee59d, red: 0xff4040, ice: 0xbfefff };
   let modelsPromise = null;
   const loadModels = () => modelsPromise || (modelsPromise = window.AssimilisHoloModels ? Promise.resolve(window.AssimilisHoloModels)
@@ -1557,10 +1570,7 @@
       <div class="aw-holo-sec">
         <div class="aw-holo-k">SUMMON HOLO 3D</div>
         <div class="aw-holo-grid">
-          <button type="button" class="aw-holo-chip on" onclick="AssimilisHoloObjects.spawnModel('human','Human Body')">Human Body</button>
-          <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.spawnModel('sportscar','BMW M4 Coupé')">BMW M4 Coupé</button>
-          <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.spawnModel('batsignal','Bat Signal')">Bat Signal</button>
-          <button type="button" class="aw-holo-chip" onclick="AssimilisHoloObjects.spawnModel('armor','Armour')">Armour</button>
+          ${Object.entries(MODELS).map(([k, l], idx) => `<button type="button" class="aw-holo-chip${idx === 0 ? ' on' : ''}" onclick="AssimilisHoloObjects.spawnModel('${js(k)}','${js(l)}')">${esc(l)}</button>`).join('')}
         </div>
       </div>
       <div class="aw-holo-sec">
@@ -1584,7 +1594,14 @@
   API.tile = () => tile(null);
   API.inspectObject = inspectObject;
   API.renderLeftPanel = renderLeftPanel;
-  API.spawnModel = spawnModel;
+  API.spawnModel = (modelId, title) => {
+    const key = String(modelId || 'human');
+    if (ADDON_SPECS.has(key)) {
+      return API.showHologram(Object.assign({ title: title || MODELS[key] || key }, ADDON_SPECS.get(key)), { title: title || MODELS[key] || key });
+    }
+    return spawnModel(key, title);
+  };
+  API.registerAddonHologram = registerAddonHologram;
   API.saveToLibrary = saveToLibrary;
   API.spawnFromLibrary = spawnFromLibrary;
   API.deleteFromLibrary = deleteFromLibrary;

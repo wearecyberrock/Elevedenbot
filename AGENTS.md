@@ -56,6 +56,12 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
 10. **Deploy through git only.** Never SSH, SCP or tar to the server. On the server, updates go through
     `deploy/vps/deploy.sh` (after the one-time `deploy/vps/switch-to-v2.sh`).
 11. **Never edit or delete a `LICENSE` or `NOTICE` file** from imported code. Keep its licence next to it.
+12. **Extend existing native Assimilis systems — never build parallel widgets or floating buttons (owner order 2026-12-11).**
+    Before creating any new UI feature, hologram, object, or plugin, inspect the existing native registry and wire directly into it:
+    * **3D Holograms (`kind: "hologram"`):** MUST register into the native **`HOLO`** system (`server/static/assimilis-holo-models.js` `BUILTINS` / `AssimilisHoloObjects.registerAddonHologram` / `data/addons/<id>/spec.json` SDF JSON spec) so they appear inside the left sidebar **`HOLO`** tab and render in the real Three.js WebGL `holo3d` viewer (with Spin, Explode, True Colour, Labels, `.PNG` export, and Save). **Never** create a standalone floating hologram popup or separate hologram button.
+    * **Canvas Objects (`kind: "object"`):** MUST register into `AssimilisWorld` / `AssimilisHoloObjects` so they appear in the native `OBJECTS` sidebar and `+ Add object` menu.
+    * **Delegation, Kanban, Model/Profile Routes, & Workbenches:** MUST live inside `/delegation` (`agent_registry.py`, `delegation_routes.py`, `delegation_board.py`, `icm_workbench.py`).
+    * **External Apps / Studios:** MUST connect via MCP, Plugins, or External Objects (`world_external.py`), never copied into core.
 
 ## The look
 

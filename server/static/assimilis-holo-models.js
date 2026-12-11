@@ -307,6 +307,37 @@
       { text: '19" FORGED WHEEL · 275/35', at: [0.94, 0.34, 1.54] },
       { text: 'QUAD EXHAUST', at: [0.46, 0.3, -2.42] },
     ], animate: { spin: true, scan: true }, camera: [4.3, 1.55, 4.9], target: [0, 0.6, 0.05] }),
+    book: () => ({
+      title: 'Open Book',
+      palette: 'cyan',
+      detail: 0.011,
+      panel: true,
+      parts: [
+        // holographic plinth ring & central spine
+        { shape: 'torus', at: [0, 0.04, 0], R: 0.68, r: 0.014, glow: true, group: 'base', pulse: true },
+        { shape: 'cylinder', at: [0, 0.38, 0], r: 0.055, h: 0.86, rot: [90, 0, 0], blend: 0.012, group: 'spine', color: '#2b354a' },
+        { shape: 'capsule', from: [0, 0.34, -0.42], to: [0, 0.34, 0.42], r: 0.018, glow: true, group: 'spine', pulse: true },
+        // angled hardcover boards (mirrored left & right)
+        { shape: 'box', at: [0.35, 0.44, 0], size: [0.34, 0.018, 0.46], round: 0.008, rot: [0, 0, 16], mirror: true, blend: 0.01, group: 'cover', color: '#1e293b' },
+        // layered open page blocks (mirrored) + soft arched folio crown
+        { shape: 'box', at: [0.33, 0.495, 0], size: [0.31, 0.036, 0.42], round: 0.012, rot: [0, 0, 14], mirror: true, blend: 0.018, group: 'pages', color: '#cbd5e1' },
+        { shape: 'ellipsoid', at: [0.22, 0.525, 0], size: [0.2, 0.042, 0.4], rot: [0, 0, 10], mirror: true, blend: 0.025, group: 'pages', color: '#e2e8f0' },
+        // mid-turn floating page leaf rising from the center spine
+        { shape: 'box', at: [0.09, 0.72, 0], size: [0.008, 0.24, 0.39], round: 0.004, rot: [0, 0, -24], glow: true, group: 'active-page' },
+        // glowing bookmark ribbon & knowledge beam
+        { shape: 'box', at: [0.02, 0.36, 0.48], size: [0.024, 0.008, 0.1], round: 0.003, rot: [22, 0, 0], glow: true, group: 'bookmark' },
+        { shape: 'beam', from: [0, 0.48, 0], to: [0, 1.38, 0], r: 0.08, r2: 0.48, group: 'beam' },
+      ],
+      labels: [
+        { text: 'OPEN CODEX · SPINE', at: [0, 0.38, 0.44] },
+        { text: 'LEFT FOLIO · AGENTS.MD', at: [-0.42, 0.56, 0.15] },
+        { text: 'ACTIVE PAGE · LIVE TURN', at: [0.18, 0.88, 0] },
+        { text: 'RIGHT FOLIO · OPINION.MD', at: [0.44, 0.56, -0.1] },
+      ],
+      animate: { spin: true, scan: true },
+      camera: [1.65, 1.25, 1.85],
+      target: [0, 0.52, 0],
+    }),
   };
 
   // a generic bat silhouette (right half, mirrored), unit-sized
@@ -681,7 +712,12 @@
     return { group, glow, beams, surface, labels: s.labels || [], spec: s };
   }
 
-  const API = { build, resolve, meshOf, BUILTINS, sdfMesh, partSdf, expandMirror, batPoints, coupeSection, makeBody, bodySection, M4_BODY };
+  function registerModel(id, specOrFn) {
+    if (!id) return;
+    BUILTINS[String(id)] = typeof specOrFn === 'function' ? specOrFn : () => JSON.parse(JSON.stringify(specOrFn));
+  }
+
+  const API = { build, resolve, meshOf, BUILTINS, registerModel, sdfMesh, partSdf, expandMirror, batPoints, coupeSection, makeBody, bodySection, M4_BODY };
   root.AssimilisHoloModels = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   // As a web worker: mesh specs off the main thread.

@@ -80,8 +80,15 @@ def _scan_dir(root: Path, scope: str, disabled: set[str]) -> list[dict[str, Any]
             continue
         entry = str(meta.get("entry") or "client.js").strip().lstrip("/")
         css = str(meta.get("css") or "").strip().lstrip("/")
+        spec_file = str(meta.get("spec") or "spec.json").strip().lstrip("/")
         has_entry = bool(entry) and (d / entry).is_file()
         has_css = bool(css) and (d / css).is_file()
+        spec_obj = None
+        if spec_file and (d / spec_file).is_file():
+            try:
+                spec_obj = json.loads((d / spec_file).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                spec_obj = None
         out.append({
             "id": aid,
             "name": str(meta.get("name") or aid),
@@ -94,6 +101,7 @@ def _scan_dir(root: Path, scope: str, disabled: set[str]) -> list[dict[str, Any]
             "enabled": aid not in disabled,
             "entry_url": f"/api/addons/asset/{aid}/{entry}" if has_entry else "",
             "css_url": f"/api/addons/asset/{aid}/{css}" if has_css else "",
+            **({"spec": spec_obj} if isinstance(spec_obj, dict) else {}),
         })
     return out
 
@@ -167,6 +175,7 @@ def create_addon(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
     icon = str(body.get("icon") or ("🔮" if kind == "hologram" else "🧩"))[:8]
     js_code = str(body.get("js") or body.get("client_js") or "").strip()
     css_code = str(body.get("css") or body.get("style_css") or "").strip()
+    spec_obj = body.get("spec") if isinstance(body.get("spec"), dict) else None
 
     target = _user_addons_dir() / aid
     target.mkdir(parents=True, exist_ok=True)
@@ -177,18 +186,16 @@ def create_addon(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         "icon": icon,
         "version": str(body.get("version") or "1.0.0"),
         "description": desc,
-        "entry": "client.js",
+        "entry": "client.js" if js_code else "",
         "css": "style.css" if css_code else "",
+        "spec": "spec.json" if spec_obj else "",
         "updated_at": _utc_now(),
     }
     (target / "addon.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    if spec_obj is not None:
+        (target / "spec.json").write_text(json.dumps(spec_obj, indent=2), encoding="utf-8")
     if js_code:
         (target / "client.js").write_text(js_code, encoding="utf-8")
-    elif not (target / "client.js").is_file():
-        (target / "client.js").write_text(
-            f"window.AssimilisAddons && window.AssimilisAddons.register({json.dumps({'id': aid, 'name': name, 'kind': kind, 'icon': icon})});\n",
-            encoding="utf-8",
-        )
     if css_code:
         (target / "style.css").write_text(css_code, encoding="utf-8")
 
