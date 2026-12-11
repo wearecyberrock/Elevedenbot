@@ -576,24 +576,42 @@
   }
   const HOLO_COLORS = { cyan: 0x00e5ff, gold: 0xffc14d, amber: 0xffa31a, magenta: 0xff2d95, violet: 0xb388ff, emerald: 0x2ee59d, red: 0xff4040, ice: 0xbfefff };
   let modelsPromise = null;
+  const HOLO_MODELS_VER = '3.0.3';
   const loadModels = () => modelsPromise || (modelsPromise = window.AssimilisHoloModels ? Promise.resolve(window.AssimilisHoloModels)
-    : new Promise((res, rej) => { const s = document.createElement('script'); s.src = staticUrl('assimilis-holo-models.js'); s.onload = () => res(window.AssimilisHoloModels); s.onerror = () => rej(new Error('models did not load')); document.head.appendChild(s); }));
+    : new Promise((res, rej) => { const s = document.createElement('script'); s.src = staticUrl('assimilis-holo-models.js?v=' + HOLO_MODELS_VER); s.onload = () => res(window.AssimilisHoloModels); s.onerror = () => rej(new Error('models did not load')); document.head.appendChild(s); }));
   const MESH_CACHE = new Map();
   let meshWorker = null, meshSeq = 0;
   const meshWaiters = new Map();
   function meshInWorker(M, s) {
+    if (!s || !Array.isArray(s.parts) || !s.parts.length) return Promise.resolve(null);
     const key = JSON.stringify([s.parts, s.detail]);
     if (MESH_CACHE.has(key)) return MESH_CACHE.get(key);
     const job = new Promise((res) => {
+      let settled = false;
+      const done = (val) => { if (settled) return; settled = true; clearTimeout(timer); res(val); };
+      const fallback = () => { try { done(M.meshOf(s)); } catch (_) { done(null); } };
+      const timer = setTimeout(() => { meshWaiters.delete(id); fallback(); }, 6000);
+      const id = ++meshSeq;
       try {
         if (!meshWorker) {
-          meshWorker = new Worker(staticUrl('assimilis-holo-models.js'));
-          meshWorker.onmessage = (e) => { const w = meshWaiters.get(e.data.id); if (w) { meshWaiters.delete(e.data.id); w(e.data.error ? M.meshOf(s) : e.data.mesh); } };
+          meshWorker = new Worker(staticUrl('assimilis-holo-models.js?v=' + HOLO_MODELS_VER));
+          meshWorker.onmessage = (e) => {
+            const w = meshWaiters.get(e.data && e.data.id);
+            if (w) { meshWaiters.delete(e.data.id); w(e.data.error ? null : e.data.mesh, !!e.data.error); }
+          };
+          const failAll = () => {
+            try { meshWorker && meshWorker.terminate(); } catch (_) {}
+            meshWorker = null;
+            const pending = [...meshWaiters.values()];
+            meshWaiters.clear();
+            pending.forEach((fn) => fn(null, true));
+          };
+          meshWorker.onerror = failAll;
+          meshWorker.onmessageerror = failAll;
         }
-        const id = ++meshSeq;
-        meshWaiters.set(id, res);
-        meshWorker.postMessage({ id, spec: { parts: s.parts, detail: s.detail } });
-      } catch (_) { res(M.meshOf(s)); }
+        meshWaiters.set(id, (mesh, isErr) => { if (isErr) fallback(); else done(mesh); });
+        meshWorker.postMessage({ id, spec: { parts: s.parts, detail: s.detail, _resolved: true } });
+      } catch (_) { fallback(); }
     });
     MESH_CACHE.set(key, job);
     if (MESH_CACHE.size > 12) MESH_CACHE.delete(MESH_CACHE.keys().next().value);
@@ -868,6 +886,7 @@
     } catch (e) { toast('Model: ' + (e.message || e)); }
     if (!root) {
       try { s = M.resolve(obj.spec || modelKey(obj)); } catch (e) { toast('Hologram spec: ' + (e.message || e)); s = M.resolve('human'); }
+      if (!s || !Array.isArray(s.parts) || !s.parts.length) s = M.resolve('human');
       mesh = await meshInWorker(M, s);
     }
     if (seq !== rt.buildSeq || !rt.alive) return;
@@ -888,7 +907,13 @@
       wrapper.add(root);
       root.traverse((m) => { if (m.isMesh) { if (holo) addDepthPrepass(T, m); if (m.geometry) m.add(new T.LineSegments(new T.EdgesGeometry(m.geometry, 30), mats.line)); } });
     } else {
-      built = M.build(T, s, mats, mesh);
+      try {
+        built = M.build(T, s, mats, mesh);
+      } catch (e) {
+        console.error('[holo3d] build failed', e);
+        if (msg) { msg.hidden = false; msg.textContent = 'Hologram build error: ' + (e && e.message || e); }
+        return;
+      }
       wrapper.add(built.group);
       if (built.surface && holo) addDepthPrepass(T, built.surface);
       built.group.traverse((m) => { if (m.isMesh && m !== built.surface && m.material === mats.surface && holo) addDepthPrepass(T, m); });
