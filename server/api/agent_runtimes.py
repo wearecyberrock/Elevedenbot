@@ -105,6 +105,7 @@ def _pc_control_note() -> str:
         f'- 1-shot YouTube search & play: `"{py_cmd}" "{pc_cli}" browser youtube "<query>" --play 1` (add `--recent` for newest)\n'
         f'- Open visible Chrome URL: `"{py_cmd}" "{pc_cli}" browser open "<url>"` | `browser links` | `browser type "<sel>" "<txt>"` | `browser click "<target>"` | `browser read`\n'
         f'- Desktop control: `"{py_cmd}" "{pc_cli}" desktop open "<app>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"`\n'
+        "ALWAYS leave the visible Chrome window OPEN when finished so the user can watch/use it — NEVER run `browser close` unless the user explicitly asks to close it.\n"
         "Never say Chromium is missing or tell the user to switch MausBot to This computer."
     )
 
@@ -162,19 +163,7 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
                 ag_model = str(main_model or "gemini-4-hydrogen-low")
                 if not ag_model.lower().startswith("@antigravity:"):
                     ag_model = f"@antigravity:{ag_model}"
-                repo_root = Path(__file__).resolve().parents[2]
-                pc_cli = repo_root / "scripts" / "assimilis_pc.py"
-                venv_py = repo_root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
-                py_cmd = str(venv_py) if venv_py.is_file() else sys.executable
-                pc_note = (
-                    "\n\n[Assimilis Native Chrome & Desktop Control]\n"
-                    f'For ANY browser/YouTube/PC task, run "{py_cmd}" "{pc_cli}" directly via terminal:\n'
-                    f'- 1-shot YouTube search & play: `"{py_cmd}" "{pc_cli}" browser youtube "<query>" --play 1` (add `--recent` for newest)\n'
-                    f'- Open visible Chrome URL: `"{py_cmd}" "{pc_cli}" browser open "<url>"` | `browser links` | `browser type "<sel>" "<txt>"` | `browser click "<target>"` | `browser read`\n'
-                    f'- Desktop control: `"{py_cmd}" "{pc_cli}" desktop open "<app>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"`\n'
-                    "Never say Chromium is missing or tell the user to switch MausBot to This computer."
-                )
-                eff_sys = (str(system_prompt or "") + pc_note).strip()
+                eff_sys = (str(system_prompt or "") + _pc_control_note()).strip()
                 note(f"Hermes reasoning via {ag_model}…")
                 res = assimilis_provider._run_antigravity_inprocess(
                     ag_model,

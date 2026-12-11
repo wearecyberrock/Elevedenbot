@@ -309,6 +309,7 @@ def _build_assimilis_system_context(workspace: str, session=None) -> str:
         f'- Click selector or visible link/button text: `"{py_cmd}" "{pc_cli}" browser click "<selector-or-text>"`\n'
         f'- Read title, URL, text & input values: `"{py_cmd}" "{pc_cli}" browser read`\n'
         f'- Run JS / screenshot / close: `browser eval "<js>"`, `browser screenshot "<path.png>"`, `browser close`\n'
+        "ALWAYS leave the visible Chrome window OPEN when finished so the user can watch/use it — NEVER call `browser close` unless the user explicitly asks to close it.\n"
         f"For native Windows desktop control (open apps, list/focus windows, send keys, desktop screenshot):\n"
         f'- `"{py_cmd}" "{pc_cli}" desktop open "<app-or-url>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"` | `desktop screenshot "<path.png>"`\n'
         "You can also drive Assimilis's in-canvas Live Browser via `POST http://127.0.0.1:8780/api/holo/browser`."

@@ -241,6 +241,207 @@ def _close_browser(port: int) -> bool:
     return False
 
 
+_EXPLORER_LAUNCH_PS = r'''
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+public static class AssimilisExplorerLaunch {
+    [ComImport, Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39")]
+    private class ShellWindows {}
+
+    [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IShellWindows {
+        int Count { get; }
+        [return: MarshalAs(UnmanagedType.IDispatch)] object Item(object index);
+        [return: MarshalAs(UnmanagedType.IUnknown)] object _NewEnum();
+        void Register([MarshalAs(UnmanagedType.IDispatch)] object pid, int hwnd, int swClass, out int plCookie);
+        void RegisterPending(int lThreadId, ref object pvarloc, ref object pvarlocRoot, int swClass, out int plCookie);
+        void Revoke(int lCookie);
+        void OnNavigate(int lCookie, ref object pvarloc);
+        void OnActivated(int lCookie, bool fActive);
+        [return: MarshalAs(UnmanagedType.IDispatch)]
+        object FindWindowSW(ref object pvarloc, ref object pvarlocRoot, int swClass, out int pHWND, int swfwOptions);
+    }
+
+    [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IServiceProvider {
+        void QueryService(ref Guid guidService, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppvObject);
+    }
+
+    [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellBrowser {
+        void GetWindow(out IntPtr phwnd);
+        void ContextSensitiveHelp(bool fEnterMode);
+        void InsertMenusSB(IntPtr a, IntPtr b);
+        void SetMenuSB(IntPtr a, IntPtr b, IntPtr c);
+        void RemoveMenusSB(IntPtr a);
+        void SetStatusTextSB([MarshalAs(UnmanagedType.LPWStr)] string s);
+        void EnableModelessSB(bool f);
+        void TranslateAcceleratorSB(IntPtr p, ushort w);
+        void BrowseObject(IntPtr p, uint w);
+        void GetViewStateStream(uint g, out IntPtr p);
+        void GetControlWindow(uint i, out IntPtr p);
+        void SendControlMsg(uint i, uint u, IntPtr w, IntPtr l, out IntPtr r);
+        void QueryActiveShellView([MarshalAs(UnmanagedType.Interface)] out IShellView ppshv);
+    }
+
+    [ComImport, Guid("000214E3-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellView {
+        void GetWindow(out IntPtr phwnd);
+        void ContextSensitiveHelp(bool f);
+        void TranslateAccelerator(IntPtr p);
+        void EnableModeless(bool f);
+        void UIActivate(uint u);
+        void Refresh();
+        void CreateViewWindow(IntPtr a, IntPtr b, IntPtr c, IntPtr d, out IntPtr e);
+        void DestroyViewWindow();
+        void GetCurrentInfo(IntPtr p);
+        void AddPropertySheetPages(uint d, IntPtr p, IntPtr l);
+        void SaveViewState();
+        void SelectItem(IntPtr p, uint u);
+        void GetItemObject(uint uItem, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppv);
+    }
+
+    [ComImport, Guid("E7A1AF80-4D96-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IShellFolderViewDual {
+        object Application { [return: MarshalAs(UnmanagedType.IDispatch)] get; }
+    }
+
+    [ComImport, Guid("A4C6892C-3BA9-11D2-9DEA-00C04FB16162"), InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IShellDispatch2 {
+        object Application { [return: MarshalAs(UnmanagedType.IDispatch)] get; }
+        object Parent { [return: MarshalAs(UnmanagedType.IDispatch)] get; }
+        object NameSpace(object vDir);
+        object BrowseForFolder(int h, string t, int o, object r);
+        object Windows();
+        void Open(object d);
+        void Explore(object d);
+        void MinimizeAll();
+        void UndoMinimizeALL();
+        void FileRun();
+        void CascadeWindows();
+        void TileVertically();
+        void TileHorizontally();
+        void ShutdownWindows();
+        void Suspend();
+        void EjectPC();
+        void SetTime();
+        void TrayProperties();
+        void Help();
+        void FindFiles();
+        void FindComputer();
+        void RefreshMenu();
+        void ControlPanelItem(string s);
+        int IsRestricted(string g, string r);
+        void ShellExecute(string File, object vArgs, object vDir, object vOperation, object vShow);
+    }
+
+    public static void Launch(string exe, string args, string workDir, int showCmd) {
+        var sw = (IShellWindows)new ShellWindows();
+        object empty = Type.Missing;
+        int hwnd;
+        // SWC_DESKTOP = 8, SWFO_NEEDDISPATCH = 1 -> executes inside explorer.exe out-of-process!
+        object disp = sw.FindWindowSW(ref empty, ref empty, 8, out hwnd, 1);
+        var sp = (IServiceProvider)disp;
+        Guid sidTopLevel = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837");
+        Guid iidShellBrowser = new Guid("000214E2-0000-0000-C000-000000000046");
+        object browserObj;
+        sp.QueryService(ref sidTopLevel, ref iidShellBrowser, out browserObj);
+        IShellView view;
+        ((IShellBrowser)browserObj).QueryActiveShellView(out view);
+        Guid iidDispatch = new Guid("00020400-0000-0000-C000-000000000046");
+        object bgObj;
+        view.GetItemObject(0, ref iidDispatch, out bgObj);
+        ((IShellDispatch2)((IShellFolderViewDual)bgObj).Application).ShellExecute(exe, args, workDir, "open", showCmd);
+    }
+}
+"@
+[AssimilisExplorerLaunch]::Launch($env:ASSIMILIS_L_EXE, $env:ASSIMILIS_L_ARGS, $env:ASSIMILIS_L_CWD, [int]$env:ASSIMILIS_L_SHOW)
+'''
+
+
+def _win32_explorer_launch(exe: str, args_str: str = "", work_dir: str = "", show_cmd: int = 1) -> bool:
+    """Ask Windows explorer.exe (out-of-process COM) to launch a visible GUI app.
+
+    Because explorer.exe itself creates the process on the user's interactive desktop:
+      1. The spawned app (e.g. Chrome) is completely OUTSIDE any agent CLI Job Object
+         (e.g. agy.exe / Codex / Claude Code), so it NEVER closes ("x's off") when the
+         agent turn exits.
+      2. Zero stdio pipe handles are inherited, so the calling shell returns immediately
+         instead of hanging until Chrome closes.
+    """
+    if os.name != "nt":
+        return False
+    env = dict(os.environ)
+    for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+        env.pop(k, None)
+    env["ASSIMILIS_L_EXE"] = str(exe)
+    env["ASSIMILIS_L_ARGS"] = str(args_str or "")
+    env["ASSIMILIS_L_CWD"] = str(work_dir or str(REPO_ROOT))
+    env["ASSIMILIS_L_SHOW"] = str(int(show_cmd))
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", _EXPLORER_LAUNCH_PS],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+            timeout=12,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _spawn_detached_browser(argv: list[str], *, headless: bool, env: dict) -> None:
+    """Spawn Chrome/Edge completely detached from caller pipes & Windows Job Objects."""
+    if os.name == "nt":
+        # Visible browser: prefer out-of-process explorer.exe COM launch so it survives
+        # strict KILL_ON_JOB_CLOSE Job Objects used by CLI runtimes (agy, codex, claude).
+        if not headless:
+            args_str = subprocess.list2cmdline(argv[1:])
+            if _win32_explorer_launch(argv[0], args_str, str(REPO_ROOT), show_cmd=1):
+                return
+
+        # Fallback (and primary for headless): direct Popen with DEVNULL stdio, close_fds,
+        # and CREATE_BREAKAWAY_FROM_JOB so caller termination won't kill Chrome.
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0 if headless else 1  # SW_HIDE vs SW_SHOWNORMAL
+        CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+        base_kwargs: dict = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+            "env": env,
+            "startupinfo": si,
+        }
+        for flags in (
+            CREATE_BREAKAWAY_FROM_JOB | subprocess.CREATE_NEW_PROCESS_GROUP,
+            subprocess.CREATE_NEW_PROCESS_GROUP,
+        ):
+            try:
+                subprocess.Popen(argv, creationflags=flags, **base_kwargs)
+                return
+            except PermissionError:
+                continue
+        raise RuntimeError("Failed to launch browser process on Windows.")
+
+    subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+        start_new_session=True,
+        env=env,
+    )
+
+
 def ensure_browser(port: int = DEFAULT_PORT, *, headless: bool = False) -> dict:
     """Connect to running Assimilis Chrome/Edge on `port`, or launch it visibly on desktop."""
     try:
@@ -285,22 +486,7 @@ def ensure_browser(port: int = DEFAULT_PORT, *, headless: bool = False) -> dict:
     for k in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
         env.pop(k, None)
 
-    popen_kwargs: dict = {
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
-        "env": env,
-    }
-    if os.name == "nt":
-        # CRITICAL: Do NOT use DETACHED_PROCESS for visible Chrome — it hides/suppresses GUI focus.
-        si = subprocess.STARTUPINFO()
-        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        si.wShowWindow = 0 if headless else 1  # SW_HIDE vs SW_SHOWNORMAL
-        popen_kwargs["startupinfo"] = si
-        popen_kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
-    else:
-        popen_kwargs["start_new_session"] = True
-
-    subprocess.Popen(argv, **popen_kwargs)
+    _spawn_detached_browser(argv, headless=headless, env=env)
 
     deadline = time.time() + 18.0
     while time.time() < deadline:
@@ -534,7 +720,15 @@ def cmd_desktop(args: argparse.Namespace) -> dict:
         return {"ok": False, "error": "Desktop Win32 helper currently supports Windows."}
 
     if args.action == "open":
-        subprocess.Popen(["powershell", "-NoProfile", "-Command", f"Start-Process -FilePath {json.dumps(args.target)}"])
+        if not _win32_explorer_launch(args.target, "", str(REPO_ROOT), show_cmd=1):
+            subprocess.Popen(
+                ["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", f"Start-Process -FilePath {json.dumps(args.target)}"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                close_fds=True,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP,
+            )
         return {"ok": True, "opened": args.target}
 
     if args.action == "windows":
