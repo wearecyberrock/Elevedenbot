@@ -522,9 +522,9 @@ def sync_assimilis_models(default_model: str = "", provider: str = "") -> dict[s
                     if not isinstance(b, dict) or not b.get("id"):
                         continue
                     bid = str(b["id"])
-                    if b.get("computer") != "local" or b.get("browser") is False:
+                    if b.get("computer") == "local" or b.get("browser") is False:
                         internal_call("PATCH", f"/api/bots/{bid}", {
-                            "computer": "local",
+                            "computer": "browser",
                             "browser": True,
                             "approvalMode": "full",
                         }, timeout=6.0)
@@ -712,8 +712,9 @@ def delegate_to_bot(
         except Exception:
             pass
 
-    # Patch the bot's modelSelection + local computer/browser access BEFORE creating the task thread!
-    patch_bot: dict[str, Any] = {"computer": "local", "browser": True, "approvalMode": "full"}
+    # Patch the bot's modelSelection + embedded browser surface BEFORE creating the task thread!
+    # Note: "local" requires the standalone OpenMausBot Electron desktop app and fails with place-failed in web mode.
+    patch_bot: dict[str, Any] = {"computer": "browser", "browser": True, "approvalMode": "full"}
     if eff_instance and eff_model:
         patch_bot["modelSelection"] = {"instanceId": eff_instance, "model": eff_model}
     internal_call("PATCH", f"/api/bots/{bid}", patch_bot, timeout=8.0)
@@ -801,7 +802,16 @@ def _bot_words_after(thread_id: str, sent_id: str) -> str:
             return ""  # our message is not in this page yet
     words = [str(m.get("text") or "").strip() for m in msgs[start:]
              if isinstance(m, dict) and m.get("role") in ("bot", "assistant") and m.get("kind", "text") == "text"]
-    return "\n\n".join(w for w in words if w)
+    joined = "\n\n".join(w for w in words if w)
+    if joined:
+        return joined
+    # Surface explicit activity/tool errors (e.g. place-failed) instead of waiting until timeout
+    for m in reversed(msgs[start:]):
+        if isinstance(m, dict) and m.get("role") in ("bot", "assistant") and m.get("kind") == "activity":
+            tool = m.get("tool") if isinstance(m.get("tool"), dict) else {}
+            if tool.get("ok") is False and tool.get("name"):
+                return str(tool.get("name")).strip()
+    return ""
 
 
 def run_model_prompt(instance_id: str, model_id: str, prompt: str, system_prompt: str = "") -> dict[str, Any]:

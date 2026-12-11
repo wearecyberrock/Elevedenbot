@@ -538,7 +538,15 @@ def _plan_with_manager(
 
     # Fast-path direct local Chrome/YouTube/PC control tasks straight to Hermes (skips slow planner & avoids misrouting to OpenMausBot)
     _p_low = f" {str(prompt or '').lower()} "
-    if re.search(r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot)\b.*\b(youtube|browser|chrome|edge|website|url|https?://|google|desktop|notepad|app|file)\b", _p_low) or re.search(r"\b(open\s+youtube|open\s+chrome|open\s+browser)\b", _p_low):
+    _explicit_maus = bool(re.search(r"\b(mausbot|openmausbot)\b", _p_low))
+    if not _explicit_maus and (
+        re.search(
+            r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot|pop\s*up|popup|launch|start|pull\s+up)\b"
+            r".*\b(you\s*tube|yotube|youtub|ytube|yt|video|vidoe|vedio|browser|broswer|chrome|edge|website|web\s*site|url|https?://|google|desktop|notepad|app|file|spotify|twitch|tiktok|reddit|instagram|twitter|x\.com)\b",
+            _p_low,
+        )
+        or re.search(r"\b(you\s*tube|yotube|youtub|ytube|open\s+chrome|open\s+browser|open\s+broswer)\b", _p_low)
+    ):
         return (
             "Direct local browser/PC action — bypassing slow planning and routing straight to Hermes Chrome/PC controller.",
             "Fast PC/Browser dispatch → Hermes",
@@ -558,6 +566,7 @@ def _plan_with_manager(
             f"You are {mgr_spec['label']}, currently acting as the Assimilis Delegation Manager.\n"
             "Analyze the user's prompt and decide which 1 to 4 specialist agents should handle it.\n"
             "Available Assimilis agents:\n" + "\n".join(roster_lines) + "\n\n"
+            "CRITICAL ROUTING RULE: For ANY live desktop browser, Chrome/Edge, YouTube, website, video playback, screenshot, or Windows PC/app control task, ALWAYS assign 'hermes' (Hermes controls the user's real visible Chrome & Windows desktop directly). NEVER route desktop Chrome/YouTube/video/PC tasks to 'openmausbot' unless the user explicitly mentions 'OpenMausBot' or 'MausBot'.\n\n"
             "Reply with ONLY raw JSON (no markdown fences) using this exact schema:\n"
             '{"thought":"1-2 sentences of your manager reasoning","plan_summary":"short 1-line plan",'
             '"subtasks":[{"agent":"<agent_id>","task":"<clear task for that agent>","reason":"<why this agent>"}]}'
