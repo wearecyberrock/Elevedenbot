@@ -536,6 +536,15 @@ def _plan_with_manager(
             [{"agent": target_id, "task": prompt, "reason": "Direct conversational greeting"}],
         )
 
+    # Fast-path direct local Chrome/YouTube/PC control tasks straight to Hermes (skips slow planner & avoids misrouting to OpenMausBot)
+    _p_low = f" {str(prompt or '').lower()} "
+    if re.search(r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot)\b.*\b(youtube|browser|chrome|edge|website|url|https?://|google|desktop|notepad|app|file)\b", _p_low) or re.search(r"\b(open\s+youtube|open\s+chrome|open\s+browser)\b", _p_low):
+        return (
+            "Direct local browser/PC action — bypassing slow planning and routing straight to Hermes Chrome/PC controller.",
+            "Fast PC/Browser dispatch → Hermes",
+            [{"agent": "hermes", "task": prompt, "reason": "Direct native Chrome/Edge & Windows PC control"}],
+        )
+
     # Try Manager LLM planner for intelligent multi-agent decomposition
     try:
         from api import assimilis_provider
