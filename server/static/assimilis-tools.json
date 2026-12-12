@@ -50,7 +50,7 @@
       "desc": "Coding in a job folder with Claude Code, Codex or the Antigravity CLI",
       "status": "live",
       "label": "agent · coding CLIs",
-      "url": "/world?solo=coder"
+      "url": "/coder"
     },
     {
       "id": "bothq",

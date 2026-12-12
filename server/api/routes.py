@@ -16765,6 +16765,15 @@ def handle_get(handler, parsed) -> bool:
         handler.send_header("Content-Length", "0")
         handler.end_headers()
         return True
+    # The Coder is drawn by the World (solo=coder). The retired OpenCode and T3 Code apps' entry points land there too
+    # (owner decision 2026-12-12), so old bookmarks and tools-menu links keep working.
+    if parsed.path in ("/coder", "/coder/", "/opencode", "/opencode/", "/t3code", "/t3code/"):
+        handler.send_response(302)
+        handler.send_header("Location", "/world?solo=coder")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
     if parsed.path in ("/", "/index.html") and "classic" not in (parsed.query or ""):
         handler.send_response(302)
         handler.send_header("Location", "world?depth=brain")

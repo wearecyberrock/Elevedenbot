@@ -56,6 +56,32 @@ def test_no_separately_installed_app_is_framed_and_the_world_is_reachable():
     # endpoint stays so an older shell still loads, and it names no app.
     assert 'if parsed.path == "/api/world/real-apps":' in ROUTES
     assert "REAL_APP_PORTS" not in ROUTES and "8443" not in SHELL_JS
+
+
+def test_the_coder_and_the_retired_apps_entry_points_open_the_coders_world():
+    import io
+    from urllib.parse import urlparse
+
+    from api import routes
+
+    class H:
+        def __init__(self):
+            self.wfile, self.sent = io.BytesIO(), {}
+            self.status = None
+
+        def send_response(self, code):
+            self.status = code
+
+        def send_header(self, k, v):
+            self.sent[k] = v
+
+        def end_headers(self):
+            pass
+
+    for path in ("/coder", "/opencode/", "/t3code"):
+        h = H()
+        routes.handle_get(h, urlparse(path))
+        assert h.status == 302 and h.sent["Location"] == "/world?solo=coder", path
     assert "needs.delete(id);" in SHELL_JS
     # The desktop app calls window.AssimilisWorld on the page it opens (the home page, the bar): the Canvas tab's World.
     assert "Object.defineProperty(window, 'AssimilisWorld', {" in SHELL_JS and "if (!panes.has('canvas')) load(byId.canvas);" in SHELL_JS

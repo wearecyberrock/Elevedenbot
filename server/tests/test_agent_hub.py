@@ -255,7 +255,8 @@ def test_mcp_server_speaks_mcp_and_hands_work_through_the_hub_door():
     assert [o["id"] for o in out] == [1, 2, 3, 4]  # no answer to the notification
     assert out[0]["result"]["serverInfo"]["name"] == "assimilis-hub"
     assert {t["name"] for t in out[1]["result"]["tools"]} == {"list_agents", "delegate", "check_run", "post_note", "read_notes", "recall", "remember", "list_keys", "get_key",
-                                                         "vault_list", "vault_read", "vault_write", "vault_search", "vault_resolve_uri"}
+                                                         "vault_list", "vault_read", "vault_write", "vault_search", "vault_resolve_uri",
+                                                         "browser_action", "desktop_action"}
     sub, auth, who = seen[0]
     assert sub["op"] == "submit" and sub["agent"] == "hermes" and sub["parent_run"] == "hub_0123456789ab"
     assert sub["from_agent"] == "opencode" and auth == "Bearer asim_test" and who == "opencode"
