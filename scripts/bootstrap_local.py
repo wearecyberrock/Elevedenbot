@@ -147,9 +147,6 @@ def build_desktop_env(repo_root: Path, base_env: dict[str, str] | None = None, *
     omb_dir = repo_root / "components" / "openmausbot"
     if (omb_dir / "dist-server" / "index.js").is_file():
         env.setdefault("ASSIMILIS_MAUSBOT_DIR", str(omb_dir))
-    od_dir = repo_root / "components" / "opendesign"
-    if (od_dir / "apps" / "daemon" / "dist" / "cli.js").is_file():
-        env.setdefault("ASSIMILIS_OPENDESIGN_HOME", str(od_dir))
     return env
 
 

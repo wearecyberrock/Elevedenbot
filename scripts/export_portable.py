@@ -45,14 +45,6 @@ PREBUILT_OUTPUT_PATHS: tuple[str, ...] = (
     "components/openmausbot/dist",
     "components/openmausbot/dist-server",
     "hermes-agent/hermes_cli/web_dist",
-    "components/opendesign/apps/daemon/dist",
-    "components/opendesign/apps/web/out",
-)
-
-# Runtime-required node_modules for unbundled Node daemons (opendesign)
-OPENDESIGN_RUNTIME_NM: tuple[str, ...] = (
-    "components/opendesign/node_modules",
-    "components/opendesign/apps/daemon/node_modules",
 )
 
 # Top-level directories always excluded from portable exports (machine-local / secrets / caches)
@@ -80,8 +72,6 @@ PORTABLE_SKIP_DIR_PREFIXES: tuple[str, ...] = (
     "hermes-agent/node_modules",
     "hermes-agent/web/node_modules",
     "hermes-agent/apps/shared/node_modules",
-    "components/opendesign/apps/web/node_modules",
-    "components/opendesign/apps/web/.next",
     "webui/.local-review",
     "webui/deployment/evidence",
 )
@@ -132,7 +122,7 @@ EXPORT_README = """ASSIMILIS 3 — ZERO-REBUILD PORTABLE PACKAGE
 ===========================================
 
 This package includes the full editable Assimilis source folder PLUS all
-prebuilt bundled agents (Bot Kit, OpenMausBot, Hermes WebUI, Open Design)
+prebuilt bundled agents (Bot Kit, OpenMausBot, Hermes WebUI)
 and `.assimilis-prebuilt-manifest.json`.
 
 QUICK START ON A NEW WINDOWS PC
@@ -171,24 +161,12 @@ def _is_secret_or_junk_file(name: str, *, keep_maps: bool = False) -> bool:
     return False
 
 
-def _collect_prebuilt_roots(repo_root: Path, *, include_opendesign_deps: bool) -> list[Path]:
+def _collect_prebuilt_roots(repo_root: Path) -> list[Path]:
     roots: list[Path] = []
     for rel in PREBUILT_OUTPUT_PATHS:
         p = repo_root / rel
         if p.exists():
             roots.append(p)
-    # Include compiled workspace packages under components/opendesign/packages/*/dist
-    od_pkgs = repo_root / "components" / "opendesign" / "packages"
-    if od_pkgs.is_dir():
-        for pkg_dir in sorted(od_pkgs.iterdir()):
-            dist_dir = pkg_dir / "dist"
-            if dist_dir.is_dir():
-                roots.append(dist_dir)
-    if include_opendesign_deps:
-        for rel in OPENDESIGN_RUNTIME_NM:
-            p = repo_root / rel
-            if p.exists():
-                roots.append(p)
     manifest = repo_root / PREBUILT_MANIFEST_NAME
     if manifest.is_file():
         roots.append(manifest)
@@ -259,20 +237,13 @@ def collect_export_files(
     *,
     mode: str,
     keep_maps: bool = False,
-    include_opendesign_deps: bool = True,
     include_data: bool = False,
 ) -> list[tuple[Path, str]]:
     if mode == "prebuilt-pack":
         seen: set[str] = set()
         out: list[tuple[Path, str]] = []
-        allow_nm = OPENDESIGN_RUNTIME_NM if include_opendesign_deps else ()
-        for target in _collect_prebuilt_roots(repo_root, include_opendesign_deps=include_opendesign_deps):
-            for fp, rel in _iter_files_under(
-                repo_root,
-                target,
-                keep_maps=keep_maps,
-                allow_node_modules_prefixes=allow_nm,
-            ):
+        for target in _collect_prebuilt_roots(repo_root):
+            for fp, rel in _iter_files_under(repo_root, target, keep_maps=keep_maps):
                 if rel not in seen:
                     seen.add(rel)
                     out.append((fp, rel))
@@ -282,14 +253,12 @@ def collect_export_files(
     skip_top = set(PORTABLE_SKIP_TOP_DIRS)
     if include_data:
         skip_top.discard("data")
-    allow_nm = OPENDESIGN_RUNTIME_NM if include_opendesign_deps else ()
     return _iter_files_under(
         repo_root,
         repo_root,
         keep_maps=keep_maps,
         skip_prefixes=PORTABLE_SKIP_DIR_PREFIXES,
         skip_top_dirs=frozenset(skip_top),
-        allow_node_modules_prefixes=allow_nm,
     )
 
 
@@ -388,11 +357,6 @@ def main(argv: list[str] | None = None) -> int:
         help="Keep .map sourcemaps (increases archive size by ~170 MB)",
     )
     parser.add_argument(
-        "--no-opendesign-deps",
-        action="store_true",
-        help="Exclude Open Design runtime node_modules (smaller archive, requires pnpm install for Open Design on target)",
-    )
-    parser.add_argument(
         "--include-data",
         action="store_true",
         help="Include local ./data/ folder (WARNING: contains private memory/accounts/tokens; off by default)",
@@ -452,7 +416,6 @@ def main(argv: list[str] | None = None) -> int:
         REPO_ROOT,
         mode=args.mode,
         keep_maps=args.keep_maps,
-        include_opendesign_deps=not args.no_opendesign_deps,
         include_data=args.include_data,
     )
     print(f"[export] mode={args.mode} platform={plat} files={len(files)}")

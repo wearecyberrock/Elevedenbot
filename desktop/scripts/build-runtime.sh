@@ -76,21 +76,6 @@ if command -v node >/dev/null 2>&1 && [ -f "$REPO/components/openmausbot/build.s
     echo "note: OpenMausBot not built"
   fi
 fi
-# Assimilis V3 Slice 3: Open Design built from its pinned components/ folder (OpenCode and T3 Code removed 2026-12-12).
-if [ "${ASSIMILIS_SKIP_OPENDESIGN:-}" != "1" ] && command -v node >/dev/null 2>&1 && [ -f "$REPO/components/opendesign/package.json" ]; then
-  if bash "$REPO/deploy/vps/build-opendesign.sh"; then
-    mkdir -p "$OUT/components/opendesign/apps/daemon"
-    copy_tree "$REPO/components/opendesign/apps/daemon/dist" "$OUT/components/opendesign/apps/daemon/dist"
-    [ -d "$REPO/components/opendesign/apps/web/out" ] && copy_tree "$REPO/components/opendesign/apps/web/out" "$OUT/components/opendesign/apps/web/out"
-    [ -d "$REPO/components/opendesign/apps/web/dist" ] && copy_tree "$REPO/components/opendesign/apps/web/dist" "$OUT/components/opendesign/apps/web/dist"
-    for f in LICENSE NOTICE package.json; do
-      [ -f "$REPO/components/opendesign/$f" ] && cp "$REPO/components/opendesign/$f" "$OUT/components/opendesign/$f"
-    done
-    echo "opendesign ok"
-  else
-    echo "note: Open Design not built"
-  fi
-fi
 # Folders V1 had and V2 may not (runtime/ is gone in V2): copied when they exist, plus V4 unified bin/ CLI & TUI launchers.
 for extra in bin runtime assimilis-memory assimilis-vault; do
   if [ -d "$REPO/$extra" ]; then copy_tree "$REPO/$extra" "$OUT/$extra"; fi

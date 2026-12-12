@@ -16434,13 +16434,6 @@ def handle_get(handler, parsed) -> bool:
         # Assimilis V2: full OpenMausBot web app behind Assimilis's one login (VPS & Desktop).
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, handler.command, parsed)
-    if parsed.path == "/api/opendesign/status":
-        from api import opendesign_proxy
-        return j(handler, opendesign_proxy.status())
-    if parsed.path == "/design" or parsed.path.startswith("/design/"):
-        # Assimilis V2 Stage 2.2: full Open Design workspace behind Assimilis's one login (VPS & Desktop).
-        from api import opendesign_proxy
-        return opendesign_proxy.proxy_http(handler, handler.command, parsed)
     if parsed.path == "/api/hermes-ui/status":
         from api import hermes_webui_proxy
         return j(handler, hermes_webui_proxy.status())
@@ -16454,9 +16447,6 @@ def handle_get(handler, parsed) -> bool:
         from api import hermes_webui_proxy
         if hermes_webui_proxy.serve_asset_fallback(handler, parsed):
             return True
-    from api import opendesign_proxy as _od_proxy
-    if _od_proxy.is_root_asset_path(parsed.path):
-        return _od_proxy.proxy_http(handler, handler.command, parsed)
     # Booking pages (/book/<token> through nginx): free times and the booker's own link (webui/api/world_booking.py).
     # Watch pages for recordings (/v/<token> through nginx): the player, captions, comments (webui/api/world_recorder.py).
     if parsed.path.startswith("/api/public/watch/"):
@@ -16770,6 +16760,14 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path in ("/coder", "/coder/", "/opencode", "/opencode/", "/t3code", "/t3code/"):
         handler.send_response(302)
         handler.send_header("Location", "/world?solo=coder")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
+    # Open Design was removed too (owner decision 2026-12-12): design work goes to Hermes, whose home is the Core.
+    if parsed.path in ("/design", "/design/"):
+        handler.send_response(302)
+        handler.send_header("Location", "/world?depth=brain")
         handler.send_header("Cache-Control", "no-store")
         handler.send_header("Content-Length", "0")
         handler.end_headers()
@@ -19272,15 +19270,6 @@ def handle_post(handler, parsed) -> bool:
             if diag:
                 diag.finish()
 
-    if parsed.path == "/design" or parsed.path.startswith("/design/"):
-        # Assimilis V2 Stage 2.2: full Open Design workspace POSTs behind Assimilis's one login + CSRF.
-        from api import opendesign_proxy
-        try:
-            return opendesign_proxy.proxy_http(handler, "POST", parsed)
-        finally:
-            if diag:
-                diag.finish()
-
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         try:
@@ -19628,20 +19617,11 @@ def handle_post(handler, parsed) -> bool:
                     )
                 except Exception as exc:
                     payload["openmausbot_applied"] = {"live_patched": False, "error": str(exc)[:200]}
-            elif ag == "opendesign":
-                try:
-                    from api import opendesign_proxy
-                    payload["opendesign_applied"] = opendesign_proxy.apply_core_model(
-                        model=str(body.get("model") or ""),
-                        provider=str(body.get("provider") or ""),
-                    )
-                except Exception as exc:
-                    payload["opendesign_applied"] = {"live_patched": False, "error": str(exc)[:200]}
             model_catalog.invalidate()
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegate":
-        # Assimilis V2: universal task delegation to any agent (OpenMausBot, the coding CLIs, Open Design, Bot HQ, etc.).
+        # Assimilis V2: universal task delegation to any agent (OpenMausBot, the coding CLIs, Bot HQ, etc.).
         from api import agent_delegation
 
         b = body if isinstance(body, dict) else {}
@@ -23766,9 +23746,6 @@ def handle_patch(handler, parsed) -> bool:
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "PATCH", parsed)
-    if parsed.path == "/design" or parsed.path.startswith("/design/"):
-        from api import opendesign_proxy
-        return opendesign_proxy.proxy_http(handler, "PATCH", parsed)
     if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():
@@ -23815,9 +23792,6 @@ def handle_delete(handler, parsed) -> bool:
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "DELETE", parsed)
-    if parsed.path == "/design" or parsed.path.startswith("/design/"):
-        from api import opendesign_proxy
-        return opendesign_proxy.proxy_http(handler, "DELETE", parsed)
     if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():
@@ -23872,9 +23846,6 @@ def handle_put(handler, parsed) -> bool:
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "PUT", parsed)
-    if parsed.path == "/design" or parsed.path.startswith("/design/"):
-        from api import opendesign_proxy
-        return opendesign_proxy.proxy_http(handler, "PUT", parsed)
     if parsed.path == "/higgsfield" or parsed.path.startswith("/higgsfield/"):
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():

@@ -777,7 +777,7 @@ TOOLS.extend([
             "properties": {
                 "model": {"type": "string", "description": "Model ID (e.g. gpt-4.1, @anthropic:claude-sonnet-4-6, or empty string to reset an agent to chat default)"},
                 "provider": {"type": "string", "description": "Optional canonical provider ID (openai, anthropic, openrouter, gemini, antigravity, ollama, etc.)"},
-                "agent": {"type": "string", "description": "Optional agent ID (e.g. coder, openmausbot, opendesign, companion). Omit to set default chat model."},
+                "agent": {"type": "string", "description": "Optional agent ID (e.g. coder, openmausbot, companion). Omit to set default chat model."},
                 "oauth_account": {"type": "string", "description": "Optional OAuth pool account ID"},
                 "validate_ready": {"type": "boolean", "description": "If true, reject providers that are not yet configured"},
             },

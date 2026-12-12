@@ -29,7 +29,6 @@
     { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq',       accent: '#818cf8', category: 'coding',   multi_agent: true,  url: '../bothq' },
     { id: 'openmausbot', label: 'OpenMausBot', icon: 'mausbot',     accent: '#c084fc', category: 'personal', multi_agent: true,  url: '../mausbot/' },
     { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit',      accent: '#fb923c', category: 'personal', multi_agent: true,  url: '../botkit' },
-    { id: 'opendesign',  label: 'Open Design', icon: 'opendesign',  accent: '#ec4899', category: 'design',   multi_agent: false, url: '../design/' },
     { id: 'companion',   label: 'Companion',   icon: 'companion',   accent: '#f472b6', category: 'personal', multi_agent: false, url: '' }
   ];
 
@@ -174,7 +173,6 @@
     bothq:       { guiPath: '/bothq',       appId: 'all-agents-in-one' },
     openmausbot: { guiPath: '/mausbot/',    appId: 'openmausbot' },
     botkit:      { guiPath: '/botkit',      appId: 'botkit' },
-    opendesign:  { guiPath: '/design/',     appId: 'opendesign' },
     companion:   { guiPath: '/companion/',  appId: '' }
   };
 
@@ -2624,7 +2622,7 @@
         const toSel = root.querySelector('[data-hco-ho-to]');
         const taskEl = root.querySelector('[data-hco-ho-task]');
         const fromA = (fromSel && fromSel.value) || 'coder';
-        const toA = (toSel && toSel.value) || 'opendesign';
+        const toA = (toSel && toSel.value) || 'hermes';
         const task = (taskEl && taskEl.value.trim()) || `Direct peer handoff ${fromA} → ${toA}`;
         await apiFetch('/api/agents/delegation/handoff', {
           from_agent: fromA,

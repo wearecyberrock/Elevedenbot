@@ -10,7 +10,7 @@ Exposes a loopback-only OpenAI-compatible API inside Assimilis WebUI:
 Security:
 * Protected by a server-local Bearer key stored in <STATE_DIR>/assimilis-provider-key.json (mode 0600),
   created automatically on first use (the same pattern as open_higgsfield/platform.py).
-* Only loopback services on this host (Open Higgsfield, AppFlowy gaps, Open Design, etc.)
+* Only loopback services on this host (Open Higgsfield, AppFlowy gaps, etc.)
   call it; nginx never publishes /api/public/assimilis/.
 
 Routing:
@@ -705,7 +705,7 @@ def _run_hermes_inprocess(
                 session_id=sid,
                 **agent_kwargs,
             )
-        # OpenAI-compatible provider requests (from Open Design, Bot HQ, etc.) must fail
+        # OpenAI-compatible provider requests (from Bot HQ, OpenMausBot, etc.) must fail
         # fast on upstream 5xx/503/429 instead of hanging for minutes in Hermes's retry/auto-recovery ladder.
         agent._auto_recovery_cycles = 0
         agent._api_max_retries = 1
@@ -1063,7 +1063,7 @@ def _run_antigravity_inprocess(
     oauth_account: str = "",
 ) -> dict:
     """Execute an Antigravity model turn via the Antigravity CLI (`agy`) so EVERY agent
-    (OpenMausBot, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity
+    (OpenMausBot, Bot HQ, Bot Kit, Companion, Canvas) can run Antigravity
     — including multiple Antigravity OAuth accounts simultaneously."""
     from api import oauth_pool, provider_health
     formatted = _format_antigravity_prompt(messages, system_prompt=system_prompt)

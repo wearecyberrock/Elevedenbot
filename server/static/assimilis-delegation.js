@@ -27,7 +27,6 @@
     coder:         '<path d="M8.5 7.5L3.5 12l5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5.5l-3 13"/>',
     bothq:         '<circle cx="12" cy="6" r="2.6"/><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M10.5 8.2L7.3 14.6M13.5 8.2l3.2 6.4M8.6 17h6.8"/>',
     'hermes-ui':   '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/>',
-    opendesign:    '<path d="M12 19l7-7 2.5 2.5-7 7L10 22z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18"/><circle cx="11" cy="11" r="1.8"/>',
     higgsfield:    '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 8.2l1.2 2.6 2.6 1.2-2.6 1.2-1.2 2.6-1.2-2.6-2.6-1.2 2.6-1.2z"/>',
     carmic:        '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M10.5 4v16M10.5 12h10M3.5 13h7"/>',
     'holo-studio': '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
@@ -54,14 +53,12 @@
     { id: 'hermes',      label: 'Hermes',      icon: 'hermes', accent: '#a855f7', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../sessions' },
     { id: 'coder',       label: 'Coder',       icon: 'coder', accent: '#38bdf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: true, url: '' },
     { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq', accent: '#818cf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../bothq' },
-    { id: 'opendesign',  label: 'Open Design', icon: 'opendesign', accent: '#ec4899', kind: 'agent', category: 'design', category_label: 'Design', multi_agent: false, delegatable: true, url: '../design/' }
   ];
 
   const CAT_TABS = [
     { id: 'all', label: 'All Agents' },
     { id: 'personal', label: 'Personal' },
-    { id: 'coding', label: 'Coding' },
-    { id: 'design', label: 'Design' }
+    { id: 'coding', label: 'Coding' }
   ];
 
   // ── API helpers (with dynamic X-Hermes-CSRF-Token bootstrap + 403 retry) ─

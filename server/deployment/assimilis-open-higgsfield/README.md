@@ -2,7 +2,7 @@
 
 Open Higgsfield (`components/open-higgsfield`, https://github.com/wide-trace/open-higgsfield, no licence file; see
 `NOTICE.md`) is a Next.js app. This folder runs that app, unchanged, on the server, so the Open Higgsfield card in
-the World can show its real screen, as the Open Design card shows Open Design's.
+the World can show its real screen.
 
 **Partly run.** The steps `install.sh` does (copy, base path, install, build, start, the key as a cookie) were done
 by hand on a Mac on 2026-11-17, and the app worked from the card. The script itself, the systemd units and the

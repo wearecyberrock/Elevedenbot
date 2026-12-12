@@ -30,7 +30,6 @@ PAGES = {
     "/assimilis-login": "login.html", "/assimilis-login.css": "login.css", "/assimilis-login.js": "login.js",
     "/assimilis-account": "account.html", "/assimilis-account.css": "account.css", "/assimilis-account.js": "account.js",
     "/assimilis-app": "app.html", "/assimilis-app.css": "app.css", "/assimilis-app.js": "app.js",
-    "/assimilis-assimilated.js": "assimilated/assimilated.js", "/assimilis-assimilated.css": "assimilated/assimilated.css",
     "/assimilis-privacy": "privacy.html",
     "/wahgwan": "wahgwan.html", "/wahgwan.css": "wahgwan.css", "/wahgwan.js": "wahgwan.js",
     "/hes": "hes.html", "/hes.css": "hes.css", "/hes.js": "hes.js", "/hes-sw.js": "hes-sw.js",

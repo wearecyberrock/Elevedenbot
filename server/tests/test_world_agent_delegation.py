@@ -73,7 +73,7 @@ def test_bot_hq_vendor_bundle_exports_phrases_time_colors_and_computer():
 
 def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     assert "'all-agents-in-one': { name: 'All Agents in One · assimilated'" in JS
-    assert "const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'coder', 'opendesign'];" in JS
+    assert "const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'coder'];" in JS
     assert "if (obj.appId === 'all-agents-in-one') return buildAllAgentsHtml(obj);" in JS
     assert "if (obj.appId === 'all-agents-in-one') { aaioRender(obj); return; }" in JS
     # Exact Bot HQ CSS lives in vendor/all-agents-in-one/bothq.css & bothq-scoped.css, not hand-rolled in assimilis-notes.css
@@ -110,8 +110,7 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     const modelButtonHtml = (key) => '<button class="aw-model-btn" id="mp-' + key + '"></button>';
     const APP_SPECS = {{
       'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room (Bot HQ, MIT)' }},
-      coder: {{ name: 'Coder', tagline: 'Coding agent (Claude Code, Codex or the Antigravity CLI)' }},
-      opendesign: {{ name: 'Open Design · assimilated', tagline: 'Design workspace (Open Design, Apache-2.0)' }}
+      coder: {{ name: 'Coder', tagline: 'Coding agent (Claude Code, Codex or the Antigravity CLI)' }}
     }};
     const STATE_WORDS = {{ active: 'Working now', ok: 'Running', idle: 'Idle' }};
     const state = {{ objects: [{{ id: 'ai-1', type: 'ai', title: 'Security Reviewer', rolePrompt: 'Audit OWASP risks', sessionId: 's-sec' }}], wires: [] }};
@@ -152,10 +151,9 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     const syncedCount = aaioSyncCanvasAgents(obj, true);
     const reportTeam = appReport(obj);
     const reportCode = appReport({{ id: 'oc1', type: 'app', appId: 'coder', lastOutput: 'Fixed auth race condition in src/auth.js' }});
-    const reportDesign = appReport({{ id: 'od1', type: 'app', appId: 'opendesign', designBrief: 'Dark fintech dashboard' }});
     console.log(JSON.stringify({{
       html, htmlWithBot, htmlWithVoice, htmlWithViewer, htmlWithCreateModal, htmlWithBotSettings, htmlTasksView,
-      syncedCount, reportTeam, reportCode, reportDesign,
+      syncedCount, reportTeam, reportCode,
       bots: team.bots.map((b) => b.name)
     }}));
     """)
@@ -190,7 +188,6 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     assert 'class="chat tasks-view"' in out["htmlTasksView"]
     assert "Team Final Output:" in out["reportTeam"] and "LRU cache with 5m TTL" in out["reportTeam"]
     assert "Fixed auth race condition" in out["reportCode"] and "src/auth.js" in out["reportCode"]
-    assert "Dark fintech dashboard" in out["reportDesign"]
 
 
 def test_standalone_bothq_gui_and_route():
@@ -222,8 +219,7 @@ def test_wire_topology_inference_and_delegation_prefer_wired_agents():
     out = _node(f"""
     const APP_SPECS = {{
       coder: {{ name: 'Coder', tagline: 'Coding agent' }},
-      'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team' }},
-      opendesign: {{ name: 'Open Design · assimilated', tagline: 'Design workspace' }}
+      'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team' }}
     }};
     const state = {{
       objects: [
@@ -244,6 +240,8 @@ def test_wire_topology_inference_and_delegation_prefer_wired_agents():
     const getDownstreamObjects = (id) => state.wires.filter((w) => w.from === id).map((w) => getObject(w.to)).filter(Boolean);
     const spawned = [];
     const spawnApp = (appId) => {{ const o = {{ id: 'spawn_' + appId, type: 'app', appId, title: APP_SPECS[appId].name }}; state.objects.push(o); spawned.push(o.id); return o; }};
+    // Open Design was removed: design work goes to a Designer AI Brain (Hermes), spawned when none is on the canvas.
+    const spawnDesignerBrain = () => {{ const o = {{ id: 'spawn_designer', type: 'ai', designer: true, title: 'Designer' }}; state.objects.push(o); spawned.push(o.id); return o; }};
     const connected = [];
     const connectObjects = (a, b, fp, tp, bi) => {{ state.wires.push({{ from: a, to: b, fromPort: fp, toPort: tp, bidirectional: bi }}); connected.push([a, b, bi]); }};
     const searchObjects = (q) => state.objects.filter((o) => o.title.toLowerCase().includes(String(q).toLowerCase())).map((o) => ({{ o }}));
@@ -254,7 +252,8 @@ def test_wire_topology_inference_and_delegation_prefer_wired_agents():
     const summary = describeCanvasTopology(ai);
     const pickedCode = resolveDelegationTarget('opencode', null, ai);   // a retired agent's name finds the Coder
     const pickedTeam = resolveDelegationTarget('all-agents-in-one', null, ai);
-    const pickedDesign = resolveDelegationTarget('opendesign', null, ai);
+    const pickedDesign = resolveDelegationTarget('opendesign', null, ai);   // a saved name finds the Designer
+    const pickedDesignAgain = resolveDelegationTarget('designer', null, ai);
     wireDelegationIfNeeded(ai, pickedTeam, {{ wire: true }});
     wireDelegationIfNeeded(ai, pickedCode, {{ wire: true }});
     console.log(JSON.stringify({{
@@ -262,13 +261,16 @@ def test_wire_topology_inference_and_delegation_prefer_wired_agents():
       pickedCode: pickedCode.id,
       pickedTeam: pickedTeam.id,
       pickedDesign: pickedDesign.id,
+      pickedDesignAgain: pickedDesignAgain.id,
       spawned,
       connected
     }}));
     """)
     assert out["pickedCode"] == "oc_wired"      # prefers the wired Coder over an unwired one
     assert out["pickedTeam"] == "team1"         # reuses existing All Agents in One
-    assert out["pickedDesign"] == "spawn_opendesign"  # auto-spawns missing Open Design
+    assert out["pickedDesign"] == "spawn_designer"     # spawns a Designer brain when none exists
+    assert out["pickedDesignAgain"] == "spawn_designer"  # and reuses it after that
+    assert out["spawned"] == ["spawn_designer"]
     assert out["connected"] == [["ai1", "team1", True]]  # auto-wired team1, did not duplicate oc_wired wire
     assert "Wired Coder" in out["summary"]
     assert "app:coder" in out["summary"]

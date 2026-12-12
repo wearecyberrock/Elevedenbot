@@ -57,7 +57,6 @@
     { id: 'memory',      label: 'Memory',       icon: 'memory',  solo: 'memory' },
     { id: 'bothq',       label: 'Bot HQ',       icon: 'users',   full: [ROOT + 'bothq'] },
     { id: 'coder',       label: 'Coder',        icon: 'code',    solo: 'coder' },
-    { id: 'opendesign',  label: 'Open Design',  icon: 'brush',   full: ['/design/'] },
     { id: 'higgsfield',  label: 'Higgsfield',   icon: 'film',    full: ['/higgsfield'] },   // external app: no built-in World
     { id: 'openmausbot', label: 'OpenMausBot',  icon: 'users',   full: ['/mausbot/'] },
     { id: 'botkit',      label: 'Bot Kit',      icon: 'spark',   full: ['/botkit'] },

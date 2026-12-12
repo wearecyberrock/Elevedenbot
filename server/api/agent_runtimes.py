@@ -13,7 +13,6 @@ hermes       a real Hermes agent (AIAgent) with its tools, skills, memory provid
 coder        the coding CLIs, headless: Claude Code (``claude -p``, the owner's Claude plan) or Codex
              (``codex exec``, the owner's ChatGPT plan), then the Antigravity CLI. When one hits its usage limit
              the next is tried. The retired ids ``opencode`` and ``t3code`` run here too.
-opendesign   an Open Design run on its daemon (POST /api/projects, POST /api/runs, GET /api/runs/:id)
 bothq        a Bot HQ team: one real Hermes agent per role, working in parallel on a shared board, then the Lead
              (also a real Hermes agent) reads the board and writes the answer
 botkit       a Bot Kit profile turn (api/world_botkit.py)
@@ -35,7 +34,6 @@ import subprocess
 import sys
 import tempfile
 import threading
-import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable
@@ -43,7 +41,6 @@ from typing import Any, Callable
 logger = logging.getLogger(__name__)
 
 CLI_TIMEOUT_S = int(os.environ.get("ASSIMILIS_AGENT_CLI_TIMEOUT", "1500"))      # 25 minutes for a coding CLI run
-OD_TIMEOUT_S = int(os.environ.get("ASSIMILIS_OPENDESIGN_RUN_TIMEOUT", "1200"))   # 20 minutes for a design run
 MAX_TEAM = 5
 USAGE_LIMIT_RE = re.compile(r"(usage limit|rate limit|quota|limit reached|too many requests|hit your limit|429)", re.I)
 
@@ -70,7 +67,7 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
     return (
         f"[Assimilis hub] You are '{agent_id}' working on Assimilis run {run_id} (handoff depth {depth}).\n"
         "Other Assimilis agents are available: hermes (engine, tools, memory), coder (coding: Claude Code / Codex /"
-        " Antigravity CLI), opendesign (design), bothq (a team), botkit (email, Slack, remote Mac), openmausbot (personal bots,"
+        " Antigravity CLI), bothq (a team), botkit (email, Slack, remote Mac), openmausbot (personal bots,"
         " research), companion (paired PC).\n"
         "If part of this job is better done by another agent, hand it over with the Assimilis hub tool"
         f" (delegate / hand_off) and pass parent_run=\"{run_id}\". Post findings other agents need with post_note on"
@@ -648,113 +645,6 @@ def run_coding_cli(task: str, *, run_id: str, workdir: str, model: str = "", not
     raise AgentUnavailable("coder", "no coding CLI could run here: " + "; ".join(reasons))
 
 
-# ── Open Design: a run on its daemon ─────────────────────────────────────────────────────────────────────────
-
-def run_opendesign(task: str, *, run_id: str, note: Note = _noop) -> dict:
-    from api import opendesign_proxy
-    st, _ = opendesign_proxy.call("GET", "/api/app-config", timeout=4.0)
-    if st >= 300 and hasattr(opendesign_proxy, "ensure_running"):
-        try:
-            opendesign_proxy.ensure_running()
-            st, _ = opendesign_proxy.call("GET", "/api/app-config", timeout=4.0)
-        except Exception:
-            pass
-    if st >= 300:
-        raise AgentUnavailable("opendesign", "the Open Design workspace is not running",
-                               "install it (server/deployment/assimilis-opendesign) or open /design/ once")
-    pid = f"hub-{(run_id or uuid.uuid4().hex)[-12:]}"
-    st, proj = opendesign_proxy.call("POST", "/api/projects", {"id": pid, "name": f"Assimilis {pid}"}, timeout=30.0)
-    if st >= 300 and st != 409:
-        raise RuntimeError(f"Open Design could not create a project (HTTP {st}): {str(proj)[:200]}")
-
-    # Try live daemon run first (preferring hermes if available), and fall back cleanly to Open Design's
-    # Assimilis design engine persisted into this Open Design project when daemon ACP child is unconfigured.
-    st_ag, ag_data = opendesign_proxy.call("GET", "/api/agents", timeout=8.0)
-    od_agent = ""
-    if st_ag == 200 and isinstance(ag_data, dict):
-        avail = [a.get("id") for a in (ag_data.get("agents") or []) if isinstance(a, dict) and a.get("available")]
-        if "hermes" in avail:
-            od_agent = "hermes"
-        elif avail:
-            od_agent = str(avail[0])
-
-    # Keep the OpenDesign message concise so its internal prompt bundle never truncates the user task
-    od_message = str(task or "").strip()
-    if od_message.startswith("[Assimilis memory:") and "\n\n" in od_message:
-        # Strip prepended memory preamble so <user_first_prompt> stays well within OpenDesign's ACP prompt budget
-        parts = od_message.split("\n\n")
-        for idx, p in enumerate(parts):
-            if p.startswith(("ASSIGNED", "Task:", "RELAY", "You are", "Step", "Hop")):
-                od_message = "\n\n".join(parts[idx:])
-                break
-        else:
-            if len(od_message) > 1400:
-                od_message = parts[-1]
-
-    run_body: dict[str, Any] = {"projectId": pid, "message": od_message}
-    if od_agent:
-        run_body["agentId"] = od_agent
-    st, started = opendesign_proxy.call("POST", "/api/runs", run_body, timeout=30.0)
-    if st < 300 and isinstance(started, dict) and started.get("runId"):
-        od_run = str(started["runId"])
-        note(f"Open Design run {od_run} started in project {pid}…")
-        deadline = time.monotonic() + min(OD_TIMEOUT_S, 90)
-        status: dict = {}
-        while time.monotonic() < deadline:
-            st, status = opendesign_proxy.call("GET", f"/api/runs/{od_run}", timeout=15.0)
-            state = str((status or {}).get("status") or "") if isinstance(status, dict) else ""
-            if state in ("succeeded", "completed", "done", "failed", "error", "cancelled", "canceled"):
-                break
-            time.sleep(2)
-        state = str((status or {}).get("status") or "")
-        if state in ("succeeded", "completed", "done"):
-            st, files = opendesign_proxy.call("GET", f"/api/projects/{pid}/files", timeout=15.0)
-            names = []
-            if isinstance(files, dict):
-                files = files.get("files") or files.get("items") or []
-            for f in (files or [])[:30]:
-                names.append(str(f.get("path") or f.get("name") or f) if isinstance(f, dict) else str(f))
-            reply = str(status.get("output") or status.get("result") or status.get("summary") or "").strip()
-            if not reply:
-                conv_id = str(status.get("conversationId") or "").strip()
-                asst_id = str(status.get("assistantMessageId") or "").strip()
-                if conv_id:
-                    mst, mdata = opendesign_proxy.call("GET", f"/api/projects/{pid}/conversations/{conv_id}/messages", timeout=10.0)
-                    if mst == 200 and isinstance(mdata, dict):
-                        msgs = mdata.get("messages") or []
-                        for m in reversed(msgs):
-                            if isinstance(m, dict) and m.get("role") == "assistant":
-                                if not asst_id or m.get("id") == asst_id or not reply:
-                                    c = str(m.get("content") or "").strip()
-                                    if c:
-                                        reply = c
-                                        break
-            _trunc_markers = ("cut off", "never reached me", "didn't reach me", "before your actual request", "before the actual request")
-            if reply and not any(m in reply.lower() for m in _trunc_markers):
-                return {"text": reply, "via": f"opendesign:{od_agent or 'daemon'}", "project": pid, "od_run": od_run, "files": names}
-
-    # Open Design daemon is live & project was created, but its sandboxed ACP subprocess could not authenticate;
-    # execute the Open Design brief via Assimilis's provider & record it under this Open Design project!
-    from api import agent_models, assimilis_provider
-    chosen = agent_models.model_for("opendesign")
-    od_model = chosen.get("model") or "@antigravity:gemini-4-hydrogen-low"
-    ans = assimilis_provider.complete_text(
-        od_model,
-        [{"role": "user", "content": task}],
-        system_prompt=(
-            f"You are Open Design (Assimilis Design Agent, live project `{pid}` on /design/). "
-            "Deliver crisp UI/UX design direction, tokens, or exact requested delegation output."
-        ),
-        oauth_account=chosen.get("oauth_account") or "",
-    )
-    return {
-        "text": str(ans.get("text") or "").strip(),
-        "via": "opendesign",
-        "project": pid,
-        "model": str(ans.get("model") or od_model),
-    }
-
-
 # ── Bot HQ: a team of real Hermes agents on a shared board ───────────────────────────────────────────────────
 
 def run_bothq(task: str, *, run_id: str, roles: list[str] | None, model: str = "", note: Note = _noop,
@@ -885,6 +775,8 @@ def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = 
 # "coder" is the coding route; "opencode" and "t3code" are the retired coding agents' ids, kept so saved boards,
 # delegations and canvas objects that name them still run (owner decision 2026-12-12: both apps removed).
 CODING_AGENTS = ("coder", "t3code", "opencode")
+# Open Design was removed too (owner decision 2026-12-12); a saved "opendesign" job runs as Hermes.
+HERMES_AGENTS = ("hermes", "opendesign")
 
 HERMES_SYSTEM = ("You are Hermes, the Assimilis engine: you plan, use your tools, skills and memory, and hand work to"
                  " other Assimilis agents when they are better suited. Deliver a clear, verified result.")
@@ -937,7 +829,7 @@ def cli_model(model: str, cli: str) -> str:
 
 def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str, bot_name: str, bots, note: Note,
               workdir: str, post, board, on_delta: Callable[[str], None] | None = None) -> dict:
-    if agent_id == "hermes":
+    if agent_id in HERMES_AGENTS:
         return run_hermes_agent(prompt, system_prompt=HERMES_SYSTEM, model=model,
                                 session_id=f"hub-{run_id}" if run_id else "", note=note, on_delta=on_delta, workdir=workdir)
     if agent_id == "claude":
@@ -949,8 +841,6 @@ def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str,
         return run_antigravity(prompt, workdir=workdir, model=model, note=note)
     if agent_id in CODING_AGENTS:
         return run_coding_cli(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
-    if agent_id == "opendesign":
-        return run_opendesign(prompt, run_id=run_id, note=note)
     if agent_id == "bothq":
         return run_bothq(task, run_id=run_id, roles=bots, model=model, note=note, post=post, board=board, workdir=workdir)
     if agent_id == "botkit":

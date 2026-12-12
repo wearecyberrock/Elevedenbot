@@ -116,12 +116,3 @@ desktop/dist/
 /components/openmausbot/dist-server.new/
 /components/openmausbot/dist-server.old/
 /components/openmausbot/.vite/
-# In-repo agents (Open Design): source is tracked, build outputs stay out of git.
-/components/opendesign/node_modules/
-/components/opendesign/**/node_modules/
-/components/opendesign/**/dist/
-/components/opendesign/**/.next/
-/components/opendesign/**/.cache/
-/components/opendesign/.od/
-/components/opendesign/.turbo/
-/components/opendesign/.vite/

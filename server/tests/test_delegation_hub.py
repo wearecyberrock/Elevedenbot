@@ -30,9 +30,9 @@ def test_every_agent_has_icon_and_accent_for_delegation_roster(monkeypatch):
     from api import cli_engines
     monkeypatch.setattr(cli_engines, "detect", lambda force=False: {})   # no coding CLIs on this machine
     reg = agent_registry.list_registry(include_live=False)
-    assert reg["total"] == 7
+    assert reg["total"] == 6
     agent_ids = {a["id"] for a in reg["agents"]}
-    assert agent_ids == {"hermes", "coder", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
+    assert agent_ids == {"hermes", "coder", "bothq", "openmausbot", "botkit", "companion"}
     for non_agent in ("chappa", "chappa-v2", "wahgwan", "carmic", "higgsfield", "hes", "uwi", "hermes-ui", "agent-reach", "holo-studio", "holo-output"):
         assert non_agent not in agent_ids
     for a in reg["agents"]:
@@ -46,14 +46,14 @@ def test_manager_selection_persists_and_broadcasts_live_event(tmp_path, monkeypa
     sub = agent_delegation.subscribe()
     try:
         assert agent_delegation.get_manager() == "hermes"
-        res, status = agent_delegation.set_manager("opendesign")
+        res, status = agent_delegation.set_manager("botkit")
         assert status == 200
         assert res["ok"] is True
-        assert res["manager"] == "opendesign"
-        assert agent_delegation.get_manager() == "opendesign"
+        assert res["manager"] == "botkit"
+        assert agent_delegation.get_manager() == "botkit"
 
         events = _drain_events(sub)
-        assert any(e["type"] == "manager.changed" and e["data"]["manager"] == "opendesign" for e in events)
+        assert any(e["type"] == "manager.changed" and e["data"]["manager"] == "botkit" for e in events)
 
         bad, bad_status = agent_delegation.set_manager("nonexistent-agent-xyz")
         assert bad_status == 400
@@ -86,14 +86,15 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
             return {
                 "model": "@antigravity:gemini-4-argon-high",
                 "text": (
-                    '{"thought":"This needs UI direction from Open Design and React code from the Coder.",'
-                    '"plan_summary":"Open Design + Coder in parallel",'
+                    '{"thought":"This needs UI direction from the designer and React code from the Coder.",'
+                    '"plan_summary":"Design + Coder in parallel",'
                     '"subtasks":['
+                    # "opendesign" is a saved name: Open Design was removed and design work runs as Hermes
                     '{"agent":"opendesign","task":"Design the telemetry card UI","reason":"Visual & token system"},'
                     '{"agent":"coder","task":"Build the React TelemetryCard component","reason":"Frontend code"}]}'
                 ),
             }
-        if "Open Design" in system_prompt:
+        if system_prompt == "You are Hermes":
             return {
                 "model": "@antigravity:gemini-4-argon-high",
                 "text": (
@@ -114,14 +115,14 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
         return {
             "model": "@antigravity:gemini-4-argon-high",
             "text": (
-                "SUMMARY: Open Design drafted the UI brief and the Coder implemented TelemetryCard.tsx.\n"
+                "SUMMARY: Hermes drafted the UI brief and the Coder implemented TelemetryCard.tsx.\n"
                 "RESULT:\nCombined design brief and React implementation are ready."
             ),
         }
 
     def fake_runtime(agent, task, **kw):
         # each specialist runs its REAL runtime (api/agent_runtimes.py); here a stand-in answers per agent
-        persona = {"opendesign": "You are Open Design", "coder": "You are the Coder"}[agent]
+        persona = {"hermes": "You are Hermes", "coder": "You are the Coder"}[agent]
         return dict(fake_complete("m", [], system_prompt=persona), via=agent)
 
     sub = agent_delegation.subscribe()
@@ -144,7 +145,7 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
         assert run["status"] == "done"
         assert len(run["steps"]) == 2
         agents_used = {s["agent"] for s in run["steps"]}
-        assert agents_used == {"opendesign", "coder"}
+        assert agents_used == {"hermes", "coder"}
 
         for st in run["steps"]:
             assert st["status"] == "done"
@@ -174,16 +175,15 @@ def test_single_delegate_and_external_chat_events_stream_into_live_state(tmp_pat
         with mock.patch.object(
             agent_runtimes,
             "run",
-            return_value={"text": "# Command Deck UI Brief\n\nClean holographic glass tokens.", "model": "auto", "via": "opendesign"},
+            return_value={"text": "# Command Deck UI Brief\n\nClean holographic glass tokens.", "model": "auto", "via": "hermes"},
         ):
             res, status = agent_delegation.delegate(
-                "opendesign",
+                "opendesign",                     # a saved name: it runs as Hermes
                 "Design a holographic command deck UI brief",
                 delegated_by="hermes",
             )
         assert status == 200
-        assert res["agent"] == "opendesign"
-        assert Path(res["brief_path"]).is_file()
+        assert res["agent"] == "hermes"
 
         # External chat bridge (e.g., Canvas AI -> the Coder)
         ext1, st1 = agent_delegation.record_external_event({
@@ -213,7 +213,7 @@ def test_single_delegate_and_external_chat_events_stream_into_live_state(tmp_pat
         assert "ext_test_1" in run_ids
 
         events = _drain_events(sub)
-        assert any(e["type"] == "agent.summary" and e["data"].get("agent") == "opendesign" for e in events)
+        assert any(e["type"] == "agent.summary" and e["data"].get("agent") == "hermes" for e in events)
         assert any(e["type"] == "run.completed" and e["data"].get("id") == "ext_test_1" for e in events)
     finally:
         agent_delegation.unsubscribe(sub)
@@ -242,8 +242,8 @@ def test_frontend_delegation_object_and_hud_wiring():
 def test_delegate_never_role_plays_an_agent_that_cannot_run(tmp_path, monkeypatch):
     monkeypatch.setenv("ASSIMILIS_WORLD_STATE", str(tmp_path / "state"))
     with mock.patch.object(agent_runtimes, "run", side_effect=agent_runtimes.AgentUnavailable(
-            "opendesign", "the Open Design workspace is not running", "open /design/ once")), \
+            "coder", "no coding CLI is installed", "install Claude Code once")), \
             mock.patch.object(assimilis_provider, "complete_text", side_effect=AssertionError("no role-play")):
-        res, status = agent_delegation.delegate("opendesign", "Design a card", delegated_by="hermes")
+        res, status = agent_delegation.delegate("coder", "Build a card", delegated_by="hermes")
     assert status == 502 and res["ok"] is False
-    assert "not running" in res["error"] and "open /design/ once" in res["error"]
+    assert "no coding CLI" in res["error"] and "install Claude Code once" in res["error"]

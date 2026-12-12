@@ -57,7 +57,7 @@ def test_tool_pages_load_only_in_full_view_and_never_reload_while_open():
 def test_only_pages_that_allow_framing_are_embedded():
     specs = block("const APP_SPECS = {", "\n  };")
     # These pages send frame-ancestors 'none', so they open in their own tab.
-    for tool in ("wahgwan", "hes", "opendesign"):
+    for tool in ("wahgwan", "hes"):
         line = specs[specs.index(tool + ":"):]
         line = line[:line.index("}")]
         assert "embed: null" in line, tool

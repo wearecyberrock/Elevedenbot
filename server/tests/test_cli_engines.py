@@ -28,7 +28,7 @@ def _ids(reg):
 
 def test_a_machine_without_coding_clis_keeps_the_seven_agents(machine):
     reg = agent_registry.list_registry(include_live=False)
-    assert reg["total"] == 7 and not {"claude", "codex", "antigravity"} & set(_ids(reg))
+    assert reg["total"] == 6 and not {"claude", "codex", "antigravity"} & set(_ids(reg))
     assert {e["id"]: e["state"] for e in cli_engines.status()}["claude"] == "missing"
     assert not agent_registry.is_delegatable("claude")
 
@@ -45,7 +45,7 @@ def test_detected_and_signed_in_clis_join_the_roster_the_office_and_the_manager(
     state = {e["id"]: e["state"] for e in cli_engines.status()}
     assert state == {**state, "claude": "ready", "codex": "ready", "antigravity": "sign-in", "hermes": "ready"}
     roster = [a["id"] for a in agent_registry.delegatable_agents()]
-    assert roster[-2:] == ["claude", "codex"] and len(roster) == 9
+    assert roster[-2:] == ["claude", "codex"] and len(roster) == 8
     assert [a["id"] for a in agent_hub.agents()][-2:] == ["claude", "codex"]
     assert agent_registry.resolve_agent_id("Claude Code") == "claude" and agent_registry.resolve_agent_id("agy") == "antigravity"
     assert agent_registry.is_delegatable("codex") and not agent_registry.is_delegatable("antigravity")

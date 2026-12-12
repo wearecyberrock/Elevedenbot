@@ -95,7 +95,7 @@ class ZeroRebuildExportTests(unittest.TestCase):
             (tmp / "data" / "accounts" / "accounts.sqlite").write_text("db", encoding="utf-8")
             (tmp / "server" / "static" / "botkit-real" / "botkit-app.js.map").write_text("map", encoding="utf-8")
 
-            files = ep.collect_export_files(tmp, mode="portable", include_opendesign_deps=False)
+            files = ep.collect_export_files(tmp, mode="portable")
             rels = {r for _, r in files}
 
             self.assertNotIn(".env", rels)

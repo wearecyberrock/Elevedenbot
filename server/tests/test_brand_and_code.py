@@ -89,7 +89,7 @@ def test_assimilis_code_needs_no_dns_or_subdomain():
     assert "if (obj.appId === 'coder') return buildCoderHtml(obj);" in JS
     assert "/api/opencode/" not in JS
     routes = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
-    assert "/api/opencode/" not in routes and '"/t3code' not in routes
+    assert "/api/opencode/" not in routes and "/api/t3code" not in routes   # /opencode and /t3code only redirect to the Coder
 
 def test_mascot_has_no_tip_lights_and_eats_with_a_kirby_inhale():
     i = JS.index("function initPromptMascot()")
@@ -139,30 +139,6 @@ def test_low_detail_reactor_has_no_glow():
     assert not (STATIC / "brand-review.html").exists()
 
 
-# ── Assimilated, not renamed: Open Design (owner, 2026-11-14) ─────────── ────────────────────────────────────
-
-DEPLOY = REPO / "deployment"
-
-
-def test_apps_are_assimilated_not_renamed():
-    assert "name: 'Open Design · assimilated'" in JS
-    assert "name: 'Assimilis Code'" not in JS and "name: 'Assimilis Design'" not in JS
-    design = (DEPLOY / "assimilis-opendesign" / "nginx-opendesign.conf").read_text(encoding="utf-8")
-    assert 'content:"Assimilis Design"' not in design and ".home-hero__title" not in design   # upstream title kept
-    assert design.count('/assimilis-assimilated.js" data-app="Open Design"') == 2              # /design/ and /projects/
-
-
-def test_assimilated_layer_overlay_is_click_through_hideable_and_calm():
-    js = (DEPLOY / "assimilated" / "assimilated.js").read_text(encoding="utf-8")
-    css = (DEPLOY / "assimilated" / "assimilated.css").read_text(encoding="utf-8")
-    assert "pointer-events: none" in css                                        # never blocks a click
-    assert "store.set('assimilis-overlay', hidden ? 'off' : 'on')" in js         # the hide toggle is remembered
-    assert "reduced()" in js and "document.hidden" in js                         # still under reduced motion, rests hidden
-    assert "window.AssimilisLogo.mount(" in js                                   # the same live logo
-    assert "store.get('hermes-theme')" in js and "assimilis-force-dark" in css   # follows the Assimilis theme
-    for conf in ("nginx-site.conf", "assimilis-nginx-site.conf"):
-        text = (DEPLOY / conf).read_text(encoding="utf-8")
-        assert "location = /assimilis-assimilated.js" in text and "location = /assimilis-assimilated.css" in text
 
 
 def test_conversation_model_picker_is_themed_grouped_and_searchable():

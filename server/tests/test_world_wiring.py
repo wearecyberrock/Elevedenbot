@@ -17,7 +17,7 @@ def block(start, end):
 def test_every_kind_an_agent_uses_says_what_it_is_and_how_to_use_it():
     tools = block("  const WIRE_TOOLS = {", "  // Layout and views")
     for key in ("note", "table", "graph", "math", "code", "api", "mcp", "ppu", "doc", "image", "fanout", "ai", "crew",
-                "'app:opencode'", "'app:all-agents-in-one'", "'app:opendesign'"):
+                "'app:coder'", "'app:all-agents-in-one'"):
         assert re.search(r"^\s+%s:\s+\{ what: '" % key, tools, re.M), key
     # Each entry: what it is, what it gives an agent, what it does with an agent's reply, and its calls.
     for entry in re.findall(r"\{ what: .*?calls:", tools, re.S):
@@ -37,10 +37,10 @@ def test_agents_are_told_about_everything_wired_to_them_both_ways():
     assert "Use only these ids." in w
     send = block("  async function sendAiBrainMessage(objId, rawText, opts) {", "    const fullOutgoingPrompt = aiObj.isCore")
     assert "const tools = wiredToolsBlock(aiObj);\n      if (tools) contextSummaries.push(tools);" in send
-    # Bot HQ and OpenCode do not run canvas actions: they get what each wired object is, and its data.
+    # Bot HQ and the agent apps (the Coder, OpenMausBot...) do not run canvas actions: they get what each wired object is, and its data.
     assert "const toolsCtx = wiredToolsBlock(obj);" in JS            # Bot HQ: with calls (it runs them since 2026-11-21)
-    assert "const wired = ups.length ? [wiredToolsBlock(o, { calls: false })].concat(ups.map(summarizeObjectForAi))" in JS
-    assert "text: wired ? `${wired}\\n\\nTask:\\n${text}` : text" in JS
+    assert "const wired = ups.length ? [wiredToolsBlock(tObj, { calls: false })].concat(ups.map(summarizeObjectForAi))" in JS
+    assert "context: wired," in JS
 
 
 def test_the_result_of_a_wired_tool_comes_back_to_the_agent():

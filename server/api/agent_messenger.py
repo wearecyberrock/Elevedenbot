@@ -1,6 +1,6 @@
 """Simple Inter-Agent & External Assimilis Text/Command/Media Bus (Assimilis V4).
 
-Connects internal Assimilis agents (Hermes, the coding CLIs, Open Design, OpenMausBot,
+Connects internal Assimilis agents (Hermes, the coding CLIs, OpenMausBot,
 Bot Kit, Bot HQ, Companion) AND separate external Assimilis installs (Desktop <-> VPS <->
 other nodes) via simple texting, command messages, and media attachments.
 

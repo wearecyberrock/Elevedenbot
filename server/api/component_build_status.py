@@ -1,6 +1,6 @@
 """Read live background component-build status written by scripts/build_components.py.
 
-Used by agent proxies (OpenMausBot, Hermes WebUI, Open Design)
+Used by agent proxies (OpenMausBot, Hermes WebUI)
 to show an auto-refreshing "Building <Agent>…" page instead of a dead "not built"
 error while first-run background builds are in progress.
 """

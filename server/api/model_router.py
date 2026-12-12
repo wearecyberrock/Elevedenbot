@@ -11,7 +11,7 @@ This file is the one place that decides. A caller that says "auto" (or "auto:<ta
 
 Who asks it: GET/POST /api/models/routing and POST /api/models/route (the World's pickers and the routing panel),
 /api/chat/start, and api.assimilis_provider (/api/world/models/complete and /api/public/assimilis/v1, which is what
-Open Higgsfield, Open Design and the other agents call).
+Open Higgsfield and the other agents call).
 
 The owner's choices are kept in <STATE_DIR>/model-routing.json (mode 0600), so they survive a restart. Pairing a
 steady tool-calling model with a local worker (plan section 4, item 4) is two choices here: "general" is the model

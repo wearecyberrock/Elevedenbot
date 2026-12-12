@@ -2,7 +2,7 @@
 
 Keeps VPS deployments unaffected (systemd sockets handle activation when no desktop
 auto-spawn is needed), while ensuring on Desktop / source-folder runs that
-OpenMausBot, Open Design, and Hermes WebUI are already warm
+OpenMausBot and Hermes WebUI are already warm
 and listening out of the box when Assimilis World opens.
 """
 from __future__ import annotations
@@ -48,11 +48,6 @@ def prewarm_all_agents() -> dict[str, str]:
         ok, reason = openmausbot_proxy.ensure_local_server()
         return "openmausbot", ("ready" if ok else reason)
 
-    def _warm_opendesign() -> tuple[str, str]:
-        from api import opendesign_proxy
-        ok = opendesign_proxy.ensure_running(60.0)
-        return "opendesign", ("ready" if ok else "unavailable")
-
     def _warm_hermes_ui() -> tuple[str, str]:
         from api import hermes_webui_proxy
         ok, reason = hermes_webui_proxy.ensure_local_server()
@@ -60,7 +55,6 @@ def prewarm_all_agents() -> dict[str, str]:
 
     tasks = (
         ("openmausbot", _warm_openmausbot),
-        ("opendesign", _warm_opendesign),
         ("hermes-ui", _warm_hermes_ui),
     )
 
@@ -111,7 +105,6 @@ def stop_all_spawned() -> None:
     """Stop any auto-spawned bundled agent child processes cleanly on server shutdown."""
     for mod_name, fn_name in (
         ("api.openmausbot_proxy", "_cleanup_proc"),
-        ("api.opendesign_proxy", "_stop_spawned"),
         ("api.hermes_webui_proxy", "_cleanup_proc"),
     ):
         try:

@@ -6,7 +6,6 @@ REPO = Path(__file__).resolve().parent.parent
 BRAND = REPO / "static" / "brand"
 BUDDY = (BRAND / "assimilis-buddy.js").read_text(encoding="utf-8")
 JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
-DEPLOY = REPO / "deployment"
 DESKTOP = REPO.parent / "desktop"
 
 
@@ -23,14 +22,6 @@ def test_buddy_rests_under_reduced_motion_and_while_hidden():
     assert "if (opts.cycle === false || reduced()) return;" in BUDDY
     assert "timer = setTimeout(() => { if (!visible()) { schedule(); return; } next(); }, wait);" in BUDDY
     assert "isVisible: visible" in BUDDY                                    # the logo draws no frames while hidden
-
-
-def test_assimilated_overlay_floats_the_buddy():
-    js = (DEPLOY / "assimilated" / "assimilated.js").read_text(encoding="utf-8")
-    assert "window.AssimilisBuddy.mount(el.firstChild" in js
-    for conf in ("assimilis-code/nginx-opencode-8443.conf", "assimilis-opendesign/nginx-opendesign.conf"):
-        text = (DEPLOY / conf).read_text(encoding="utf-8")
-        assert text.count('assimilis-logo-live.js"></script><script defer src="/assimilis-brand/assimilis-buddy.js"></script>') == text.count("<script defer src=\"/assimilis-assimilated.js\"") >= 1
 
 
 def test_world_offers_ask_transcribe_and_stop_for_the_desktop():

@@ -6,10 +6,9 @@ Single source of truth for:
 * Unified Model Assignment (server/api/agent_models.py & GET /api/agents/registry)
 
 4 Pillars (owner-defined 2026-11-26):
-  1. agent    — Real autonomous Agents & multi-agent workspaces (ONLY these 8 are delegatable)
+  1. agent    — Real autonomous Agents & multi-agent workspaces (ONLY these 6 are delegatable)
                   • personal: OpenMausBot, Bot Kit, Companion (Roamies)
                   • coding:   Hermes, Coder (Claude Code / Codex / Antigravity CLI), Bot HQ
-                  • design:   Open Design
   2. tool     — Tool Objects used by humans AND agents (NOT agents):
                 Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
   3. system   — System Objects / Assimilis OS centers & modes (NOT agents):
@@ -67,13 +66,6 @@ AGENT_CATEGORIES: list[dict[str, Any]] = [
         "short": "Coding",
         "description": "Core Hermes orchestrator, coding agents, coding control planes, and specialist dev squads.",
         "order": 1,
-    },
-    {
-        "id": "design",
-        "label": "Design",
-        "short": "Design",
-        "description": "UI/UX, design systems, layout, and brand direction agent.",
-        "order": 2,
     },
 ]
 
@@ -153,7 +145,9 @@ AGENTS: list[dict[str, Any]] = [
         "tool": False,
         "delegatable": True,
         "preferred_model_types": ["text", "code"],
-        "aliases": ["engine", "assimilis", "core", "main"],
+        "aliases": ["engine", "assimilis", "core", "main",
+                    # Open Design was removed (owner decision 2026-12-12): design work and saved "opendesign" jobs run here.
+                    "opendesign", "open-design", "design", "assimilis-design", "ui-design", "designer"],
     },
     {
         "id": "coder",
@@ -190,25 +184,6 @@ AGENTS: list[dict[str, Any]] = [
         "delegatable": True,
         "preferred_model_types": ["text", "code"],
         "aliases": ["bot-hq", "all-agents-in-one", "aaio", "team", "swarm", "squad"],
-    },
-    # Design
-    {
-        "id": "opendesign",
-        "label": "Open Design",
-        "icon": "opendesign",
-        "accent": "#ec4899",
-        "kind": "agent",
-        "category": "design",
-        "category_label": "Design",
-        "info": "Design agent: UI briefs, design systems, layouts & brand kits",
-        "url": "../design/",
-        "engine": True,
-        "app_id": "opendesign",
-        "multi_agent": False,
-        "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["image", "text", "code"],
-        "aliases": ["open-design", "design", "assimilis-design", "ui-design", "designer"],
     },
 ]
 

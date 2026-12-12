@@ -55,17 +55,14 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
     "hermes": (
         "You are Hermes (Assimilis Core Engine & Orchestrator). Synthesize complex goals, "
         "coordinate specialist agents, use Assimilis tools and system centers (Wha Gwan, Memory, "
-        "Chappa security mode, HES, Agent Reach) on the owner's behalf, and deliver clear, actionable answers."
+        "Chappa security mode, HES, Agent Reach) on the owner's behalf, and deliver clear, actionable answers. "
+        "Design work comes to you too: visual direction, layout, typography & color tokens, component hierarchy, "
+        "and creative briefs ready for Assimilis studios (Open Higgsfield, Carmic, Holo 3D)."
     ),
     "openmausbot": (
         "You are OpenMausBot (Personal & Multi-Bot Workspace Agent). Handle personal workflows, "
         "routines, browser/app tasks, client reply drafts (for Wha Gwan), web research (using Agent Reach), "
         "and bot coordination concisely and reliably. Never claim an external message was sent without owner approval."
-    ),
-    "opendesign": (
-        "You are Open Design (Assimilis Design Agent). Produce crisp, actionable design deliverables "
-        "covering visual direction, layout structure, typography & color tokens, component hierarchy, "
-        "and creative briefs/prompts ready for Assimilis studios (Open Higgsfield, Carmic, Holo 3D)."
     ),
     "coder": (
         "You are the Assimilis coding agent (Claude Code, Codex or the Antigravity CLI in the job folder). "
@@ -403,7 +400,7 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
     if re.search(r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot)\b.*\b(youtube|browser|chrome|edge|website|url|https?://|google|desktop|notepad|app|file)\b", s) or re.search(r"\b(open\s+youtube|open\s+chrome|open\s+browser)\b", s):
         return "hermes", "Live browser/PC control routed directly to Hermes native Chrome/CDP controller"
     if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign|image|video|comic|storyboard|hologram|3d\s+model)\b", s):
-        return "opendesign", "Design & creative studio task routed to Open Design"
+        return "hermes", "Design & creative studio task routed to Hermes (studio and image tools)"
     if re.search(r"\b(code|debug|refactor|fix\s+bug|unit\s+test|pull\s+request|typescript|python|rust|sql|api\s+endpoint|build\s+error|repo)\b", s):
         return "coder", "Coding/engineering task routed to the coding CLIs"
     if re.search(r"\b(team\s+of\s+agents|multi[- ]?agent|swarm|squad|bot\s*hq|multiple\s+specialists|review\s+and\s+build)\b", s):
@@ -445,8 +442,8 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
 
     # Domain signal detection (always routes to REAL Agents, who use Tools & System objects)
     domain_rules = [
-        ("opendesign", r"\b(ui|ux|design|wireframe|mockup|layout|brand\s+kit|landing\s+page|typography|color\s+palette|image|video|comic|storyboard|hologram|3d\s+model)\b",
-         f"Create the visual/UX design direction, tokens, or creative studio brief for: {prompt}", "Needs Open Design creative & UI direction"),
+        ("hermes", r"\b(ui|ux|design|wireframe|mockup|layout|brand\s+kit|landing\s+page|typography|color\s+palette|image|video|comic|storyboard|hologram|3d\s+model)\b",
+         f"Create the visual/UX design direction, tokens, or creative studio brief for: {prompt}", "Needs creative & UI direction"),
         ("coder", r"\b(code|implement|build\s+the|react|python|typescript|api|endpoint|refactor|debug|fix\s+bug|unit\s+test|script|claude\s+code|codex)\b",
          f"Implement the engineering/code solution with exact files & tests for: {prompt}", "Needs a coding agent"),
         ("botkit", r"\b(email\s+draft|draft\s+email|slack\s+message|remote\s+mac|bot\s*kit)\b",
@@ -703,17 +700,6 @@ def _effective_model_for(agent_id: str, override: str = "", oauth_account: str =
     return chosen_m
 
 
-def _save_opendesign_brief(task: str, content: str, model_used: str) -> str:
-    folder = _state_dir() / "opendesign_briefs"
-    folder.mkdir(parents=True, exist_ok=True)
-    slug = re.sub(r"[^a-z0-9]+", "-", task.lower()).strip("-")[:42] or "design-brief"
-    fname = f"{time.strftime('%Y%m%d-%H%M%S')}-{slug}.md"
-    dest = folder / fname
-    header = f"# Open Design Brief\n\n- Prompt: {task}\n- Model: `{model_used}`\n- Created: {time.strftime('%Y-%m-%d %H:%M:%S UTC', time.gmtime())}\n\n---\n\n"
-    dest.write_text(header + content, encoding="utf-8")
-    return str(dest)
-
-
 def _summon_panel_best_effort(title: str, body: str, *, media: str = "text", src: str = "") -> None:
     try:
         from api import hud_panels
@@ -783,8 +769,6 @@ def _execute_single_agent(
             full_prompt + suffix,
             **run_kwargs,
         )
-    if agent_id == "opendesign" and out.get("text"):
-        out.setdefault("brief_path", _save_opendesign_brief(clean_task, out["text"], str(out.get("model") or chosen_model)))
     return out
 
 
@@ -1078,8 +1062,6 @@ def orchestrate_run(
                 candidates = ["hermes", "coder", "companion", "bothq"]
                 if cat == "coding":
                     candidates = ["hermes", "coder", "bothq"]
-                elif cat == "design":
-                    candidates = ["hermes", "opendesign", "coder"]
                 for cand in candidates:
                     if cand not in tried and cand != f_aid and agent_registry.is_delegatable(cand):
                         c_lbl = agent_registry.AGENT_BY_ID[cand]["label"]

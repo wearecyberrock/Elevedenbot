@@ -64,17 +64,6 @@
       "url": "/bothq"
     },
     {
-      "id": "opendesign",
-      "name": "Open Design",
-      "category": "agent",
-      "subcategory": "design",
-      "icon": "AD",
-      "desc": "Design agent workspace · briefs, design systems and templates · runs your own local agent CLIs",
-      "status": "live",
-      "label": "agent · on demand",
-      "url": "/design/"
-    },
-    {
       "id": "carmic",
       "name": "Carmic",
       "category": "tool",

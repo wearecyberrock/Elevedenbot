@@ -464,7 +464,10 @@ VoiceStudio, Hermes UI/TUI) and Bot Kit.
 - [x] Remove OpenCode and T3 Code. One `coder` agent runs the coding CLI already on the machine (Claude Code, Codex,
       else the Antigravity CLI); `opencode` / `t3code` stay as aliases so saved work still runs. `deploy.sh` disables
       the old `assimilis-code` / `assimilis-t3code` units on the next deploy.
-- [ ] Remove Open Design the same way.
+- [x] Remove Open Design the same way. Design work goes to Hermes: `opendesign`, `design` and `designer` resolve to
+      `hermes`, the canvas sends design tasks to a "Designer" AI Brain (spawned when none exists), and saved Open
+      Design cards load as one. `/design` now opens the World. `deploy.sh` disables the old `assimilis-opendesign`
+      units on the next deploy. The Coder card now sends what is wired into it with each task, as OpenCode did.
 - [ ] ICM improvements from the paper in `icm_workbench.py`.
 - [ ] Code cleanup: dead code and duplicate orchestration.
 - [ ] Set up on the owner's Windows desktop.
@@ -473,6 +476,9 @@ VoiceStudio, Hermes UI/TUI) and Bot Kit.
 Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)
 
 ## Waiting on Shakir
+- **Remove the old Open Design include from the VPS nginx site (one time, after the next deploy):** if
+  `/etc/nginx/sites-enabled/` still includes `nginx-opendesign.conf` (or `nginx-opencode-8443.conf`), delete those
+  `include` lines, then run `nginx -t && systemctl reload nginx`. The files they pointed to are gone from the repo.
 - **Coding CLIs for the Coder on the VPS (your Claude and ChatGPT plans):** as root on the VPS, run each of these once:
   - `npm i -g @anthropic-ai/claude-code @openai/codex`
   - `claude` (sign in with your Claude account)

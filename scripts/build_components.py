@@ -9,7 +9,6 @@ Components built:
   - botkit:      components/botkit -> server/static/botkit-real/{index.html,botkit-app.js}
   - openmausbot: components/openmausbot -> dist/index.html + dist-server/index.js
   - hermes-web:  hermes-agent/web -> hermes-agent/hermes_cli/web_dist/index.html
-  - opendesign:  components/opendesign -> apps/daemon/dist/cli.js
 """
 from __future__ import annotations
 
@@ -58,7 +57,6 @@ COMPONENT_ORDER: tuple[str, ...] = (
     "botkit",
     "openmausbot",
     "hermes-web",
-    "opendesign",
 )
 
 
@@ -246,9 +244,6 @@ def component_outputs(repo_root: Path, name: str) -> list[Path]:
         "hermes-web": [
             repo_root / "hermes-agent" / "hermes_cli" / "web_dist" / "index.html",
         ],
-        "opendesign": [
-            repo_root / "components" / "opendesign" / "apps" / "daemon" / "dist" / "cli.js",
-        ],
     }
     return mapping[name]
 
@@ -273,11 +268,6 @@ def component_sources(repo_root: Path, name: str) -> list[Path]:
             repo_root / "hermes-agent" / "web" / "index.html",
             repo_root / "hermes-agent" / "web" / "package.json",
             repo_root / "hermes-agent" / "web" / "vite.config.ts",
-        ],
-        "opendesign": [
-            repo_root / "components" / "opendesign" / "apps" / "daemon" / "src",
-            repo_root / "components" / "opendesign" / "apps" / "web" / "src",
-            repo_root / "components" / "opendesign" / "package.json",
         ],
     }
     return mapping[name]
@@ -748,44 +738,10 @@ def _build_hermes_web(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
         shutil.copytree(alt_dist, out_dir)
 
 
-def _build_opendesign(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
-    src = repo_root / "components" / "opendesign"
-    if not (src / "package.json").is_file():
-        raise RuntimeError(f"Open Design source missing at {src}")
-    env = _base_node_env()
-    pnpm = _pnpm_cmd("10.33.2")
-
-    res = _run(
-        [*pnpm, "install", "--frozen-lockfile", "--ignore-scripts", "--config.engine-strict=false"],
-        cwd=src,
-        env=env,
-        log_fp=log_fp,
-    )
-    if res.returncode != 0:
-        res = _run(
-            [*pnpm, "install", "--ignore-scripts", "--config.engine-strict=false"],
-            cwd=src,
-            env=env,
-            log_fp=log_fp,
-        )
-        if res.returncode != 0:
-            raise RuntimeError(f"Open Design pnpm install failed (exit {res.returncode})")
-
-    # Rebuild native better-sqlite3 if needed (non-fatal if prebuilt or unavailable)
-    _run([*pnpm, "--filter", "@open-design/daemon", "rebuild", "better-sqlite3"], cwd=src, env=env, log_fp=log_fp)
-
-    res = _run([*pnpm, "--filter", "@open-design/daemon...", "build"], cwd=src, env=env, log_fp=log_fp)
-    if res.returncode != 0:
-        raise RuntimeError(f"Open Design daemon build failed (exit {res.returncode})")
-
-    # Web static export (best-effort, needed for UI)
-    _run([*pnpm, "--filter", "@open-design/web...", "build"], cwd=src, env=env, log_fp=log_fp)
-
-
 def prune_disposable_caches(repo_root: Path = REPO_ROOT, log_fp: io.TextIOBase | None = None) -> list[str]:
     """Remove disposable build caches/modules that built static/binary targets no longer need at runtime.
 
-    Keeps node_modules for unbundled Node servers (openmausbot, opendesign).
+    Keeps node_modules for unbundled Node servers (openmausbot).
     """
     removed: list[str] = []
     candidates: list[tuple[Path, str | None]] = [
@@ -812,7 +768,6 @@ _BUILDERS = {
     "botkit": _build_botkit,
     "openmausbot": _build_openmausbot,
     "hermes-web": _build_hermes_web,
-    "opendesign": _build_opendesign,
 }
 
 

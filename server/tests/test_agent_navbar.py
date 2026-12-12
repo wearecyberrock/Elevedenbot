@@ -1,6 +1,6 @@
 """DAOP2 step 1 (owner, 2026-11-20): the agent navbar.
 
-The home page is a thin shell with one bar of tabs (Assimilis, Canvas, Bot HQ, Coder, Open Design, Higgsfield and
+The home page is a thin shell with one bar of tabs (Assimilis, Canvas, Bot HQ, Coder, Higgsfield and
 the business apps). Each tab is its own page in its own frame, loaded on first open and kept alive. Agents the World
 draws itself open as a "solo" World: their own instance on their own canvas, never the main one.
 The browser check is tests/browser_agent_navbar_e2e.mjs.
@@ -25,7 +25,7 @@ def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
     # Assimilis V2: clean agent & flagship bar (dead V1 enterprise SaaS tabs removed; Quantgent is separate/external).
     assert ids == [
         "assimilis", "canvas", "memory", "bothq", "coder",
-        "opendesign", "higgsfield", "openmausbot", "botkit", "hermesui",
+        "higgsfield", "openmausbot", "botkit", "hermesui",
         "carmic",
     ]
     assert "hermes" not in ids                     # Hermes is the engine under every tab, not a tab
@@ -34,7 +34,7 @@ def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
 
 
 def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request():
-    for tab, first in (("opendesign", "['/design/']"), ("higgsfield", "['/higgsfield']"),
+    for tab, first in (("higgsfield", "['/higgsfield']"),
                        ("openmausbot", "['/mausbot/']"), ("botkit", "['/botkit']"),
                        ("hermesui", "['/hermes-ui/']"),
                        ("bothq", "[ROOT + 'bothq']")):
@@ -82,6 +82,11 @@ def test_the_coder_and_the_retired_apps_entry_points_open_the_coders_world():
         h = H()
         routes.handle_get(h, urlparse(path))
         assert h.status == 302 and h.sent["Location"] == "/world?solo=coder", path
+    # Open Design was removed too: its old address opens the World, where design work goes to a Designer brain.
+    for path in ("/design", "/design/"):
+        h = H()
+        routes.handle_get(h, urlparse(path))
+        assert h.status == 302 and h.sent["Location"] == "/world?depth=brain", path
     assert "needs.delete(id);" in SHELL_JS
     # The desktop app calls window.AssimilisWorld on the page it opens (the home page, the bar): the Canvas tab's World.
     assert "Object.defineProperty(window, 'AssimilisWorld', {" in SHELL_JS and "if (!panes.has('canvas')) load(byId.canvas);" in SHELL_JS

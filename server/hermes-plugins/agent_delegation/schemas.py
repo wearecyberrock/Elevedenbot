@@ -28,9 +28,9 @@ DELEGATE_TO_AGENT = {
         "'hermes' (core orchestrator), 'openmausbot' (personal & multi-bot workspace), "
         "'coder' (coding/debugging/refactoring with Claude Code, Codex or the Antigravity CLI), "
         "'bothq' (All Agents in One specialist squad), 'botkit' (Bot Mode, email drafts, remote Mac & Slack), "
-        "'opendesign' (UI/brand/design briefs), 'companion' (Roamies desktop assistant), "
-        "or 'auto' (let Assimilis pick the best agent). Each agent runs its REAL runtime (Hermes with tools, Claude "
-        "Code / Codex for coder, Open Design, a Bot HQ team...). The run starts at once; you get its run id "
+        "'companion' (Roamies desktop assistant), "
+        "or 'auto' (let Assimilis pick the best agent). Design work goes to 'hermes'. Each agent runs its REAL "
+        "runtime (Hermes with tools, Claude Code / Codex for coder, a Bot HQ team...). The run starts at once; you get its run id "
         "and, if it finishes in time, its result. Tools (Carmic, Higgsfield, Agent Reach) "
         "and Systems (Wha Gwan, Chappa, HES, Memory) are NOT agents — delegate to an agent to operate them."
     ),
@@ -41,7 +41,7 @@ DELEGATE_TO_AGENT = {
                 "type": "string",
                 "description": (
                     "Target agent id or 'auto' ('hermes', 'openmausbot', 'coder', "
-                    "'bothq', 'botkit', 'opendesign', 'companion', or 'auto')."
+                    "'bothq', 'botkit', 'companion', or 'auto')."
                 ),
             },
             "task": {

@@ -33,7 +33,7 @@ def test_openmausbot_source_and_licenses_present():
 def test_agent_registry_separates_all_agents_by_type():
     reg = agent_registry.list_registry(include_live=False)
     cat_ids = [c["id"] for c in reg["categories"]]
-    assert cat_ids == ["personal", "coding", "design"]
+    assert cat_ids == ["personal", "coding"]
     assert [p["id"] for p in reg["pillars"]] == ["agent", "tool", "system", "external"]
 
     by_id = {a["id"]: a for a in reg["agents"]}
@@ -45,7 +45,7 @@ def test_agent_registry_separates_all_agents_by_type():
     assert "opencode" not in by_id and "t3code" not in by_id
     assert by_id["bothq"]["category"] == "coding"
     assert by_id["bothq"]["multi_agent"] is True
-    assert by_id["opendesign"]["category"] == "design"
+    assert "opendesign" not in by_id                 # Open Design was removed: design work goes to Hermes
 
     # Tools & Systems are separated into their own pillars (NOT agents)
     tool_ids = {t["id"] for t in reg["tools"]}
@@ -62,7 +62,7 @@ def test_agent_registry_separates_all_agents_by_type():
 
     # Alias resolution covers natural names for REAL agents only
     assert agent_registry.resolve_agent_id("mausbot") == "openmausbot"
-    assert agent_registry.resolve_agent_id("Open Design") == "opendesign"
+    assert agent_registry.resolve_agent_id("Open Design") == agent_registry.resolve_agent_id("designer") == "hermes"
     assert agent_registry.resolve_agent_id("all-agents-in-one") == "bothq"
     assert agent_registry.resolve_agent_id("coding") == "coder"
     assert agent_registry.resolve_agent_id("opencode") == agent_registry.resolve_agent_id("t3code") == "coder"   # saved names
@@ -192,35 +192,33 @@ def test_agent_delegation_auto_routing_and_execution(tmp_path, monkeypatch):
     monkeypatch.setenv("ASSIMILIS_AGENT_MODELS_FILE", str(tmp_path / "agent_models.json"))
 
     assert agent_delegation.choose_agent_for_task("Refactor the Python API and fix unit test bugs")[0] == "coder"
-    assert agent_delegation.choose_agent_for_task("Create a dark glass UI design brief and brand kit")[0] == "opendesign"
-    assert agent_delegation.choose_agent_for_task("Generate an image brief for a holographic sports car")[0] == "opendesign"
+    assert agent_delegation.choose_agent_for_task("Create a dark glass UI design brief and brand kit")[0] == "hermes"
+    assert agent_delegation.choose_agent_for_task("Generate an image brief for a holographic sports car")[0] == "hermes"
     assert agent_delegation.choose_agent_for_task("Have a multi-agent team of specialists plan and review this")[0] == "bothq"
     assert agent_delegation.choose_agent_for_task("Ask MausBot to run my morning routine")[0] == "openmausbot"
     assert agent_delegation.choose_agent_for_task("Draft email follow-up in Bot Kit")[0] == "botkit"
     assert agent_delegation.choose_agent_for_task("Run an OSINT security audit in Chappa mode")[0] == "hermes"
 
-    # Set a custom Antigravity model for Open Design and verify delegation runs Open Design itself with it
-    agent_models.handle({"agent": "opendesign", "model": "@antigravity:gemini-4-argon-high", "provider": "antigravity"})
+    # A saved "opendesign" delegation runs as Hermes, with the model chosen for Hermes
+    agent_models.handle({"agent": "hermes", "model": "@antigravity:gemini-4-argon-high", "provider": "antigravity"})
     from api import agent_runtimes
     with mock.patch.object(
         agent_runtimes,
         "run",
-        return_value={"text": "# Glass UI System\n\nClean design tokens.", "via": "opendesign"},
+        return_value={"text": "# Glass UI System\n\nClean design tokens.", "via": "hermes"},
     ) as m_run:
         res, status = agent_delegation.delegate("opendesign", "Design a sleek analytics dashboard")
     assert status == 200
     assert res["ok"] is True
-    assert res["agent"] == "opendesign"
-    assert res["category"] == "design"
+    assert res["agent"] == "hermes"
     assert res["model"] == "@antigravity:gemini-4-argon-high"
-    assert Path(res["brief_path"]).is_file()
-    assert m_run.call_args[0][0] == "opendesign"
+    assert m_run.call_args[0][0] == "hermes"
     assert m_run.call_args[1]["model"] == "@antigravity:gemini-4-argon-high"
 
     # Delegation log recorded it
     hist = agent_delegation.list_delegations()
     assert hist["count"] >= 1
-    assert hist["items"][0]["agent"] == "opendesign"
+    assert hist["items"][0]["agent"] == "hermes"
 
 
 def test_agent_delegation_routes_to_openmausbot_with_bot_name(tmp_path, monkeypatch):

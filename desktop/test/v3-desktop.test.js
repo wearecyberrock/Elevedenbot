@@ -58,17 +58,17 @@ test('localserver.serverEnv wires desktop version, Electron Node, and bundled Op
   }
 });
 
-test('build-runtime.sh bundles Bot Kit GUI, Hermes WebUI, OpenMausBot and Open Design, not OpenCode or T3 Code', () => {
+test('build-runtime.sh bundles Bot Kit GUI, Hermes WebUI, and OpenMausBot, not OpenCode, T3 Code or Open Design', () => {
   const sh = read('scripts/build-runtime.sh');
   assert.match(sh, /components\/botkit\/build\.sh/);
   assert.match(sh, /deploy\/vps\/build-hermes-web\.sh/);
   assert.match(sh, /components\/openmausbot\/build\.sh/);
   assert.match(sh, /\$OUT\/components\/openmausbot\/dist-server/);
   assert.doesNotMatch(sh, /build-opencode\.sh|build-t3code\.sh/);
-  assert.match(sh, /deploy\/vps\/build-opendesign\.sh/);
+  assert.doesNotMatch(sh, /opendesign/i);
 });
 
-test('localserver.serverEnv wires bundled Open Design when present and never OpenCode or T3 Code', () => {
+test('localserver.serverEnv never wires OpenCode, T3 Code or Open Design, even when their old folders are present', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-v3-s3-'));
   try {
     const ocBin = path.join(tmp, 'components', 'opencode', 'bin', 'opencode.exe');
@@ -80,7 +80,7 @@ test('localserver.serverEnv wires bundled Open Design when present and never Ope
     }
     const env = localServer.serverEnv({}, tmp, path.join(tmp, 'data'), 18790, 'win32', 0, 18793, '0.2.301', 'C:\\Assimilis\\Assimilis.exe');
     assert.equal(env.ASSIMILIS_CODE_BIN, undefined);
-    assert.equal(env.ASSIMILIS_OPENDESIGN_HOME, path.join(tmp, 'components', 'opendesign'));
+    assert.equal(env.ASSIMILIS_OPENDESIGN_HOME, undefined);
     assert.equal(env.ASSIMILIS_T3CODE_ENTRY, undefined);
     assert.equal(env.ASSIMILIS_NODE_BIN, 'C:\\Assimilis\\Assimilis.exe');
     assert.equal(env.ASSIMILIS_NODE_IS_ELECTRON, '1');

@@ -74,7 +74,7 @@ TOOLS = [
     {"name": "list_agents", "description": "List the Assimilis agents you can hand work to and what each is for.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "delegate",
-     "description": ("Hand a task to another Assimilis agent (hermes, coder, opendesign, bothq, botkit, "
+     "description": ("Hand a task to another Assimilis agent (hermes, coder, bothq, botkit, "
                      "openmausbot, chappa-v2, or 'auto'). It runs as that agent's real runtime. Returns the run; if it "
                      "has not finished within wait_seconds, call check_run later. Pass parent_run (the run you are "
                      "working on) so the handoff belongs to the same job."),

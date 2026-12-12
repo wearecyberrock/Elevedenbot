@@ -147,12 +147,12 @@ class TestHolographicCommandOffice(unittest.TestCase):
 
             # 3. Direct Peer-to-Peer Handoff
             ho_res, ho_code = agent_delegation.peer_handoff(
-                "coder", "opendesign", "Polish holographic floor CSS", dispatch=False
+                "coder", "botkit", "Polish holographic floor CSS", dispatch=False
             )
             self.assertEqual(ho_code, 200)
             self.assertTrue(ho_res["ok"])
             self.assertEqual(ho_res["handoff"]["from_agent"], "coder")
-            self.assertEqual(ho_res["handoff"]["to_agent"], "opendesign")
+            self.assertEqual(ho_res["handoff"]["to_agent"], "botkit")
 
             # 4. HITL Approval Airlock request -> list -> approve
             air_req, air_code = agent_delegation.handle_airlock({
@@ -404,7 +404,7 @@ class TestHolographicCommandOffice(unittest.TestCase):
         aid = req["item"]["id"]
 
         agent_delegation.emergency_stop("Lockdown for BUG-012")
-        ho_res, ho_code = agent_delegation.peer_handoff("coder", "opendesign", "blocked task", dispatch=True)
+        ho_res, ho_code = agent_delegation.peer_handoff("coder", "botkit", "blocked task", dispatch=True)
         self.assertEqual(ho_code, 423)
         self.assertFalse(ho_res["ok"])
         self.assertFalse(ho_res["dispatched"])

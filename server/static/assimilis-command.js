@@ -3,7 +3,6 @@
  *   1. Agent Objects    (Agents ring)   — Real autonomous agents ONLY:
  *        • Personal: OpenMausBot, Bot Kit, Companion
  *        • Coding:   Hermes, Coder, Bot HQ
- *        • Design:   Open Design
  *   2. Tool Objects     (Tools ring)    — Studios & utilities humans + agents use:
  *        Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
  *   3. System Objects   (System ring)   — Assimilis OS centers & modes (NOT agents):
@@ -22,8 +21,7 @@
   const AGENT_CATEGORIES = [
     { id: 'all', label: 'All Agents', short: 'All' },
     { id: 'personal', label: 'Personal & Bots', short: 'Personal' },
-    { id: 'coding', label: 'Coding & Engine', short: 'Coding' },
-    { id: 'design', label: 'Design', short: 'Design' }
+    { id: 'coding', label: 'Coding & Engine', short: 'Coding' }
   ];
   const CAT_SHORT = Object.fromEntries(AGENT_CATEGORIES.map((c) => [c.id, c.short]));
 
@@ -42,9 +40,6 @@
     { id: 'coder', label: 'Coder', info: 'Coding with Claude Code, Codex or the Antigravity CLI', url: '', engine: true, kind: 'agent', category: 'coding', delegatable: true, preferredType: 'code' },
     { id: 'bothq', label: 'Bot HQ', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
       info: 'All Agents in One: specialist squad (Lead, Coder, Researcher, Reviewer)', url: '../bothq', engine: true, preferredType: 'code' },
-    // Design
-    { id: 'opendesign', label: 'Open Design', kind: 'agent', category: 'design', delegatable: true,
-      info: 'Design agent: UI briefs, design systems, layouts & brand kits', url: '../design/', engine: true, preferredType: 'image' }
   ];
 
   // Pillar 2: TOOL OBJECTS (Studios, editors & utilities — NOT agents)

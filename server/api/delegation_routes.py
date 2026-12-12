@@ -66,7 +66,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         },
         "designer": {
             "label": "Designer",
-            "agent": "opendesign",
+            "agent": "hermes",
             "model_route": "gemini",
             "instructions": "Design crisp UI layouts, tokens, visual hierarchy, and brand assets honoring OPINION.md.",
         },
