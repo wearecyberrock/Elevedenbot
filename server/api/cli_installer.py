@@ -29,6 +29,9 @@ def _extra_bin_dirs() -> list[Path]:
     home = Path.home()
     dirs = [
         _REPO_ROOT / "components" / "opencode" / "bin",
+        _REPO_ROOT / ".tools" / "antigravity",
+        _REPO_ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin"),
+        Path(sys.executable).resolve().parent,
         _REPO_ROOT / "hermes-agent" / ".hermes" / "bin",
         home / ".local" / "bin",
         home / ".npm-global" / "bin",
@@ -50,6 +53,7 @@ def _extra_bin_dirs() -> list[Path]:
         if appdata:
             dirs.append(Path(appdata) / "npm")
         if localappdata:
+            dirs.append(Path(localappdata) / "agy" / "bin")
             dirs.append(Path(localappdata) / "Programs" / "Antigravity" / "bin")
     return dirs
 
@@ -75,6 +79,8 @@ def _find_bin(names: list[str]) -> str:
 def _read_version(bin_path: str, args: list[str] | None = None) -> str:
     if not bin_path:
         return ""
+    if bin_path.lower().endswith(".py"):
+        return "bundled"
     try:
         r = subprocess.run(
             [bin_path, *(args or ["--version"])],
@@ -91,9 +97,12 @@ def _read_version(bin_path: str, args: list[str] | None = None) -> str:
 def _oauth_has(provider: str) -> bool:
     try:
         from api import oauth_pool
+        norm = oauth_pool.normalize_provider(provider)
+        pool = oauth_pool.list_pool()
+        accts = ((pool.get("providers") or {}).get(norm) or {}).get("accounts") or []
         return any(
-            a.get("provider") == provider and a.get("connected")
-            for a in oauth_pool.list_accounts()
+            str(a.get("status") or "").lower() in ("ready", "connected", "active") or bool(a.get("connected"))
+            for a in accts
         )
     except Exception:
         return False
@@ -204,8 +213,50 @@ def _obsidian_mcp_configured() -> bool:
     return False
 
 
+def _detect_bundled_hermes() -> str:
+    """Detect Hermes CLI binary (venv/PATH) or bundled hermes-agent entry point."""
+    found = _find_bin(["hermes"])
+    if found:
+        return found
+    main_py = _REPO_ROOT / "hermes-agent" / "hermes_cli" / "main.py"
+    if main_py.is_file():
+        return str(main_py)
+    return ""
+
+
+def _hermes_config_exists() -> bool:
+    candidates = [
+        Path.home() / ".hermes" / "config.yaml",
+        _REPO_ROOT / "data" / "home" / "config.yaml",
+    ]
+    hermes_home = os.environ.get("HERMES_HOME", "").strip()
+    if hermes_home:
+        candidates.insert(0, Path(hermes_home) / "config.yaml")
+    return any(p.is_file() for p in candidates)
+
+
+def _claude_cli_signed_in(home: Path) -> bool:
+    """True only when Claude Code has actual Claude OAuth tokens (not just empty mcpOAuth entries)."""
+    cred = home / ".claude" / ".credentials.json"
+    if cred.is_file():
+        try:
+            data = json.loads(cred.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                oa = data.get("claudeAiOauth")
+                if isinstance(oa, dict) and (oa.get("accessToken") or oa.get("refreshToken")):
+                    return True
+                if data.get("accessToken") or data.get("apiKey"):
+                    return True
+        except Exception:
+            pass
+    return bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()) or _oauth_has("anthropic")
+
+
 def _cli_specs() -> list[dict[str, Any]]:
     home = Path.home()
+    is_win = os.name == "nt"
+    oc_exe = "opencode.exe" if is_win else "opencode"
+    oc_bundled = (_REPO_ROOT / "components" / "opencode" / "bin" / oc_exe).is_file()
     mcp_script = _REPO_ROOT / "server" / "mcp" / "assimilis_hub_mcp.py"
     return [
         {
@@ -216,14 +267,14 @@ def _cli_specs() -> list[dict[str, Any]]:
             "bundled_in_repo": False,
             "can_auto_install": True,
             "install_cmd": "npm install -g @anthropic-ai/claude-code",
-            "alt_install_cmd": "curl -fsSL https://claude.ai/install.sh | bash",
+            "alt_install_cmd": (
+                "npm install -g @anthropic-ai/claude-code"
+                if is_win
+                else "curl -fsSL https://claude.ai/install.sh | bash"
+            ),
             "download_url": "https://docs.anthropic.com/en/docs/claude-code/overview",
             "login_cmd": "claude login",
-            "auth_check": lambda: (
-                (home / ".claude" / ".credentials.json").is_file()
-                or bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
-                or _oauth_has("claude")
-            ),
+            "auth_check": lambda: _claude_cli_signed_in(home),
         },
         {
             "id": "codex",
@@ -249,12 +300,17 @@ def _cli_specs() -> list[dict[str, Any]]:
             "bins": ["agy"],
             "bundled_in_repo": False,
             "can_auto_install": True,
-            "install_cmd": "bash /opt/assimilis/bin/install-agent-clis.sh --install antigravity",
+            "install_cmd": (
+                "Download Antigravity IDE / CLI from https://antigravity.google"
+                if is_win
+                else "bash /opt/assimilis/bin/install-agent-clis.sh --install antigravity"
+            ),
             "alt_install_cmd": "Download Antigravity IDE / CLI from https://antigravity.google",
             "download_url": "https://antigravity.google",
             "login_cmd": "agy auth login",
             "auth_check": lambda: (
                 (home / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").is_file()
+                or (home / ".gemini" / "google_accounts.json").is_file()
                 or _oauth_has("antigravity")
             ),
         },
@@ -263,9 +319,13 @@ def _cli_specs() -> list[dict[str, Any]]:
             "name": "OpenCode",
             "subtitle": "Bundled in Assimilis repo (components/opencode)",
             "bins": ["opencode"],
-            "bundled_in_repo": (_REPO_ROOT / "components" / "opencode" / "bin" / "opencode").is_file(),
+            "bundled_in_repo": oc_bundled,
             "can_auto_install": True,
-            "install_cmd": "curl -fsSL https://opencode.ai/install | bash",
+            "install_cmd": (
+                "python scripts/build_components.py --only opencode"
+                if is_win
+                else "curl -fsSL https://opencode.ai/install | bash"
+            ),
             "alt_install_cmd": "npm install -g opencode-ai",
             "download_url": "https://opencode.ai",
             "login_cmd": "Connected automatically via Assimilis",
@@ -276,13 +336,22 @@ def _cli_specs() -> list[dict[str, Any]]:
             "name": "Hermes Agent",
             "subtitle": "Core Assimilis engine (hermes-agent/)",
             "bins": ["hermes"],
+            "custom_detect": _detect_bundled_hermes,
             "bundled_in_repo": (_REPO_ROOT / "hermes-agent").is_dir(),
             "can_auto_install": False,
-            "install_cmd": "bash bin/install-cli.sh",
-            "alt_install_cmd": "bash bin/install-cli.sh",
+            "install_cmd": (
+                "python -m pip install --no-deps -e hermes-agent"
+                if is_win
+                else "bash bin/install-cli.sh"
+            ),
+            "alt_install_cmd": (
+                "python -m pip install --no-deps -e hermes-agent"
+                if is_win
+                else "bash bin/install-cli.sh"
+            ),
             "download_url": "https://github.com/wearecyberrock/assimilis",
             "login_cmd": "hermes setup",
-            "auth_check": lambda: (home / ".hermes" / "config.yaml").is_file(),
+            "auth_check": _hermes_config_exists,
         },
         {
             "id": "obsidian-mcp",
@@ -292,8 +361,12 @@ def _cli_specs() -> list[dict[str, Any]]:
             "custom_detect": lambda: str(mcp_script) if _obsidian_mcp_configured() else "",
             "bundled_in_repo": mcp_script.is_file(),
             "can_auto_install": True,
-            "install_cmd": "bash bin/install-agent-clis.sh --install obsidian-mcp",
-            "alt_install_cmd": "POST /api/clis/install {\"cli\":\"obsidian-mcp\"}",
+            "install_cmd": (
+                'POST /api/clis/install {"cli":"obsidian-mcp"}'
+                if is_win
+                else "bash bin/install-agent-clis.sh --install obsidian-mcp"
+            ),
+            "alt_install_cmd": 'POST /api/clis/install {"cli":"obsidian-mcp"}',
             "download_url": "https://obsidian.md",
             "login_cmd": "Configured automatically via Assimilis",
             "auth_check": lambda: mcp_script.is_file(),
@@ -305,8 +378,12 @@ def _cli_specs() -> list[dict[str, Any]]:
             "bins": ["obsidian"],
             "custom_detect": _find_obsidian_bin,
             "bundled_in_repo": False,
-            "can_auto_install": True,
-            "install_cmd": "bash bin/install-agent-clis.sh --install obsidian",
+            "can_auto_install": not is_win,
+            "install_cmd": (
+                "Download Obsidian from https://obsidian.md/download"
+                if is_win
+                else "bash bin/install-agent-clis.sh --install obsidian"
+            ),
             "alt_install_cmd": "Download Obsidian from https://obsidian.md/download",
             "download_url": "https://obsidian.md/download",
             "login_cmd": "Open your Assimilis vault in Obsidian Desktop",
@@ -379,26 +456,47 @@ def list_clis() -> dict[str, Any]:
 
 def _install_command_for(cli_id: str) -> list[str] | None:
     """Strict whitelist of safe official install commands per CLI id."""
-    npm = shutil.which("npm")
+    is_win = os.name == "nt"
+    npm = shutil.which("npm.cmd" if is_win else "npm") or shutil.which("npm")
     if cli_id == "claude":
         if npm:
             return [npm, "install", "-g", "@anthropic-ai/claude-code"]
-        return ["bash", "-lc", "curl -fsSL https://claude.ai/install.sh | bash"]
+        return None if is_win else ["bash", "-lc", "curl -fsSL https://claude.ai/install.sh | bash"]
     if cli_id == "codex":
         if npm:
             return [npm, "install", "-g", "@openai/codex"]
         return None
     if cli_id == "opencode":
+        if is_win:
+            builder = _REPO_ROOT / "scripts" / "build_components.py"
+            if builder.is_file():
+                return [sys.executable, str(builder), "--only", "opencode"]
+            if npm:
+                return [npm, "install", "-g", "opencode-ai"]
+            return None
         script = _REPO_ROOT / "bin" / "install-agent-clis.sh"
         if script.is_file():
             return ["bash", str(script), "--install", "opencode"]
         return ["bash", "-lc", "curl -fsSL https://opencode.ai/install | bash"]
     if cli_id == "antigravity":
+        if is_win:
+            return [
+                sys.executable,
+                "-c",
+                (
+                    f"import sys; sys.path.insert(0, {str(_REPO_ROOT / 'server')!r}); "
+                    "from api.antigravity_stream import _find_or_provision_antigravity_bin; "
+                    "p = _find_or_provision_antigravity_bin(); "
+                    "assert p, 'Antigravity CLI download failed'; print('Installed:', p)"
+                ),
+            ]
         script = _REPO_ROOT / "bin" / "install-agent-clis.sh"
         if script.is_file():
             return ["bash", str(script), "--install", "antigravity"]
         return None
     if cli_id in ("obsidian", "obsidian-mcp"):
+        if is_win:
+            return None
         script = _REPO_ROOT / "bin" / "install-agent-clis.sh"
         if script.is_file():
             return ["bash", str(script), "--install", cli_id]

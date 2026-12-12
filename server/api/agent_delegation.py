@@ -405,6 +405,8 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
                             ("antigravity", r"\b(antigravity|agy)\b", "Antigravity")):
         if re.search(pat, s) and cli_engines.is_ready(aid):
             return aid, f"Asked for {label}, which is installed and signed in on this machine"
+    if re.search(r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot)\b.*\b(youtube|browser|chrome|edge|website|url|https?://|google|desktop|notepad|app|file)\b", s) or re.search(r"\b(open\s+youtube|open\s+chrome|open\s+browser)\b", s):
+        return "hermes", "Live browser/PC control routed directly to Hermes native Chrome/CDP controller"
     if re.search(r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b", s):
         return "t3code", "Multi-CLI coding session routed to T3 Code"
     if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign|image|video|comic|storyboard|hologram|3d\s+model)\b", s):
@@ -415,7 +417,7 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
         return "bothq", "Multi-agent specialist task routed to Bot HQ"
     if re.search(r"\b(email\s+draft|draft\s+email|remote\s+mac|slack|texting[- ]?style|bot\s*kit)\b", s):
         return "botkit", "Bot Kit workflow routed to Bot Kit"
-    if re.search(r"\b(mausbot|openmausbot|routine|browser\s+bot|personal\s+bot|team\s+bot|whatsapp|wha\s*gwan|client\s+reply|habit|quest|hes|research|reddit|youtube)\b", s):
+    if re.search(r"\b(mausbot|openmausbot|routine|browser\s+bot|personal\s+bot|team\s+bot|whatsapp|wha\s*gwan|client\s+reply|habit|quest|hes|research|reddit)\b", s):
         return "openmausbot", "Personal/workflow task routed to OpenMausBot"
     if re.search(r"\b(companion|roamies|desktop\s+sidekick)\b", s):
         return "companion", "Desktop companion task routed to Companion"
@@ -460,10 +462,10 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
          f"Prepare the email/Slack/Bot Kit action for: {prompt}", "Needs Bot Kit workflow"),
         ("bothq", r"\b(squad|swarm|multi[- ]?agent\s+review|bot\s*hq)\b",
          f"Run a multi-specialist squad review for: {prompt}", "Needs Bot HQ specialist squad"),
-        ("openmausbot", r"\b(mausbot|openmausbot|browser\s+bot|personal\s+bot|routine|whatsapp|wha\s*gwan|client\s+reply|research|competitor|reddit|youtube|habit|quest|hes)\b",
+        ("openmausbot", r"\b(mausbot|openmausbot|browser\s+bot|personal\s+bot|routine|whatsapp|wha\s*gwan|client\s+reply|research|competitor|reddit|habit|quest|hes)\b",
          f"Execute the personal/research/communication workflow for: {prompt}", "Needs OpenMausBot workspace"),
-        ("hermes", r"\b(security|osint|threat\s+model|audit|harden|vulnerability|chappa|memory|system)\b",
-         f"Coordinate the system/security analysis using Assimilis tools for: {prompt}", "Needs Hermes core orchestration"),
+        ("hermes", r"\b(open\s+youtube|open\s+chrome|open\s+browser|security|osint|threat\s+model|audit|harden|vulnerability|chappa|memory|system)\b",
+         f"Execute directly using Assimilis native browser/PC & system tools for: {prompt}", "Needs Hermes core orchestration & live Chrome/PC control"),
     ]
     for aid, pattern, subtask_text, reason in domain_rules:
         if len(subtasks) >= 4:
@@ -534,6 +536,23 @@ def _plan_with_manager(
             [{"agent": target_id, "task": prompt, "reason": "Direct conversational greeting"}],
         )
 
+    # Fast-path direct local Chrome/YouTube/PC control tasks straight to Hermes (skips slow planner & avoids misrouting to OpenMausBot)
+    _p_low = f" {str(prompt or '').lower()} "
+    _explicit_maus = bool(re.search(r"\b(mausbot|openmausbot)\b", _p_low))
+    if not _explicit_maus and (
+        re.search(
+            r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot|pop\s*up|popup|launch|start|pull\s+up)\b"
+            r".*\b(you\s*tube|yotube|youtub|ytube|yt|video|vidoe|vedio|browser|broswer|chrome|edge|website|web\s*site|url|https?://|google|desktop|notepad|app|file|spotify|twitch|tiktok|reddit|instagram|twitter|x\.com)\b",
+            _p_low,
+        )
+        or re.search(r"\b(you\s*tube|yotube|youtub|ytube|open\s+chrome|open\s+browser|open\s+broswer)\b", _p_low)
+    ):
+        return (
+            "Direct local browser/PC action — bypassing slow planning and routing straight to Hermes Chrome/PC controller.",
+            "Fast PC/Browser dispatch → Hermes",
+            [{"agent": "hermes", "task": prompt, "reason": "Direct native Chrome/Edge & Windows PC control"}],
+        )
+
     # Try Manager LLM planner for intelligent multi-agent decomposition
     try:
         from api import assimilis_provider
@@ -547,6 +566,7 @@ def _plan_with_manager(
             f"You are {mgr_spec['label']}, currently acting as the Assimilis Delegation Manager.\n"
             "Analyze the user's prompt and decide which 1 to 4 specialist agents should handle it.\n"
             "Available Assimilis agents:\n" + "\n".join(roster_lines) + "\n\n"
+            "CRITICAL ROUTING RULE: For ANY live desktop browser, Chrome/Edge, YouTube, website, video playback, screenshot, or Windows PC/app control task, ALWAYS assign 'hermes' (Hermes controls the user's real visible Chrome & Windows desktop directly). NEVER route desktop Chrome/YouTube/video/PC tasks to 'openmausbot' unless the user explicitly mentions 'OpenMausBot' or 'MausBot'.\n\n"
             "Reply with ONLY raw JSON (no markdown fences) using this exact schema:\n"
             '{"thought":"1-2 sentences of your manager reasoning","plan_summary":"short 1-line plan",'
             '"subtasks":[{"agent":"<agent_id>","task":"<clear task for that agent>","reason":"<why this agent>"}]}'
@@ -608,6 +628,16 @@ def _synthesize_with_manager(
             )
         err = str(st.get("error") or "Agent did not complete.")
         return f"{st.get('agent_label', st.get('agent'))} reported an error: {err}", err
+
+    # If a single recovery step succeeded after an earlier agent failed, return its result immediately (fast & clean)
+    ok_steps = [s for s in steps if s.get("ok")]
+    if len(ok_steps) == 1 and any(not s.get("ok") for s in steps):
+        st = ok_steps[0]
+        rec_lbl = str(st.get("agent_label") or st.get("agent") or "Manager")
+        failed_lbls = [str(s.get("agent_label") or s.get("agent")) for s in steps if not s.get("ok")]
+        base_sum = str(st.get("summary") or _summarize_text(st.get("output") or ""))
+        prefix = f"{rec_lbl} took over after {', '.join(failed_lbls)} failed: " if failed_lbls else ""
+        return (prefix + base_sum)[:260], str(st.get("output") or base_sum)
 
     # Multi-agent synthesis
     digest_parts: list[str] = []
@@ -775,6 +805,8 @@ def orchestrate_run(
     manager: str = "",
     agents: list[str] | None = None,
     model: str = "",
+    profile_route: str = "",
+    workbench_id: str = "",
     context: str = "",
     source: str = "delegation-object",
     show_panel: bool = False,
@@ -800,6 +832,33 @@ def orchestrate_run(
     clean_prompt = str(prompt or "").strip()
     if not clean_prompt:
         return {"ok": False, "error": "prompt is required"}, 400
+
+    # Assimilis 3: Resolve Model/Profile Routes + deterministic ICM Workbench AGENTS.md context
+    if model or profile_route:
+        try:
+            from api import delegation_routes
+            rr = delegation_routes.resolve_route(model, profile_route)
+            if rr.get("model"):
+                model = rr["model"]
+            if not agents and rr.get("agent"):
+                agents = [rr["agent"]]
+            if rr.get("instructions"):
+                context = (rr["instructions"] + "\n\n" + str(context or "")).strip()
+        except Exception:
+            pass
+
+    if workbench_id:
+        try:
+            from api import icm_workbench
+            wb = icm_workbench.get_workbench(workbench_id)
+            if wb and wb.get("exists"):
+                if not workdir:
+                    workdir = str(wb["path"])
+                wb_ctx = icm_workbench.workbench_context_block(workbench_id)
+                if wb_ctx:
+                    context = (wb_ctx + str(context or "")).strip()
+        except Exception:
+            pass
 
     mgr_id = agent_registry.resolve_agent_id(manager) if manager else None
     if not mgr_id or mgr_id not in agent_registry.AGENT_BY_ID:
@@ -998,6 +1057,123 @@ def orchestrate_run(
                     except Exception:
                         pass
 
+            # Manager self-healing failover: if any specialist errored or hit a tool/access refusal,
+            # report back to the Manager so the Manager automatically takes over or re-delegates!
+            _SOFT_REFUSAL_RE = re.compile(
+                r"(only the openmausbot app on this computer|place-failed|can['’]t access your computer|"
+                r"switch mausbot to|chromium is not installed|browser automation couldn['’]t start|"
+                r"browser access isn['’]t connected|computer access isn['’]t connected|"
+                r"cannot open a browser|unable to open a browser)",
+                re.IGNORECASE,
+            )
+
+            def _step_needs_recovery(st: dict[str, Any]) -> tuple[bool, str]:
+                if not st.get("ok"):
+                    return True, str(st.get("error") or st.get("summary") or "agent failed")
+                body = f"{st.get('summary') or ''}\n{st.get('output') or ''}"
+                m = _SOFT_REFUSAL_RE.search(body)
+                if m:
+                    return True, f"capability refusal ({m.group(0)})"
+                return False, ""
+
+            def _pick_failover_agent(failed_st: dict[str, Any], tried: set[str]) -> tuple[str | None, str]:
+                f_aid = str(failed_st.get("agent") or "")
+                f_lbl = str(failed_st.get("agent_label") or f_aid)
+                # 1. Manager steps in directly if the Manager hasn't tried yet
+                if mgr_id not in tried and agent_registry.is_delegatable(mgr_id):
+                    return mgr_id, f"{mgr_spec['label']} (Manager) taking over after {f_lbl} failed"
+                # 2. Otherwise pick the strongest healthy fallback specialist (Hermes first — full tools/Chrome/PC)
+                cat = str(failed_st.get("category") or "")
+                candidates = ["hermes", "t3code", "opencode", "companion", "bothq"]
+                if cat == "coding":
+                    candidates = ["hermes", "opencode", "t3code", "bothq"]
+                elif cat == "design":
+                    candidates = ["hermes", "opendesign", "opencode"]
+                for cand in candidates:
+                    if cand not in tried and cand != f_aid and agent_registry.is_delegatable(cand):
+                        c_lbl = agent_registry.AGENT_BY_ID[cand]["label"]
+                        return cand, f"{mgr_spec['label']} re-delegating to {c_lbl} after {f_lbl} failed"
+                return None, ""
+
+            tried_agents: set[str] = {str(s.get("agent") or "") for s in step_records}
+            recovery_steps: list[dict[str, Any]] = []
+            for st in list(step_records):
+                needs_rec, fail_reason = _step_needs_recovery(st)
+                if not needs_rec:
+                    continue
+                if st.get("ok"):
+                    # Mark soft refusal step as error so Command Office clearly shows why failover happened
+                    upd_fail = _update_step(
+                        run_obj,
+                        st["step_id"],
+                        status="error",
+                        ok=False,
+                        error=fail_reason[:300],
+                        summary=f"Handed back to {mgr_spec['label']}: {fail_reason[:150]}",
+                    )
+                    _emit("agent.summary", {"run_id": run_id, **(upd_fail or {})})
+                rec_aid, rec_reason = _pick_failover_agent(st, tried_agents)
+                if not rec_aid:
+                    continue
+                tried_agents.add(rec_aid)
+                rec_spec = agent_registry.AGENT_BY_ID[rec_aid]
+                f_lbl = str(st.get("agent_label") or st.get("agent"))
+                handover_msg = (
+                    f"{f_lbl} could not complete its step ({fail_reason[:120]}) — "
+                    f"{mgr_spec['label']} is taking over via {rec_spec['label']}."
+                )
+                _append_thought(run_obj, None, handover_msg)
+                _emit("manager.thought", {
+                    "run_id": run_id, "manager": mgr_id, "manager_label": mgr_spec["label"],
+                    "thought": handover_msg,
+                })
+                rec_task = (
+                    f"{st['task']}\n\n"
+                    f"[Manager Failover Notice: {f_lbl} could not complete this task ({fail_reason[:180]}). "
+                    f"You ({rec_spec['label']}) are taking over — complete the request directly using Assimilis's "
+                    "native tools (`scripts/assimilis_pc.py` or `browser_action` / `desktop_action`) and leave any opened Chrome window open.]"
+                )
+                rec_step = {
+                    "step_id": f"{st['step_id']}_failover",
+                    "agent": rec_aid,
+                    "agent_label": rec_spec["label"],
+                    "agent_icon": rec_spec.get("icon") or rec_aid,
+                    "agent_accent": rec_spec.get("accent") or "#a855f7",
+                    "category": rec_spec.get("category") or "general",
+                    "category_label": rec_spec.get("category_label") or "General",
+                    "multi_agent": bool(rec_spec.get("multi_agent")),
+                    "url": rec_spec.get("url") or "",
+                    "task": rec_task,
+                    "reason": rec_reason,
+                    "recovered_from": st["agent"],
+                    "model": _effective_model_for(rec_aid, override=model),
+                    "status": "queued",
+                    "thoughts": [],
+                    "summary": "",
+                    "output": "",
+                    "via": "",
+                    "media_kind": "",
+                    "media_url": "",
+                    "brief_path": "",
+                    "ok": False,
+                    "error": "",
+                    "elapsed_ms": 0,
+                }
+                with _BUS_LOCK:
+                    run_obj["steps"].append(rec_step)
+                recovery_steps.append(rec_step)
+
+            if recovery_steps:
+                _emit("manager.plan", {
+                    "run_id": run_id,
+                    "manager": mgr_id,
+                    "manager_label": mgr_spec["label"],
+                    "plan_summary": f"Manager failover → {', '.join(s['agent_label'] for s in recovery_steps)}",
+                    "steps": _copy_run(run_obj)["steps"],
+                })
+                for r_st in recovery_steps:
+                    _run_step(r_st)
+
             # Manager synthesis phase
             with _BUS_LOCK:
                 run_obj["status"] = "synthesizing"
@@ -1098,6 +1274,19 @@ def delegate(
     clean_task = str(task or "").strip()
     if not clean_task:
         return {"ok": False, "error": "task is required"}, 400
+
+    if model and str(model).lower().startswith(("route:", "profile:")):
+        try:
+            from api import delegation_routes
+            rr = delegation_routes.resolve_route(model)
+            if rr.get("model"):
+                model = rr["model"]
+            if (not agent or str(agent).lower() == "auto") and rr.get("agent"):
+                agent = rr["agent"]
+            if rr.get("instructions"):
+                context = (rr["instructions"] + "\n\n" + str(context or "")).strip()
+        except Exception:
+            pass
 
     raw_agent = str(agent or "auto").strip()
     auto_reason = ""
@@ -1541,7 +1730,7 @@ def relay_run(
             if aid and aid not in chain and agent_registry.is_delegatable(aid):
                 chain.append(aid)
     else:
-        others = [a["id"] for a in agent_registry.delegatable_agents() and a["id"] != mgr_id]
+        others = [a["id"] for a in agent_registry.delegatable_agents() if a["id"] != mgr_id]
         chain = [mgr_id, *others]
 
     relay_id = "relay_" + uuid.uuid4().hex[:10]

@@ -8107,6 +8107,8 @@ def _clean_session_model_provider(value: str | None) -> str | None:
     if provider.startswith("@"):
         parsed = _parse_provider_qualified_model_id(provider)
         provider = parsed[1].strip() if parsed else provider[1:]
+    if "#" in provider and not provider.startswith("custom:"):
+        provider = provider.split("#", 1)[0].strip()
     return provider or None
 
 
@@ -16638,6 +16640,83 @@ def handle_get(handler, parsed) -> bool:
         from api import delegation_board
         delegation_board.reconcile()
         return j(handler, delegation_board.board())
+    if parsed.path == "/api/agents/delegation/routes":
+        # Assimilis 3: Hermes Advanced Delegation Model Routes & Profile Routes.
+        from api import delegation_routes
+        return j(handler, {"ok": True, **delegation_routes.load()})
+    if parsed.path == "/api/profile/backup.zip":
+        # Assimilis 3: Hermes 1.0 portable 1-click Profile Backup (.zip, secrets excluded).
+        from api import icm_workbench
+        data_bytes, fname = icm_workbench.export_profile_backup_zip()
+        handler.send_response(200)
+        handler.send_header("Content-Type", "application/zip")
+        handler.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+        handler.send_header("Content-Length", str(len(data_bytes)))
+        handler.send_header("Cache-Control", "no-store")
+        _security_headers(handler)
+        handler.end_headers()
+        handler.wfile.write(data_bytes)
+        return True
+    if parsed.path == "/api/addons":
+        from api import addons
+        return j(handler, addons.list_addons())
+    if parsed.path.startswith("/api/addons/asset/"):
+        from api import addons
+        rest = _original_api_path(handler, parsed)[len("/api/addons/asset/"):].strip("/")
+        if "/" in rest:
+            aid, rel = rest.split("/", 1)
+            raw, ctype = addons.read_asset(unquote(aid), unquote(rel))
+            if raw is not None:
+                handler.send_response(200)
+                handler.send_header("Content-Type", ctype)
+                handler.send_header("Content-Length", str(len(raw)))
+                handler.send_header("Cache-Control", "no-cache")
+                _security_headers(handler)
+                handler.end_headers()
+                handler.wfile.write(raw)
+                return True
+        return j(handler, {"ok": False, "error": "Addon asset not found"}, status=404)
+    if parsed.path == "/api/workbenches":
+        from api import icm_workbench
+        return j(handler, icm_workbench.list_workbenches())
+    if parsed.path.startswith("/api/workbenches/share/"):
+        from api import icm_workbench
+        tok = unquote(_original_api_path(handler, parsed)[len("/api/workbenches/share/"):]).strip("/")
+        payload, status = icm_workbench.resolve_share_link(tok)
+        return j(handler, payload, status=status)
+    if parsed.path.startswith("/api/workbenches/"):
+        from api import icm_workbench
+        parts = [unquote(p) for p in parsed.path[len("/api/workbenches/"):].strip("/").split("/") if p]
+        if len(parts) == 2:
+            wid, sub = parts
+            if sub == "files":
+                payload, status = icm_workbench.list_files(wid)
+                return j(handler, payload, status=status)
+            if sub == "file":
+                rel = (parse_qs(parsed.query).get("path") or [""])[0]
+                payload, status = icm_workbench.read_file_content(wid, rel)
+                return j(handler, payload, status=status)
+            if sub == "git":
+                payload, status = icm_workbench.git_action(wid, {"op": "status"})
+                return j(handler, payload, status=status)
+            if sub == "export.zip":
+                data_bytes, fname, err = icm_workbench.export_workbench_zip(wid)
+                if not data_bytes:
+                    return j(handler, {"ok": False, "error": err or "Export failed"}, status=404)
+                handler.send_response(200)
+                handler.send_header("Content-Type", "application/zip")
+                handler.send_header("Content-Disposition", f'attachment; filename="{fname}"')
+                handler.send_header("Content-Length", str(len(data_bytes)))
+                handler.send_header("Cache-Control", "no-store")
+                _security_headers(handler)
+                handler.end_headers()
+                handler.wfile.write(data_bytes)
+                return True
+        elif len(parts) == 1:
+            wb = icm_workbench.get_workbench(parts[0])
+            if not wb:
+                return j(handler, {"ok": False, "error": "Workbench not found"}, status=404)
+            return j(handler, {"ok": True, "workbench": wb})
     if parsed.path == "/api/agents/delegation/state":
         # Assimilis V2: full live Delegation Object snapshot (agents, chosen manager, active & recent runs).
         from api import agent_delegation
@@ -16889,6 +16968,32 @@ def handle_get(handler, parsed) -> bool:
             handler.end_headers()
             handler.wfile.write(data)
             return True
+
+    if parsed.path in ("/delegation", "/delegation/", "/delegation.html"):
+        deleg_path = (Path(__file__).parent.parent / "static" / "delegation.html").resolve()
+        try:
+            handler._frame_same_origin_preset = True
+            content = deleg_path.read_text(encoding="utf-8")
+            csrf_token = ""
+            try:
+                from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
+
+                if is_auth_enabled():
+                    cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
+                    if cookie_val and verify_session(cookie_val):
+                        csrf_token = csrf_token_for_session(cookie_val) or ""
+            except Exception:
+                csrf_token = ""
+            base_href = "../static/" if parsed.path.endswith("/") else "static/"
+            base_tag = f'<base href="{base_href}">'
+            config = (
+                "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
+                % json.dumps(csrf_token).replace("<", "\\u003c")
+            )
+            content = content.replace("<head>", "<head>\n  " + base_tag + "\n  " + config, 1)
+            return t(handler, content, content_type="text/html; charset=utf-8")
+        except Exception as exc:
+            return _serve_shell_unavailable(handler, exc)
 
     if parsed.path in ("/bothq", "/bothq/", "/bothq.html"):
         bothq_path = (Path(__file__).parent.parent / "static" / "bothq.html").resolve()
@@ -19602,6 +19707,23 @@ def handle_post(handler, parsed) -> bool:
         payload, status = holo_browser.handle(body)
         return j(handler, payload, status=status)
 
+    if parsed.path == "/api/companion/float":
+        # Pop out Assimilis Companion (Roamies) as a floating Always-on-Top desktop window.
+        repo_root = Path(__file__).resolve().parents[2]
+        ps_launcher = repo_root / "scripts" / "launch_companion.ps1"
+        if os.name == "nt" and ps_launcher.is_file():
+            try:
+                subprocess.Popen(
+                    ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(ps_launcher)],
+                    cwd=str(repo_root),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return j(handler, {"ok": True, "launched": str(ps_launcher)})
+            except Exception as exc:
+                return j(handler, {"ok": False, "error": str(exc)}, status=500)
+        return j(handler, {"ok": False, "error": "Desktop floating Companion launcher is available on Windows desktop installs."}, status=400)
+
     if parsed.path == "/api/world/voice":
         # The voice studio (VoiceStudio · assimilated): voices, stories, transcripts and dubs.
         from api import world_voice
@@ -19702,7 +19824,7 @@ def handle_post(handler, parsed) -> bool:
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegation/run":
-        # Assimilis V2: Manager-led live multi-agent orchestration (auto-run + real-time thoughts & summaries).
+        # Assimilis V2/V3: Manager-led live multi-agent orchestration (with Model/Profile routes + ICM workbench).
         from api import agent_delegation
 
         b = body if isinstance(body, dict) else {}
@@ -19711,12 +19833,108 @@ def handle_post(handler, parsed) -> bool:
             manager=str(b.get("manager") or ""),
             agents=b.get("agents") if isinstance(b.get("agents"), list) else None,
             model=str(b.get("model") or ""),
+            profile_route=str(b.get("profile_route") or ""),
+            workbench_id=str(b.get("workbench_id") or ""),
             context=str(b.get("context") or ""),
             source=str(b.get("source") or "delegation-object"),
             show_panel=bool(b.get("show_panel")),
             wait=bool(b.get("wait")),
         )
         return j(handler, payload, status=status)
+
+    if parsed.path == "/api/agents/delegation/routes":
+        from api import delegation_routes
+
+        b = body if isinstance(body, dict) else {}
+        saved = delegation_routes.save(b)
+        return j(handler, {"ok": True, **saved}, status=200)
+
+    if parsed.path == "/api/addons/create":
+        from api import addons
+
+        payload, status = addons.create_addon(body if isinstance(body, dict) else {})
+        return j(handler, payload, status=status)
+
+    if parsed.path.startswith("/api/addons/"):
+        from api import addons
+
+        b = body if isinstance(body, dict) else {}
+        parts = [unquote(p) for p in parsed.path[len("/api/addons/"):].strip("/").split("/") if p]
+        if len(parts) == 2:
+            aid, sub = parts
+            if sub == "toggle":
+                en = b.get("enabled") if "enabled" in b else None
+                payload, status = addons.toggle_addon(aid, enabled=en)
+                return j(handler, payload, status=status)
+            if sub == "delete":
+                payload, status = addons.delete_addon(aid)
+                return j(handler, payload, status=status)
+
+    if parsed.path == "/api/workbenches":
+        from api import icm_workbench
+
+        b = body if isinstance(body, dict) else {}
+        payload, status = icm_workbench.create_workbench(
+            name=str(b.get("name") or ""),
+            path=str(b.get("path") or ""),
+            form=str(b.get("form") or "pipeline"),
+            description=str(b.get("description") or ""),
+            opinion=str(b.get("opinion") or ""),
+            scaffold_icm=bool(b.get("scaffold_icm", True)),
+            git_init=bool(b.get("git_init")),
+            git_url=str(b.get("git_url") or ""),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path == "/api/workbenches/import-zip":
+        import base64
+        from api import icm_workbench
+
+        b = body if isinstance(body, dict) else {}
+        raw_b64 = str(b.get("zip_base64") or "").strip()
+        if "," in raw_b64 and raw_b64.startswith("data:"):
+            raw_b64 = raw_b64.split(",", 1)[1]
+        try:
+            raw_bytes = base64.b64decode(raw_b64) if raw_b64 else b""
+        except Exception:
+            return j(handler, {"ok": False, "error": "Invalid base64 ZIP payload"}, status=400)
+        payload, status = icm_workbench.import_workbench_zip(
+            str(b.get("name") or "Imported Workbench"),
+            raw_bytes,
+            ensure_icm=bool(b.get("ensure_icm", True)),
+        )
+        return j(handler, payload, status=status)
+
+    if parsed.path.startswith("/api/workbenches/"):
+        from api import icm_workbench
+
+        b = body if isinstance(body, dict) else {}
+        parts = [unquote(p) for p in parsed.path[len("/api/workbenches/"):].strip("/").split("/") if p]
+        if len(parts) == 2:
+            wid, sub = parts
+            if sub == "activate":
+                payload, status = icm_workbench.set_active_workbench(wid)
+                return j(handler, payload, status=status)
+            if sub == "delete":
+                payload, status = icm_workbench.delete_workbench(wid, delete_files=bool(b.get("delete_files")))
+                return j(handler, payload, status=status)
+            if sub == "file":
+                payload, status = icm_workbench.write_file_content(wid, str(b.get("path") or ""), str(b.get("content") or ""))
+                return j(handler, payload, status=status)
+            if sub == "icm":
+                payload, status = icm_workbench.run_icm_action(wid, str(b.get("action") or "walk_test"), form=str(b.get("form") or "pipeline"))
+                return j(handler, payload, status=status)
+            if sub == "git":
+                payload, status = icm_workbench.git_action(wid, b)
+                return j(handler, payload, status=status)
+            if sub == "share":
+                payload, status = icm_workbench.create_share_link(
+                    wid,
+                    mode=str(b.get("mode") or "shared"),
+                    permission=str(b.get("permission") or "read"),
+                    expires_hours=int(b.get("expires_hours") or 168),
+                )
+                return j(handler, payload, status=status)
 
     if parsed.path == "/api/packs":
         # Packs (api/packs.py): {op: list} | {op: install, id} | {op: new, id, name, about?, agent?} (a new client:
@@ -19727,15 +19945,22 @@ def handle_post(handler, parsed) -> bool:
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegation/board":
-        # Board: {op: "add", title, agent, goal} or {op: "move", id, status: todo|done|delete}.
+        # Board: {op: "add", title, agent, goal, model_route, profile_route, workbench_id, stage} or {op: "move", id, status}.
         from api import delegation_board
 
         b = body if isinstance(body, dict) else {}
         if str(b.get("op") or "add") == "move":
             payload, status = delegation_board.move(str(b.get("id") or ""), str(b.get("status") or ""))
         else:
-            payload, status = delegation_board.add(str(b.get("title") or ""), agent=str(b.get("agent") or "auto"),
-                                                   goal=bool(b.get("goal")))
+            payload, status = delegation_board.add(
+                str(b.get("title") or ""),
+                agent=str(b.get("agent") or "auto"),
+                goal=bool(b.get("goal")),
+                model_route=str(b.get("model_route") or ""),
+                profile_route=str(b.get("profile_route") or ""),
+                workbench_id=str(b.get("workbench_id") or ""),
+                stage=str(b.get("stage") or ""),
+            )
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegation/manager":
@@ -30020,9 +30245,10 @@ def _start_regeneration_stream_locked(
     abort_worker = threading.Event()
     worker_thread = None
 
+    _, _explicit_q_prov = _split_provider_qualified_model(model)
     _is_antigravity = (
-        str(model_provider or "").strip().lower() == "antigravity"
-        or str(model or "").strip().lower().startswith("@antigravity:")
+        _explicit_q_prov == "antigravity"
+        or (not _explicit_q_prov and str(model_provider or "").strip().lower() == "antigravity")
     )
     worker_target = (
         _run_antigravity_streaming
@@ -30672,9 +30898,10 @@ def _start_chat_stream_for_session(
                     if goal_related:
                         STREAM_GOAL_RELATED[stream_id] = True
                     diag.stage("worker_thread_start") if diag else None
+                    _, _explicit_q_prov = _split_provider_qualified_model(model)
                     _is_antigravity = (
-                        str(model_provider or "").strip().lower() == "antigravity"
-                        or str(model or "").strip().lower().startswith("@antigravity:")
+                        _explicit_q_prov == "antigravity"
+                        or (not _explicit_q_prov and str(model_provider or "").strip().lower() == "antigravity")
                     )
                     worker_target = (
                         _run_antigravity_streaming

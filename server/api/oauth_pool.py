@@ -194,22 +194,39 @@ def _write_auth(data: dict[str, Any], home: Path | None = None) -> None:
 
 
 def _ensure_primary_antigravity_synced(auth: dict[str, Any], home: Path) -> bool:
-    """Import the host's primary `~/.gemini/antigravity-cli/antigravity-oauth-token` into
-    `credential_pool.antigravity` if not already tracked, without overwriting extra accounts."""
+    """Import the host's primary Antigravity CLI account (Linux `antigravity-oauth-token` or
+    Windows/macOS `~/.gemini/google_accounts.json`) into `credential_pool.antigravity`
+    if not already tracked, without overwriting extra accounts."""
     token_file = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
-    if not token_file.exists():
-        return False
-    try:
-        raw = json.loads(token_file.read_text(encoding="utf-8"))
-    except Exception:
-        return False
-    tok = raw.get("token") if isinstance(raw.get("token"), dict) else {}
-    access = str(tok.get("access_token") or "").strip()
-    refresh = str(tok.get("refresh_token") or "").strip()
-    id_token = str(raw.get("id_token") or "").strip()
-    if not (access or refresh or id_token):
-        return False
-    email = _extract_email({"id_token": id_token, "access_token": access})
+    access = ""
+    refresh = ""
+    id_token = ""
+    expiry = ""
+    email = ""
+    if token_file.exists():
+        try:
+            raw = json.loads(token_file.read_text(encoding="utf-8"))
+        except Exception:
+            return False
+        tok = raw.get("token") if isinstance(raw.get("token"), dict) else {}
+        access = str(tok.get("access_token") or "").strip()
+        refresh = str(tok.get("refresh_token") or "").strip()
+        id_token = str(raw.get("id_token") or "").strip()
+        expiry = tok.get("expiry") or ""
+        if not (access or refresh or id_token):
+            return False
+        email = _extract_email({"id_token": id_token, "access_token": access})
+    else:
+        gacct = Path.home() / ".gemini" / "google_accounts.json"
+        if not gacct.is_file():
+            return False
+        try:
+            gdata = json.loads(gacct.read_text(encoding="utf-8"))
+            email = str((gdata or {}).get("active") or "").strip()
+        except Exception:
+            email = ""
+        if not email:
+            return False
     pool = auth.setdefault("credential_pool", {})
     entries = pool.setdefault("antigravity", [])
     if not isinstance(entries, list):
@@ -227,8 +244,8 @@ def _ensure_primary_antigravity_synced(auth: dict[str, Any], home: Path) -> bool
                 e["id_token"] = id_token
             if email and not e.get("email"):
                 e["email"] = email
-            if tok.get("expiry") and not e.get("expiry"):
-                e["expiry"] = tok["expiry"]
+            if expiry and not e.get("expiry"):
+                e["expiry"] = expiry
             return False
     entries.insert(0, {
         "id": "agy-primary",
@@ -240,7 +257,7 @@ def _ensure_primary_antigravity_synced(auth: dict[str, Any], home: Path) -> bool
         "access_token": access,
         "refresh_token": refresh,
         "id_token": id_token,
-        "expiry": tok.get("expiry") or "",
+        "expiry": expiry,
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
     })
@@ -264,7 +281,7 @@ def _account_status(entry: dict[str, Any], acct_meta: dict[str, Any]) -> tuple[s
         or entry.get("refresh_token")
         or entry.get("api_key")
         or entry.get("token")
-        or entry.get("source") == "claude_code_linked"
+        or entry.get("source") in ("claude_code_linked", "host_cli_primary")
     )
     if not has_secret:
         return "auth_error", "No credential token stored"

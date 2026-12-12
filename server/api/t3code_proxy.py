@@ -436,6 +436,13 @@ def _proxy_websocket(handler, target: str) -> bool:
 
 
 def _unavailable_page(reason: str) -> bytes:
+    try:
+        from api.component_build_status import building_page_if_active
+        building = building_page_if_active("t3code", "T3 Code")
+        if building is not None:
+            return building
+    except Exception:
+        pass
     safe = _html.escape(reason or "T3 Code is not running yet.")
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"

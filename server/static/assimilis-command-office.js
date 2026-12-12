@@ -1155,11 +1155,16 @@
     const canvas = inst.canvas;
     if (!canvas || !canvas.isConnected) return;
     const rect = canvas.getBoundingClientRect();
-    if (rect.width < 20 || rect.height < 20) return;
+    const wrap = inst.stageWrap || canvas.parentElement;
+    const w = canvas.clientWidth || (wrap && wrap.clientWidth) || rect.width;
+    const h = canvas.clientHeight || (wrap && wrap.clientHeight) || rect.height;
+    if (w < 20 || h < 20) return;
+    inst.layoutW = w;
+    inst.layoutH = h;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const pw = Math.round(rect.width * dpr);
-    const ph = Math.round(rect.height * dpr);
+    const pw = Math.round(w * dpr);
+    const ph = Math.round(h * dpr);
     if (canvas.width !== pw || canvas.height !== ph) {
       canvas.width = pw;
       canvas.height = ph;
@@ -1169,8 +1174,6 @@
     if (!ctx) return;
     ctx.save();
     ctx.scale(dpr, dpr);
-    const w = rect.width;
-    const h = rect.height;
     ctx.clearRect(0, 0, w, h);
 
     // Smooth camera damping
@@ -2307,8 +2310,11 @@
 
     function hitTest(clientX, clientY) {
       const r = canvas.getBoundingClientRect();
-      const x = clientX - r.left;
-      const y = clientY - r.top;
+      if (r.width <= 0 || r.height <= 0) return null;
+      const sx = (inst.layoutW || canvas.clientWidth || r.width) / r.width;
+      const sy = (inst.layoutH || canvas.clientHeight || r.height) / r.height;
+      const x = (clientX - r.left) * sx;
+      const y = (clientY - r.top) * sy;
       let best = null;
       let bestD = Infinity;
       for (const h of inst.hitTargets || []) {
@@ -2749,17 +2755,30 @@
     };
     window.addEventListener('keydown', onKeydown);
 
+    let resizeObs = null;
+    if (typeof ResizeObserver === 'function' && stageWrap) {
+      resizeObs = new ResizeObserver(() => {
+        if (root.isConnected && !document.hidden) drawScene(inst, performance.now());
+      });
+      resizeObs.observe(stageWrap);
+    }
+
     inst.cleanup = () => {
       if (inst.rafId) cancelAnimationFrame(inst.rafId);
+      if (resizeObs) resizeObs.disconnect();
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('keydown', onKeydown);
     };
 
-    // RAF Animation Loop (strictly pauses when hidden or detached; static under reduced motion)
+    // RAF Animation Loop (strictly pauses when hidden or detached; static under reduced motion once laid out)
+    let layoutRetries = 0;
     function loop(nowMs) {
       if (!root.isConnected) { unmount(id); return; }
       if (!document.hidden) drawScene(inst, nowMs);
       if (!reducedMotion()) {
+        inst.rafId = requestAnimationFrame(loop);
+      } else if ((!inst.layoutW || !inst.layoutH) && layoutRetries < 20) {
+        layoutRetries += 1;
         inst.rafId = requestAnimationFrame(loop);
       } else {
         inst.rafId = 0;

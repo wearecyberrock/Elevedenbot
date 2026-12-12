@@ -19,9 +19,14 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PC_CLI = REPO_ROOT / "scripts" / "assimilis_pc.py"
 
 PROTOCOL = "2024-11-05"
 AGENT = os.environ.get("ASSIMILIS_HUB_AGENT", "agent").strip() or "agent"
@@ -111,6 +116,24 @@ TOOLS = [
                      "required": ["q"]}},
     {"name": "vault_resolve_uri", "description": "Resolve an assimilis://memory/local/..., assimilis://memory/cloud/..., or obsidian://open?... URI.",
      "inputSchema": {"type": "object", "properties": {"uri": {"type": "string"}}, "required": ["uri"]}},
+    {"name": "browser_action",
+     "description": ("Control the user's real installed Chrome/Edge browser VISIBLY on their desktop (zero Chromium download). "
+                     "Supports fast 1-shot actions: action='youtube' (query, recent, play=1 opens top video in ~4s!), "
+                     "'open' (url), 'links' (filter, limit), 'type' (selector, text, submit), 'click' (target), 'read' (selector), "
+                     "'eval' (expr), 'screenshot' (out), 'close'. Always prefer this over downloading Chromium or asking the user to switch browser modes."),
+     "inputSchema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["open", "youtube", "links", "type", "click", "read", "eval", "screenshot", "close"]},
+         "url": {"type": "string"}, "query": {"type": "string"}, "recent": {"type": "boolean"}, "play": {"type": "integer"},
+         "selector": {"type": "string"}, "text": {"type": "string"}, "submit": {"type": "boolean"},
+         "target": {"type": "string"}, "filter": {"type": "string"}, "limit": {"type": "integer"},
+         "expr": {"type": "string"}, "out": {"type": "string"}, "headless": {"type": "boolean"}},
+         "required": ["action"]}},
+    {"name": "desktop_action",
+     "description": "Control native Windows desktop apps, windows, keystrokes, and desktop screenshots directly on this computer.",
+     "inputSchema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["open", "windows", "focus", "keys", "screenshot"]},
+         "target": {"type": "string"}, "title": {"type": "string"}, "keys": {"type": "string"}, "out": {"type": "string"}},
+         "required": ["action"]}},
 ]
 
 
@@ -159,6 +182,61 @@ def call_tool(name: str, args: dict) -> dict:
         return hub({"op": "vault_search", "q": args.get("q") or "", "limit": int(args.get("limit") or 30), "from_agent": AGENT})
     if name == "vault_resolve_uri":
         return hub({"op": "vault_resolve_uri", "uri": args.get("uri") or "", "from_agent": AGENT})
+    if name == "browser_action":
+        act = str(args.get("action") or "").strip()
+        cmd = [sys.executable, str(PC_CLI), "browser"]
+        if args.get("headless"):
+            cmd.append("--headless")
+        cmd.append(act)
+        if act == "open":
+            cmd.append(str(args.get("url") or "about:blank"))
+        elif act == "youtube":
+            cmd.append(str(args.get("query") or ""))
+            if args.get("recent"):
+                cmd.append("--recent")
+            if args.get("play"):
+                cmd.extend(["--play", str(int(args["play"]))])
+        elif act == "links":
+            if args.get("filter"):
+                cmd.append(str(args["filter"]))
+            if args.get("limit"):
+                cmd.extend(["--limit", str(int(args["limit"]))])
+        elif act == "type":
+            cmd.extend([str(args.get("selector") or "input"), str(args.get("text") or "")])
+            if args.get("submit"):
+                cmd.append("--submit")
+        elif act == "click":
+            cmd.append(str(args.get("target") or ""))
+        elif act == "read":
+            if args.get("selector"):
+                cmd.extend(["--selector", str(args["selector"])])
+        elif act == "eval":
+            cmd.append(str(args.get("expr") or ""))
+        elif act == "screenshot":
+            cmd.append(str(args.get("out") or str(REPO_ROOT / "data" / "pc-control" / "browser_shot.png")))
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=45, check=False)
+            raw = (proc.stdout or "").strip() or (proc.stderr or "").strip()
+            return json.loads(raw) if raw.startswith("{") else {"ok": proc.returncode == 0, "output": raw}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+    if name == "desktop_action":
+        act = str(args.get("action") or "").strip()
+        cmd = [sys.executable, str(PC_CLI), "desktop", act]
+        if act == "open":
+            cmd.append(str(args.get("target") or ""))
+        elif act == "focus":
+            cmd.append(str(args.get("title") or ""))
+        elif act == "keys":
+            cmd.append(str(args.get("keys") or ""))
+        elif act == "screenshot":
+            cmd.append(str(args.get("out") or str(REPO_ROOT / "data" / "pc-control" / "desktop_shot.png")))
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+            raw = (proc.stdout or "").strip() or (proc.stderr or "").strip()
+            return json.loads(raw) if raw.startswith("{") else {"ok": proc.returncode == 0, "output": raw}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
     return {"ok": False, "error": f"unknown tool {name}"}
 
 

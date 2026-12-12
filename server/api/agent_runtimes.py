@@ -32,6 +32,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -77,7 +78,11 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
         " gave it to you.\n"
         "Assimilis has one memory for every agent: search it with recall, and save lasting facts (about the owner,"
         " their work, decisions) with remember. Never put keys or passwords in memory.\n"
-        "Keys (API keys, tokens) are in the Assimilis key vault: list_keys, then get_key when this job needs one.\n\n"
+        "Keys (API keys, tokens) are in the Assimilis key vault: list_keys, then get_key when this job needs one.\n"
+        "Every Assimilis agent shares real visible Chrome & Windows PC control via the `assimilis-hub` MCP tools:"
+        " `browser_action` (e.g. `action=\"youtube\"` with `query`, `recent=true`, `play=1`; or `open`, `links`, `type`, `click`, `read`, `screenshot` — ALWAYS leave visible Chrome open when finished)"
+        " and `desktop_action` (`open`, `windows`, `focus`, `keys`, `screenshot`)."
+        " If your own runtime is blocked from completing a step, report the exact blocker clearly or hand off via `delegate`/`hand_off` so the Manager can reassign or complete it.\n\n"
     )
 
 
@@ -91,6 +96,22 @@ def _platform_toolsets(cfg: dict) -> list[str] | None:
         return sorted(tools) if tools else None
     except Exception:
         return None
+
+
+def _pc_control_note() -> str:
+    repo_root = Path(__file__).resolve().parents[2]
+    pc_cli = repo_root / "scripts" / "assimilis_pc.py"
+    venv_py = repo_root / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+    py_cmd = str(venv_py) if venv_py.is_file() else sys.executable
+    return (
+        "\n\n[Assimilis Native Chrome & Desktop Control]\n"
+        f'For ANY browser/YouTube/PC task, run "{py_cmd}" "{pc_cli}" directly via terminal:\n'
+        f'- 1-shot YouTube search & play: `"{py_cmd}" "{pc_cli}" browser youtube "<query>" --play 1` (add `--recent` for newest)\n'
+        f'- Open visible Chrome URL: `"{py_cmd}" "{pc_cli}" browser open "<url>"` | `browser links` | `browser type "<sel>" "<txt>"` | `browser click "<target>"` | `browser read`\n'
+        f'- Desktop control: `"{py_cmd}" "{pc_cli}" desktop open "<app>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"`\n'
+        "ALWAYS leave the visible Chrome window OPEN when finished so the user can watch/use it — NEVER run `browser close` unless the user explicitly asks to close it.\n"
+        "Never say Chromium is missing or tell the user to switch MausBot to This computer."
+    )
 
 
 def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", session_id: str = "",
@@ -115,7 +136,7 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
             res = assimilis_provider._run_antigravity_inprocess(
                 model or "@antigravity:gemini-4-hydrogen-low",
                 msgs,
-                system_prompt=system_prompt,
+                system_prompt=(str(system_prompt or "") + _pc_control_note()).strip(),
                 oauth_account=eff_acct,
             )
             if res.get("text"):
@@ -146,11 +167,12 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
                 ag_model = str(main_model or "gemini-4-hydrogen-low")
                 if not ag_model.lower().startswith("@antigravity:"):
                     ag_model = f"@antigravity:{ag_model}"
+                eff_sys = (str(system_prompt or "") + _pc_control_note()).strip()
                 note(f"Hermes reasoning via {ag_model}…")
                 res = assimilis_provider._run_antigravity_inprocess(
                     ag_model,
                     [{"role": "user", "content": task}],
-                    system_prompt=system_prompt,
+                    system_prompt=eff_sys,
                     oauth_account=eff_acct,
                 )
                 if res.get("text"):
@@ -257,16 +279,31 @@ def _cli(name: str) -> str:
     if found:
         return found
     repo_root = Path(__file__).resolve().parents[2]
-    extra_cands = [
-        Path.home() / ".local" / "bin" / name,
-        Path("/root/.local/bin") / name,
-        Path("/usr/local/bin") / name,
-    ]
+    is_win = os.name == "nt"
+    suffixes = (".exe", ".cmd", ".bat", "") if is_win else ("",)
+    extra_dirs: list[Path] = []
     if name == "opencode":
-        extra_cands.insert(0, repo_root / "components" / "opencode" / "bin" / "opencode")
-    for cand in extra_cands:
-        if cand.is_file() and os.access(cand, os.X_OK):
-            return str(cand)
+        extra_dirs.append(repo_root / "components" / "opencode" / "bin")
+    elif name == "agy":
+        extra_dirs.append(repo_root / ".tools" / "antigravity")
+        localapp = os.environ.get("LOCALAPPDATA", "")
+        if localapp:
+            extra_dirs.append(Path(localapp) / "agy" / "bin")
+            extra_dirs.append(Path(localapp) / "Programs" / "Antigravity" / "bin")
+    if is_win:
+        appdata = os.environ.get("APPDATA", "")
+        if appdata:
+            extra_dirs.append(Path(appdata) / "npm")
+    extra_dirs.extend([
+        Path.home() / ".local" / "bin",
+        Path("/root/.local/bin"),
+        Path("/usr/local/bin"),
+    ])
+    for d in extra_dirs:
+        for suf in suffixes:
+            cand = d / (name + suf)
+            if cand.is_file() and (is_win or os.access(cand, os.X_OK)):
+                return str(cand)
     return ""
 
 
@@ -280,7 +317,8 @@ def hub_mcp_command(agent_id: str, run_id: str) -> dict:
         env["ASSIMILIS_PROVIDER_KEY"] = assimilis_provider.key()
     except Exception:
         pass
-    return {"command": shutil.which("python3") or "python3", "args": [str(script)], "env": env}
+    py_exe = sys.executable or shutil.which("python3") or "python3"
+    return {"command": py_exe, "args": [str(script)], "env": env}
 
 
 def _vault_mcp() -> dict:
@@ -294,7 +332,19 @@ def _vault_mcp() -> dict:
 
 
 def _run_cli(cmd: list[str], *, cwd: str, env: dict, timeout: int) -> tuple[int, str, str]:
-    proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+    run_kwargs: dict[str, Any] = {
+        "cwd": cwd,
+        "env": env,
+        "capture_output": True,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "timeout": timeout,
+        "stdin": subprocess.DEVNULL,
+    }
+    if os.name == "nt":
+        run_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.run(cmd, **run_kwargs)
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
@@ -327,20 +377,25 @@ def run_claude_code(task: str, *, run_id: str, workdir: str, model: str = "", no
         except OSError:
             pass
     text = ""
+    is_err = False
     try:
         data = json.loads(out.strip().splitlines()[-1]) if out.strip() else {}
         text = str(data.get("result") or "").strip()
-        if data.get("is_error"):
-            raise RuntimeError(text or "Claude Code reported an error")
+        is_err = bool(data.get("is_error"))
     except ValueError:
         text = out.strip()
-    if code != 0 and not text:
-        msg = (err or out).strip()[-400:]
+    low_t = text.lower()
+    if (
+        is_err
+        or re.search(r"(not logged in|please run /login|invalid api key|authentication_error|oauth token has expired)", low_t)
+        or (code != 0 and not text)
+    ):
+        msg = (text or err or out).strip()[-400:]
         if USAGE_LIMIT_RE.search(msg):
             raise AgentUnavailable("claude-code", "usage limit reached", "it resets on your Claude plan's schedule")
-        if re.search(r"(log ?in|sign ?in|auth|credential)", msg, re.I):
-            raise AgentUnavailable("claude-code", "not signed in", "run `claude` once on the server and sign in")
-        raise RuntimeError(f"Claude Code failed: {msg}")
+        if re.search(r"(not logged in|please run /login|log ?in|sign ?in|auth|credential)", msg, re.I):
+            raise AgentUnavailable("claude-code", "not signed in", "run `claude` once and sign in with /login")
+        raise RuntimeError(f"Claude Code failed: {msg or 'unknown error'}")
     return {"text": text, "via": "claude-code", "model": model or "claude (your plan)"}
 
 
@@ -389,7 +444,30 @@ def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: No
     cmd = [exe, "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-C", workdir,
            "--output-last-message", str(out_file), *cfg]
     env = dict(os.environ)
+    temp_codex_home: Path | None = None
+    pool_acct_id = ""
     provider, local = local_model(model)
+    if not provider and not (Path.home() / ".codex" / "auth.json").is_file() and not env.get("OPENAI_API_KEY"):
+        try:
+            from api import oauth_pool
+            raw_acct, pub_acct = oauth_pool.select_account("openai-codex")
+            if isinstance(raw_acct, dict) and raw_acct.get("access_token"):
+                pool_acct_id = str((pub_acct or {}).get("id") or "")
+                temp_codex_home = Path(tempfile.mkdtemp(prefix="hub-codex-home-"))
+                codex_auth = {
+                    "auth_mode": "chatgpt",
+                    "OPENAI_API_KEY": None,
+                    "tokens": {
+                        "id_token": raw_acct.get("id_token") or "",
+                        "access_token": raw_acct.get("access_token") or "",
+                        "refresh_token": raw_acct.get("refresh_token") or "",
+                    },
+                    "last_refresh": raw_acct.get("last_refresh") or raw_acct.get("updated_at") or "",
+                }
+                (temp_codex_home / "auth.json").write_text(json.dumps(codex_auth), encoding="utf-8")
+                env["CODEX_HOME"] = str(temp_codex_home)
+        except Exception as exc:
+            logger.debug("codex oauth pool bridge skipped: %s", exc)
     if provider:
         cmd += ["--oss", "--local-provider", provider, "-m", local]
         env["CODEX_OSS_BASE_URL"] = _local_base_url(provider)
@@ -399,7 +477,11 @@ def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: No
             cmd += ["-m", model]
         note("Codex is working (your ChatGPT plan)…")
     cmd.append(task)
-    code, out, err = _run_cli(cmd, cwd=workdir, env=env, timeout=CLI_TIMEOUT_S)
+    try:
+        code, out, err = _run_cli(cmd, cwd=workdir, env=env, timeout=CLI_TIMEOUT_S)
+    finally:
+        if temp_codex_home is not None:
+            shutil.rmtree(temp_codex_home, ignore_errors=True)
     try:
         text = out_file.read_text(encoding="utf-8").strip()
     except OSError:
@@ -409,6 +491,30 @@ def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: No
         msg = (err or out).strip()[-400:]
         if USAGE_LIMIT_RE.search(msg):
             raise AgentUnavailable("codex", "usage limit reached", "it resets on your ChatGPT plan's schedule")
+        if not provider:
+            # If the user signed into Codex OAuth inside Assimilis, run via Hermes's Codex OAuth engine
+            try:
+                from api import oauth_pool
+                raw_acct, pub_acct = oauth_pool.select_account("openai-codex")
+                if isinstance(raw_acct, dict) and raw_acct.get("access_token"):
+                    acct_id = str((pub_acct or {}).get("id") or pool_acct_id)
+                    codex_m = model or "gpt-6-luna"
+                    ref = f"@openai-codex#{acct_id}:{codex_m}" if acct_id else f"@openai-codex:{codex_m}"
+                    note(f"Codex CLI fallback -> Assimilis Codex OAuth ({codex_m})…")
+                    res = run_hermes_agent(
+                        task,
+                        system_prompt="You are OpenAI Codex, an expert coding and reasoning agent inside Assimilis.",
+                        model=ref,
+                        session_id=f"hub-{run_id}-codex" if run_id else "",
+                        note=note,
+                        workdir=workdir,
+                        oauth_account=acct_id,
+                    )
+                    if res.get("text"):
+                        res["via"] = "codex-oauth"
+                        return res
+            except Exception as fb_exc:
+                logger.debug("codex oauth fallback failed: %s", fb_exc)
         if re.search(r"(log ?in|sign ?in|auth|credential)", msg, re.I):
             raise AgentUnavailable("codex", "not signed in", "run `codex login` on the server")
         raise RuntimeError(f"Codex failed: {msg}")
@@ -424,6 +530,12 @@ def run_antigravity(task: str, *, workdir: str, model: str = "", note: Note = _n
     from api import cli_engines
     exe = cli_engines.find_bin(["agy"])
     if not exe:
+        try:
+            from api.antigravity_stream import _find_or_provision_antigravity_bin
+            exe = _find_or_provision_antigravity_bin() or ""
+        except Exception:
+            exe = ""
+    if not exe:
         raise AgentUnavailable("antigravity", "Antigravity is not installed on this machine",
                                "install it (Settings → Agent CLIs → Antigravity) and sign in with Google")
     token = Path.home() / ".gemini" / "antigravity-cli" / "antigravity-oauth-token"
@@ -432,7 +544,7 @@ def run_antigravity(task: str, *, workdir: str, model: str = "", note: Note = _n
         refresh_antigravity_token_if_needed()
     except Exception:
         pass
-    if not token.exists():
+    if os.name != "nt" and not token.exists():
         raise AgentUnavailable("antigravity", "not signed in", "Settings → Providers → Antigravity → Sign in with Google")
     try:
         from api.antigravity_stream import _resolve_antigravity_model
@@ -442,8 +554,19 @@ def run_antigravity(task: str, *, workdir: str, model: str = "", note: Note = _n
     cmd = [exe, "--model", target, "--input-format", "stream-json", "--output-format", "stream-json",
            "--dangerously-skip-permissions"]
     note("Antigravity is working (your Google account)…")
-    proc = subprocess.Popen(cmd, cwd=workdir, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, bufsize=1)
+    popen_kwargs: dict[str, Any] = {
+        "cwd": workdir,
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+        "text": True,
+        "encoding": "utf-8",
+        "errors": "replace",
+        "bufsize": 1,
+    }
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.Popen(cmd, **popen_kwargs)
     try:
         from api import agent_delegation
         agent_delegation.register_active_pid(proc.pid)  # the hub's emergency stop can end it
@@ -494,20 +617,22 @@ def run_antigravity(task: str, *, workdir: str, model: str = "", note: Note = _n
 
 
 def _opencode_cli_model(model: str) -> str:
-    """Map an Assimilis model ref to an OpenCode CLI `-m` model ID."""
-    m = str(model or "").strip()
-    if not m or m in ("auto", "default"):
-        return "assimilis-text/@antigravity-subscription-directsdk:gemini-4-hydrogen-low"
+    """Map an Assimilis model ref to an OpenCode CLI `-m` model ID matching runtime opencode.json."""
+    m = re.sub(r"^@([a-z0-9._-]+)#[^:]+:", r"@\1:", str(model or "").strip(), flags=re.IGNORECASE)
     if m.startswith(("assimilis-text/", "assimilis-code/", "assimilis/")):
         return m
-    if m.startswith("@antigravity:") or m.startswith("@antigravity#"):
-        bare = m.split(":", 1)[1].strip().lower()
-        if "argon" in bare or "3.8" in bare:
-            bare = "gemini-4-hydrogen-low"
-        return f"assimilis-text/@antigravity-subscription-directsdk:{bare}"
+    try:
+        from api import opencode_proxy
+        ref = opencode_proxy.core_model_ref(model="" if m in ("auto", "default") else m).get("opencode")
+        if ref:
+            return re.sub(r"/@([a-z0-9._-]+)#[^:]+:", r"/@\1:", str(ref), flags=re.IGNORECASE)
+    except Exception:
+        pass
+    if not m or m in ("auto", "default"):
+        return "assimilis-text/@antigravity:gemini-4-neon-medium"
     if m.startswith("@"):
         return f"assimilis-text/{m}"
-    return "assimilis-text/@antigravity-subscription-directsdk:gemini-4-hydrogen-low"
+    return f"assimilis-text/@antigravity:{m}"
 
 
 def _run_opencode_cli(task: str, *, model: str = "", workdir: str = "", note: Note = _noop) -> dict:
@@ -518,9 +643,17 @@ def _run_opencode_cli(task: str, *, model: str = "", workdir: str = "", note: No
     oc_model = _opencode_cli_model(model)
     repo_root = Path(__file__).resolve().parents[2]
     cfg_path = repo_root / "server" / "deployment" / "assimilis-code" / "opencode.json"
+    try:
+        from api import opencode_proxy
+        opencode_proxy.write_runtime_opencode_config()
+        rt_cfg = opencode_proxy._runtime_config_path()
+        if rt_cfg and Path(rt_cfg).is_file():
+            cfg_path = Path(rt_cfg)
+    except Exception:
+        pass
     env = os.environ.copy()
     if cfg_path.is_file():
-        env.setdefault("OPENCODE_CONFIG", str(cfg_path))
+        env["OPENCODE_CONFIG"] = str(cfg_path)
     if Path("/var/lib/assimilis-code").is_dir():
         env.setdefault("OPENCODE_CONFIG_DIR", "/var/lib/assimilis-code")
     cmd = [exe, "run", "--auto", "-m", oc_model, task]
@@ -814,17 +947,20 @@ def run_openmausbot(task: str, *, model: str = "", bot_name: str = "", note: Not
             "bot_name": res.get("bot_name", "MausBot"), "thread_id": res.get("thread_id", ""), "pending": bool(res.get("pending"))}
 
 
-def run_botkit(task: str, *, bot_name: str = "", note: Note = _noop) -> dict:
+def run_botkit(task: str, *, bot_name: str = "", model: str = "", note: Note = _noop) -> dict:
     from api import world_botkit
     note(f"Bot Kit profile '{bot_name or 'default'}' is working…")
-    res, code = world_botkit.handle_rpc({"method": "prompt.submit", "params": {"text": task, "profile": bot_name or "default"}})
+    params: dict[str, Any] = {"text": task, "profile": bot_name or "default"}
+    if model and model not in ("auto", "default"):
+        params["model"] = model
+    res, code = world_botkit.handle_rpc({"method": "prompt.submit", "params": params})
     if code >= 300:
         raise AgentUnavailable("botkit", str(res.get("error") or f"Bot Kit answered HTTP {code}"))
     text = ""
     for ev in res.get("events") or []:
         if isinstance(ev, dict) and ev.get("type") == "message.complete":
             text = str((ev.get("payload") or {}).get("text") or "").strip()
-    return {"text": text or "Bot Kit took the job.", "via": "botkit", "profile": bot_name or "default"}
+    return {"text": text or "Bot Kit took the job.", "via": "botkit", "profile": bot_name or "default", **({"model": model} if model else {})}
 
 
 def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = _noop) -> dict:
@@ -839,18 +975,23 @@ def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = 
     except Exception as exc:
         logger.debug("Desktop Companion dispatch unavailable (%s); running built-in Roamies Companion", exc)
 
-    from api import agent_models, assimilis_provider
+    from api import agent_models
     chosen = agent_models.model_for("companion")
     comp_model = (model if model and model not in ("auto", "default") else "") or chosen.get("model") or "@antigravity:gemini-4-hydrogen-low"
-    note("Assimilis Companion (Roamies) is answering…")
-    ans = assimilis_provider.complete_text(
-        comp_model,
-        [{"role": "user", "content": task}],
-        system_prompt=(
-            "You are Assimilis Companion (Roamies), the pixel sidekick agent running inside Assimilis "
-            "(available on both VPS at /companion/ and Desktop). Be direct, friendly, and concise, and "
-            "follow delegation instructions accurately."
-        ),
+    note("Assimilis Companion (Roamies) is working with full PC & browser hands…")
+    comp_sys = (
+        "You are Assimilis Companion (Roamies), the floating desktop sidekick agent for Assimilis "
+        "(roaming on Desktop via Assimilis Companion and at /companion/). "
+        "You have FULL real PC & browser control via scripts/assimilis_pc.py (visible Chrome, 1-shot YouTube search/play, "
+        "clicking, typing, reading pages, opening Windows apps, files, and terminal). "
+        "Always ACT directly on the user's request instead of saying you cannot access their computer. "
+        "Be direct, friendly, and concise."
+    )
+    ans = run_hermes_agent(
+        task,
+        model=comp_model,
+        system_prompt=comp_sys,
+        note=note,
         oauth_account=chosen.get("oauth_account") or "",
     )
     return {
@@ -934,7 +1075,7 @@ def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str,
     if agent_id == "bothq":
         return run_bothq(task, run_id=run_id, roles=bots, model=model, note=note, post=post, board=board, workdir=workdir)
     if agent_id == "botkit":
-        return run_botkit(prompt, bot_name=bot_name, note=note)
+        return run_botkit(prompt, bot_name=bot_name, model=model, note=note)
     if agent_id == "openmausbot":
         return run_openmausbot(prompt, model=model, bot_name=bot_name, note=note)
     if agent_id == "companion":

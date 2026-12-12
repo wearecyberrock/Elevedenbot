@@ -399,10 +399,10 @@
 
   // The signed-in Assimilis account (the account service behind /assimilis-api), or null where there is none.
   let accountPromise = null;
-  function accountApi(path, body) {
+  function accountApi(path, body, extraHeaders) {
     return fetch('/assimilis-api/v1/' + path, {
       method: body === undefined ? 'GET' : 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': 'application/json', 'X-Assimilis-Session': 'creator' },
+      headers: Object.assign({ 'Content-Type': 'application/json', 'X-Assimilis-Session': 'creator' }, extraHeaders || {}),
       body: body === undefined ? undefined : JSON.stringify(body)
     }).then(async (res) => {
       let data = {};
@@ -412,7 +412,7 @@
     });
   }
   function loadAccount() {
-    if (!accountPromise) accountPromise = accountApi('me').then((d) => (d && d.user) || null).catch(() => null);
+    if (!accountPromise) accountPromise = accountApi('me', undefined, { 'X-Assimilis-Optional-Probe': '1' }).then((d) => (d && d.user) || null).catch(() => null);
     return accountPromise;
   }
 
@@ -1814,19 +1814,30 @@
     return { merged, conflicts, changedHere: !sameLists(merged, local), push, base: syncBaseOf(remote, remoteAt) };
   }
   // ---- Sync merge: end.
+  const syncBaseMem = new Map();
+  let sync409Streak = 0;
   function readSyncBase(cid) {
-    try { const b = JSON.parse(localStorage.getItem(syncBaseKey(cid)) || 'null'); return b && typeof b === 'object' ? b : null; } catch (_) { return null; }
+    try {
+      const b = JSON.parse(localStorage.getItem(syncBaseKey(cid)) || 'null');
+      if (b && typeof b === 'object') { syncBaseMem.set(cid, b); return b; }
+    } catch (_) {}
+    return syncBaseMem.get(cid) || null;
   }
   function writeSyncBase(cid, root, savedAt) {
-    try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(syncBaseOf(root, savedAt))); } catch (_) {}
+    const b = syncBaseOf(root, savedAt);
+    syncBaseMem.set(cid, b);
+    try { localStorage.setItem(syncBaseKey(cid), JSON.stringify(b)); } catch (_) {}
   }
 
   function scheduleServerSync(canvasId, raw, savedAt, name) {
-    syncPending = { id: canvasId, data: raw, saved_at: savedAt, name: name || '' };
+    const baseNow = readSyncBase(canvasId);
+    const minAt = Math.max(Number(savedAt) || 0, Date.now(), baseNow ? (Number(baseNow.savedAt) || 0) + 1 : 0);
+    syncPending = { id: canvasId, data: raw, saved_at: minAt, name: name || '' };
     if (syncTimer) return;
     // Offline or the server is down: the latest canvas stays queued, and each try waits longer (up to a minute).
     // Coming back online tries at once (the 'online' listener below).
-    const wait = syncFailures ? Math.min(60000, 3000 * 2 ** syncFailures) : 3000;
+    const backoff = syncFailures + sync409Streak;
+    const wait = backoff ? Math.min(60000, 3000 * 2 ** Math.min(backoff, 5)) : 3000;
     syncTimer = setTimeout(async () => {
       syncTimer = null;
       const job = syncPending; syncPending = null;
@@ -1834,23 +1845,36 @@
       try {
         const base = readSyncBase(job.id);
         const delAck = readDeletedAck(job.id);
-        const body = Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job);
+        const safeAt = Math.max(Number(job.saved_at) || 0, Date.now(), base ? (Number(base.savedAt) || 0) + 1 : 0);
+        const body = Object.assign({ op: 'put', base_saved_at: base ? base.savedAt : 0 }, job, { saved_at: safeAt });
         if (delAck) body.recreate = true;
         const res = await assimilisApi('/api/world/canvas', body);
         syncFailures = 0;
+        sync409Streak = 0;
         if (res && res.stored) {
-          try { localStorage.removeItem(syncDeletedAckKey(job.id)); writeSyncBase(job.id, JSON.parse(job.data), res.saved_at || job.saved_at); } catch (_) {}
+          try { localStorage.removeItem(syncDeletedAckKey(job.id)); writeSyncBase(job.id, JSON.parse(job.data), res.saved_at || safeAt); } catch (_) {}
         }
       } catch (e) {
-        if (e && e.status === 409) await pullServerCanvas(job.id, rerenderAfterSync);
-        else if (e && (e.status === 410 || (e.data && e.data.deleted))) applyRemoteDeletion(job.id, e.data && e.data.deleted_at);
-        else { syncFailures += 1; if (!syncPending) syncPending = job; }
+        if (e && e.status === 409) {
+          sync409Streak += 1;
+          const hintAt = Number(e.data && e.data.saved_at) || 0;
+          if (sync409Streak <= 4) {
+            await pullServerCanvas(job.id, rerenderAfterSync, hintAt);
+          }
+        } else if (e && (e.status === 410 || (e.data && e.data.deleted))) {
+          sync409Streak = 0;
+          applyRemoteDeletion(job.id, e.data && e.data.deleted_at);
+        } else {
+          syncFailures += 1;
+          if (!syncPending) syncPending = job;
+        }
       }
       if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
     }, wait);
   }
   function syncNowAfterOffline() {
     syncFailures = 0;
+    sync409Streak = 0;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
     if (syncPending) scheduleServerSync(syncPending.id, syncPending.data, syncPending.saved_at, syncPending.name);
     else pullServerCanvas(activeCanvasId, () => { rerenderAfterSync(); toast('Updated with changes from another device'); });
@@ -1862,14 +1886,17 @@
     const root = rootState();
     const base = readSyncBase(activeCanvasId);
     const delAck = readDeletedAck(activeCanvasId);
+    const safeAt = Math.max(Number(root.savedAt) || 0, Date.now(), base ? (Number(base.savedAt) || 0) + 1 : 0);
+    root.savedAt = safeAt;
     const raw = JSON.stringify(root);
     try {
-      const body = { op: 'put', id: activeCanvasId, data: raw, saved_at: root.savedAt || Date.now(), name: root.worldName, base_saved_at: base ? base.savedAt : 0 };
+      const body = { op: 'put', id: activeCanvasId, data: raw, saved_at: safeAt, name: root.worldName, base_saved_at: base ? base.savedAt : 0 };
       if (delAck) body.recreate = true;
       const res = await assimilisApi('/api/world/canvas', body);
+      sync409Streak = 0;
       if (res && res.stored) {
         try { localStorage.removeItem(syncDeletedAckKey(activeCanvasId)); } catch (_) {}
-        writeSyncBase(activeCanvasId, root, res.saved_at);
+        writeSyncBase(activeCanvasId, root, res.saved_at || safeAt);
       }
       return true;
     } catch (e) {
@@ -1878,9 +1905,11 @@
         return false;
       }
       if (e && e.status === 409 && !retried) {
-        await pullServerCanvas(activeCanvasId, rerenderAfterSync);
+        const hintAt = Number(e.data && e.data.saved_at) || 0;
+        await pullServerCanvas(activeCanvasId, rerenderAfterSync, hintAt);
         if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; syncPending = null; }
-        root.savedAt = Math.max(Date.now(), (root.savedAt || 0) + 1);
+        const curBase = readSyncBase(activeCanvasId);
+        root.savedAt = Math.max(Date.now(), (root.savedAt || 0) + 1, hintAt + 1, curBase ? (Number(curBase.savedAt) || 0) + 1 : 0);
         return pushCanvasNow(true);
       }
       throw e;
@@ -1893,7 +1922,7 @@
   }
 
   // Fetches the server copy and merges it in. Returns true when this canvas changed.
-  async function pullServerCanvas(canvasId, onNewer) {
+  async function pullServerCanvas(canvasId, onNewer, remoteHintAt) {
     if (syncBusy) return false;
     syncBusy = true;
     try {
@@ -1904,17 +1933,32 @@
           return false;
         }
         // Nothing on the server yet: send this canvas up.
-        if (state && Array.isArray(state.objects) && state.objects.length) scheduleServerSync(canvasId, JSON.stringify(rootState()), state.savedAt || Date.now(), state.worldName);
+        if (state && Array.isArray(state.objects) && state.objects.length) {
+          const root = rootState();
+          root.savedAt = Math.max(Date.now(), Number(root.savedAt) || 0, (Number(remoteHintAt) || 0) + 1);
+          scheduleServerSync(canvasId, JSON.stringify(root), root.savedAt, root.worldName);
+        }
         return false;
       }
-      if (canvasId !== activeCanvasId || navStack.length) return false;     // never swap the canvas under a sub-canvas
+      if (canvasId !== activeCanvasId || navStack.length) {
+        // Update stored syncBase timestamp even on sub-canvas so background puts do not keep hitting 409.
+        const remoteAtSub = Math.max(Number(res.saved_at) || 0, Number(remoteHintAt) || 0);
+        if (remoteAtSub > 0) {
+          try {
+            const parsedRemote = JSON.parse(res.data);
+            if (parsedRemote && Array.isArray(parsedRemote.objects)) writeSyncBase(canvasId, parsedRemote, remoteAtSub);
+          } catch (_) {}
+        }
+        return false;
+      }
       const base = readSyncBase(canvasId);
-      const remoteAt = res.saved_at || 0;
+      const remoteAt = Math.max(Number(res.saved_at) || 0, Number(remoteHintAt) || 0);
       if (base && remoteAt <= base.savedAt) {                               // nobody else has saved since
         // Changes this device made offline, perhaps before a reload, that never went up: send them now.
         if (!syncPending && !syncTimer && differsFromBase(rootState(), base)) {
           const root = rootState();
-          scheduleServerSync(canvasId, JSON.stringify(root), root.savedAt || Date.now(), root.worldName);
+          root.savedAt = Math.max(Date.now(), Number(root.savedAt) || 0, remoteAt + 1, (Number(base.savedAt) || 0) + 1);
+          scheduleServerSync(canvasId, JSON.stringify(root), root.savedAt, root.worldName);
         }
         return false;
       }
@@ -1931,6 +1975,7 @@
         soloDedupe(local, remote);
       }
       local.edits = r.merged.edits;                                         // each item's edit time, from whichever device made it
+      syncBaseMem.set(canvasId, r.base);
       try { localStorage.setItem(syncBaseKey(canvasId), JSON.stringify(r.base)); } catch (_) {}
       local.savedAt = r.merged.savedAt;
       const raw = JSON.stringify(local);
@@ -6295,14 +6340,14 @@
     `• Canvas & Server Automations: {"action":"run_all_automations","query":"..."}, {"action":"run_subcanvas","id":"..."}, {"action":"create_cron","name":"...","schedule":"daily 08:00","prompt":"..."}, {"action":"run_cron|pause_cron|resume_cron","job_id":"..."}\n` +
     `• Fleet/Promises/Auto: {"action":"device_control","kind":"ask|shell|open_url|open_path|notify","task":"..."}, {"action":"create_promise|complete_promise",...}, {"action":"full_auto","enabled":true|false}\n` +
     `• HUD/Visual/Declutter: {"action":"hud_control","hud":"core-thread|core-card|read:*|companion|system|account|panel","open":true}, {"action":"draw_visual","kind":"flow|card|bars|table|timeline|math|graph|list","title":"...","items":[...]}, {"action":"declutter","mode":"tidy|zen|clear_ink|reset"}\n` +
-    `• Screen UI control: <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|open|wait",...}],"done":true}</desktop_actions>\n` +
+    `• Assimilis in-page UI control ONLY (NEVER for external websites like YouTube/Google): <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|wait",...}],"done":true}</desktop_actions>. For external websites/browsers/files/apps, ALWAYS run your real browser/terminal tools (scripts/assimilis_pc.py browser open/type/links/click/read/screenshot or browser_exec) so Chrome opens visibly and you can read the live page and click real elements.\n` +
     `• Full Object World control (spawn/build/connect/edit_*/interact_object/delegate/add_record/focus/preview) runs directly when inspecting or acting on the canvas.\n` +
     `[/Assimilis Core — Direct HUD & Voice Session]\n`;
 
   const COMPANION_PROTOCOL_NOTE =
     `\n[Assimilis Companion — Floating HUD & Screen Control]\n` +
     `You are Assimilis Companion (lightweight voice/HUD form). Expand to Core for multi-step batch, server crons, or full Object World builds.\n` +
-    `• Screen control: <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|open|wait",...}],"done":true}</desktop_actions>\n` +
+    `• Assimilis in-page UI control ONLY (NEVER for external websites): <desktop_actions>{"goal":"...","steps":[{"do":"click_text|click|fill|type|select|key|scroll|wait",...}],"done":true}</desktop_actions>. For external websites/browsers/apps/files, ALWAYS run your real browser/terminal tools (scripts/assimilis_pc.py or browser_exec) instead.\n` +
     `• Self-Control (open, close, move, resize, arrange, camera, HUD, Ink, View): <CANVAS_MUTATE>{"action":"open_part|close_part|move_part|resize_part|arrange|pan_zoom|hud_control|draw_visual|declutter|focus|preview|open_app|switch_view",...}</CANVAS_MUTATE>\n` +
     `[/Assimilis Companion — Floating HUD & Screen Control]\n`;
 
@@ -6351,7 +6396,7 @@
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
       `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
       `• Declutter or clean Core GUI overlays: <CANVAS_MUTATE>{"action":"declutter", "mode":"tidy"|"zen"|"clear_ink"|"reset"}</CANVAS_MUTATE>\n` +
-      `• When asked to click, type, fill forms, or operate controls visible on screen, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"open"|"wait",...}],"done":true}</desktop_actions> or {"action":"screen_action","steps":[...]}.\n` +
+      `• For controls INSIDE the Assimilis UI page only, emit <desktop_actions>{"goal":"...","steps":[{"do":"click_text"|"click"|"fill"|"type"|"select"|"key"|"scroll"|"wait",...}],"done":true}</desktop_actions>. NEVER use <desktop_actions> for external websites (YouTube, Google, etc.), browsers, files, or external apps — ALWAYS use your real terminal/browser/file tools (scripts/assimilis_pc.py browser open/type/links/click/read/screenshot, browser_exec, computer_use) so you actually see and drive the real visible Chrome window.\n` +
       `Always target the actual object ID shown in the wired context header above.\n` +
       `[/Assimilis Object World — Direct Live Canvas Mutation Protocol]\n`;
   }
@@ -10647,6 +10692,10 @@
       return {
         id: run, label: m.label, group: typeLabel(m.type) + ' · ' + m.provider,
         rank: (own(m.type) ? 0 : 100) + order(m.type), sources: via,
+        provider: m.provider || '', provider_id: m.provider_id || '',
+        ready: m.ready !== false, status: m.status || (m.ready === false ? 'needs_setup' : 'ready'),
+        reason: m.reason || '', local: Boolean(m.local),
+        canHermes: Boolean(m.runs && m.runs.hermes),
         disabled: false, why: '', type: m.type
       };
     });
@@ -10768,8 +10817,20 @@
     const cur = picker.current || '';
     const extra = (picker.extras || []).find((e) => e.id === cur);
     if (extra) return extra.label;
-    const m = (picker.list || []).find((x) => x.id === cur);
-    return m ? m.label : (cur || ((picker.extras || [])[0] || {}).label || 'Default model');
+    const list = picker.list || [];
+    const exact = list.find((x) => x.id === cur);
+    if (exact) return exact.label;
+    // Account-qualified OAuth model: @provider#account_id:model -> clean human label
+    const qm = String(cur).match(/^@([a-z0-9._-]+)#([^:]+):(.+)$/i);
+    if (qm) {
+      const prov = qm[1];
+      const bare = qm[3];
+      const normalized = `@${prov}:${bare}`;
+      const match = list.find((x) => x.id === normalized || x.id === bare || String(x.id || '').endsWith(':' + bare));
+      if (match) return match.label;
+      return bare.replace(/^[^/]+\//, '');
+    }
+    return cur || ((picker.extras || [])[0] || {}).label || 'Default model';
   }
   function registerModelPicker(key, picker) {
     modelPickers[key] = picker;
@@ -11285,13 +11346,55 @@
     agents: {
       panel: 'profiles', empty: 'No agents found.',
       load: async () => {
-        const d = await assimilisApi('/api/profiles');
-        return (d.profiles || []).map((p) => ({ id: p.name, title: p.display_name || p.name, sub: [p.model, p.description].filter(Boolean).join(' · '), status: p.name === d.active ? 'active' : '' }));
+        const [reg, chosen, prof] = await Promise.all([
+          assimilisApi('/api/agents/registry', undefined, 'GET').catch(() => ({})),
+          assimilisApi('/api/agents/models', undefined, 'GET').catch(() => ({})),
+          assimilisApi('/api/profiles').catch(() => ({})),
+        ]);
+        const chosenMap = (chosen && chosen.agents) || {};
+        const rows = [];
+        ((reg && reg.agents) || []).forEach((a) => {
+          if (!a || !a.id) return;
+          const m = chosenMap[a.id];
+          const modelStr = (m && m.model) ? `model: ${m.model}` : 'default chat model';
+          rows.push({
+            id: 'agent:' + a.id,
+            agentId: a.id,
+            agentUrl: a.url || '',
+            kind: 'agent',
+            title: a.label || a.id,
+            sub: [a.category_label || a.category, modelStr, a.info].filter(Boolean).join(' · '),
+            status: a.delegatable ? 'ready' : 'on',
+          });
+        });
+        ((prof && prof.profiles) || []).forEach((p) => {
+          if (!p || !p.name) return;
+          rows.push({
+            id: 'profile:' + p.name,
+            profileName: p.name,
+            kind: 'profile',
+            title: (p.display_name || p.name) + ' (Profile)',
+            sub: [p.model, p.description].filter(Boolean).join(' · '),
+            status: p.name === prof.active ? 'active' : '',
+          });
+        });
+        return rows;
       },
-      actions: (r) => r.status === 'active' ? [] : [['switch', 'Make active']],
-      act: async (o, r) => {
-        if (!window.confirm(`Switch Assimilis to the "${r.title}" agent? Conversations will use it from now on.`)) return false;
-        await assimilisApi('/api/profile/switch', { name: r.id });
+      actions: (r) => {
+        if (r.kind === 'agent') return [['open', 'Open'], ['office', 'Command Office']];
+        return r.status === 'active' ? [] : [['switch', 'Make active']];
+      },
+      act: async (o, r, a) => {
+        if (r.kind === 'agent') {
+          if (a === 'office') {
+            if (window.AssimilisWorld && window.AssimilisWorld.spawnObject) window.AssimilisWorld.spawnObject('delegation');
+            return false;
+          }
+          if (r.agentUrl) window.open(r.agentUrl, '_blank', 'noopener');
+          return false;
+        }
+        if (!window.confirm(`Switch Assimilis to the "${r.title}" profile? Conversations will use it from now on.`)) return false;
+        await assimilisApi('/api/profile/switch', { name: r.profileName || r.id });
         return true;
       }
     },
@@ -12157,9 +12260,10 @@
   let businessCtx = null;
   let businessReady = null;
   function bizUrl(path) { return '/assimilis-api/v1/business/' + path; }
-  async function bizFetch(path, body, method) {
+  async function bizFetch(path, body, method, extraHeaders) {
     const m = method || (body !== undefined ? 'POST' : 'GET');
-    const res = await fetch(bizUrl(path), { method: m, credentials: 'same-origin', headers: body !== undefined ? { 'Content-Type': 'application/json' } : {}, body: body !== undefined ? JSON.stringify(body) : undefined });
+    const hdrs = Object.assign(body !== undefined ? { 'Content-Type': 'application/json' } : {}, extraHeaders || {});
+    const res = await fetch(bizUrl(path), { method: m, credentials: 'same-origin', headers: hdrs, body: body !== undefined ? JSON.stringify(body) : undefined });
     let data = {};
     try { data = await res.json(); } catch (_) { data = {}; }
     if (!res.ok) {
@@ -12170,7 +12274,7 @@
   }
   function whenBusinessKnown() {
     if (!businessReady) {
-      businessReady = (typeof fetch === 'function' ? bizFetch('me') : Promise.reject(new Error('offline')))
+      businessReady = (typeof fetch === 'function' ? bizFetch('me', undefined, 'GET', { 'X-Assimilis-Optional-Probe': '1' }) : Promise.reject(new Error('offline')))
         .then((d) => { businessCtx = d && d.business ? d : null; return businessCtx; })
         .catch(() => { businessCtx = null; return null; });
     }
@@ -30433,11 +30537,23 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       size = localStorage.getItem('hermes-font-size') || 'default';
     } catch (_) {}
     const choice = (on, label, call) => `<button type="button" class="aw-btn${on ? ' on' : ''}" onclick="${call}">${label}</button>`;
-    const current = models && models.current;
+    const current = (models && models.current) || '';
+    const stripProv = (s) => { const v = String(s || '').trim(); return v.startsWith('@') && v.includes(':') ? v.slice(v.indexOf(':') + 1) : v; };
+    const currentBare = stripProv(current);
+    const currentProv = (models && models.activeProvider) || '';
+    const isSelectedModel = (m) => {
+      if (!current) return false;
+      if (m.id === current) return true;
+      if (stripProv(m.id) === currentBare) {
+        if (!currentProv || !m.provider || m.provider === currentProv) return true;
+      }
+      return false;
+    };
+    const hasMatch = !!(models && models.list.some(isSelectedModel));
     const modelSel = !models
       ? '<p class="o-muted">Loading models…</p>'
       : (models.list.length
-        ? `<select id="settingsModel" aria-label="Default model">${models.list.map((m) => `<option value="${escHtml(m.id)}" data-provider="${escHtml(m.provider || '')}"${m.id === current ? ' selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}</option>`).join('')}${current && !models.list.some((m) => m.id === current) ? `<option value="${escHtml(current)}" selected>${escHtml(current)}</option>` : ''}</select>
+        ? `<select id="settingsModel" aria-label="Default model">${models.list.map((m) => `<option value="${escHtml(m.id)}" data-provider="${escHtml(m.provider || '')}"${isSelectedModel(m) ? ' selected' : ''}>${escHtml(m.label)}${m.group ? ' · ' + escHtml(m.group) : ''}${m.ready === false ? ' (needs setup)' : ''}</option>`).join('')}${current && !hasMatch ? `<option value="${escHtml(current)}" data-provider="${escHtml(currentProv)}" selected>${escHtml(current)}</option>` : ''}</select>
            <button type="button" class="aw-btn primary" onclick="AssimilisWorld.saveDefaultModel()">Save</button>`
         : '<p class="o-muted">No models are set up yet. Add a provider below.</p>');
     return `
@@ -30455,10 +30571,11 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         </section>
         <section><h3>Model</h3>
           <div class="aw-set-row"><span>Default for new chats</span><div class="aw-set-model">${modelSel}</div></div>
+          <p id="settingsModelError" class="mpu-error" role="alert" hidden></p>
           <p class="o-muted">Each conversation can still pick its own model in the prompt bar.</p>
         </section>
         <section id="set-link"><h3>Assimilis Link (share models with HES and my other installs) <button type="button" class="aw-btn" onclick="AssimilisWorld.refreshLink()" title="Refresh" aria-label="Refresh the Assimilis Link">${svgIcon('redo', 12)}</button></h3><div id="awLink">${linkHtml()}</div></section>
-        <section id="set-agent-models"><h3>Models for every agent</h3>${agentModelsHtml(settingsAgentModels)}</section>
+        <section id="set-agent-models"><h3>Models for every agent</h3><p id="settingsAgentModelError" class="mpu-error" role="alert" hidden></p>${agentModelsHtml(settingsAgentModels)}</section>
         <section><h3>Backup models</h3>${fallbackHtml(models)}</section>
         <section id="set-local"><h3>Local models (Ollama, LM Studio)</h3>${localModelHtml()}</section>
         <section><h3>Agent</h3>${agentHtml(settingsPrefs)}
@@ -30745,14 +30862,48 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     }
     if (settingsModels) return;
     try {
-      const data = await assimilisApi('/api/models');
+      const [data, allData] = await Promise.all([
+        assimilisApi('/api/models').catch(() => null),
+        loadSharedModels(false).catch(() => null),
+      ]);
+      const readyByProv = (allData && allData.providers) || {};
       const list = [];
-      ((data && data.groups) || []).forEach((g) => (g.models || []).forEach((m) => {
-        if (m && m.id) list.push({ id: String(m.id), label: String(m.label || m.name || m.id), group: String(g.label || g.provider || g.name || ''), provider: String(g.provider || g.provider_id || '') });
-      }));
-      settingsModels = { list: list.slice(0, 400), current: String((data && data.default_model) || '') };
+      ((data && data.groups) || []).forEach((g) => {
+        const pid = String(g.provider_id || g.provider || '');
+        const pInfo = readyByProv[pid];
+        const pReady = pInfo ? !!pInfo.ready : true;
+        (g.models || []).forEach((m) => {
+          if (m && m.id) {
+            list.push({
+              id: String(m.id),
+              label: String(m.label || m.name || m.id),
+              group: String(g.label || g.provider || g.name || ''),
+              provider: pid,
+              ready: typeof m.ready === 'boolean' ? m.ready : pReady,
+            });
+          }
+        });
+      });
+      if (!list.length && allData && Array.isArray(allData.models)) {
+        allData.models
+          .filter((m) => m && m.id && (!m.type || m.type === 'text' || m.type === 'code'))
+          .forEach((m) => {
+            list.push({
+              id: String(m.id),
+              label: String(m.label || m.id),
+              group: String(m.provider || m.provider_id || ''),
+              provider: String(m.provider_id || ''),
+              ready: m.ready !== false,
+            });
+          });
+      }
+      settingsModels = {
+        list: list.slice(0, 400),
+        current: String((data && data.default_model) || (allData && allData.default_model) || ''),
+        activeProvider: String((data && data.active_provider) || (allData && allData.active_provider) || ''),
+      };
     } catch (_) {
-      settingsModels = { list: [], current: '' };
+      settingsModels = { list: [], current: '', activeProvider: '' };
     }
     if (document.getElementById('worldSettings')) {
       box.dataset.av4Enhanced = '';
@@ -31139,15 +31290,25 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
 
     async saveDefaultModel() {
       const sel = document.getElementById('settingsModel');
+      const errEl = document.getElementById('settingsModelError');
+      if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
       if (!sel || !sel.value) return;
       const opt = sel.selectedOptions[0];
+      const prov = (opt && opt.dataset.provider) || '';
       try {
-        await assimilisApi('/api/default-model', { model: sel.value, provider: (opt && opt.dataset.provider) || undefined });
-        if (settingsModels) settingsModels.current = sel.value;
+        const res = await assimilisApi('/api/default-model', { model: sel.value, provider: prov || undefined });
+        if (res && res.ok === false) throw new Error(res.error || 'Could not save default model');
+        if (settingsModels) {
+          settingsModels.current = (res && res.model) || sel.value;
+          if (res && res.provider) settingsModels.activeProvider = res.provider;
+          else if (prov) settingsModels.activeProvider = prov;
+        }
         modelCatalog = null; sharedModels = null;
         toast('Default model saved');
       } catch (e) {
-        toast('Could not save the model: ' + (e.message || String(e)));
+        const msg = 'Could not save the model: ' + (e.message || String(e));
+        if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+        toast(msg);
       }
     },
     // The agent link: Assimilis Desktop (and the phone) call this through their World window.
@@ -31343,13 +31504,19 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     },
 
     async setAgentModel(agent, model) {
-      const m = ((sharedModels && sharedModels.models) || []).find((x) => universalModelId(x) === model);
+      const errEl = document.getElementById('settingsAgentModelError');
+      if (errEl) { errEl.textContent = ''; errEl.hidden = true; }
+      const m = ((sharedModels && sharedModels.models) || []).find((x) => universalModelId(x) === model || x.id === model);
       try {
         const res = await assimilisApi('/api/agents/models', { agent, model, provider: m ? (m.provider_id || '') : '' });
         if (res && res.ok === false) throw new Error(res.error || 'not saved');
         settingsAgentModels = null; await loadSettingsExtras(true); renderSettings();
         toast(model ? agent + ' now uses ' + (m ? m.label : model) : agent + ' now uses the Assimilis chat model');
-      } catch (e) { toast('Not saved: ' + (e.message || String(e))); }
+      } catch (e) {
+        const msg = 'Not saved: ' + (e.message || String(e));
+        if (errEl) { errEl.textContent = msg; errEl.hidden = false; }
+        toast(msg);
+      }
     },
 
     async vaultSaveKey(form) {

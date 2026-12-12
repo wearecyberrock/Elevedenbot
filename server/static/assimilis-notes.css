@@ -425,10 +425,11 @@ button.aw-group-caret { background: none; border: 0; padding: 2px; border-radius
    Moving in (toward the room) the old view grows and fades as the new one grows into place; moving out (toward the
    brain) the reverse. The rail, with the eye on its Deck (home) button, is held still as the anchor: it is the last
    control, so it keeps its spot when full view hides the others. Reduced motion: a 200 ms cross-fade. */
-.aw-depths { display: flex; align-items: center; min-height: 32px; gap: 2px; padding-left: 4px; margin-left: 2px; border-left: 1px solid var(--line2); view-transition-name: assimilis-eye; }
-.aw-hud .aw-depths .aw-orb { width: 26px; height: 26px; }
+.aw-depths { display: flex; align-items: center; min-height: 32px; gap: 6px; padding-left: 6px; margin-left: 4px; border-left: 1px solid var(--line2); view-transition-name: assimilis-eye; }
+.aw-hud .aw-depths button { position: relative; width: 30px; height: 30px; padding: 0; flex-shrink: 0; overflow: hidden; }
+.aw-hud .aw-depths .aw-orb { width: 22px; height: 22px; max-width: 22px; max-height: 22px; overflow: hidden; border-radius: 50%; flex-shrink: 0; }
+.aw-hud .aw-depths .aw-orb svg, .aw-hud .aw-depths .aw-orb canvas { width: 22px !important; height: 22px !important; max-width: 100%; max-height: 100%; overflow: hidden; }
 #depthHome.aw-orb-on [data-ic="gauge"] { display: none; }
-.aw-hud .aw-depths button { width: 28px; height: 28px; }
 .aw-hud .aw-depths button.on { background: var(--as-helper-glow); color: var(--as-helper); }
 .aw-hud .aw-depths button:focus-visible { outline: 2px solid var(--as-helper); outline-offset: 1px; }
 /* In full view (deck, room, brain) only the rail stays, above the stage, so every depth can reach the others. */
@@ -449,7 +450,8 @@ body:has(#maximizedHost:not(.hidden)) .aw-depths { padding-left: 0; margin-left:
 @keyframes aw-depth-new-out { from { opacity: 0; transform: scale(1.08); } }
 @keyframes aw-depth-fade-out { to { opacity: 0; } }
 @keyframes aw-depth-fade-in { from { opacity: 0; } }
-.aw-hud span { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.85em; }
+.aw-hud > .aw-zoom-label { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); font-size: 0.85em; }
+.aw-hud .aw-depths span, .aw-hud button > span { min-width: 0; }
 
 /* Ink toolbar */
 .aw-inkbar {

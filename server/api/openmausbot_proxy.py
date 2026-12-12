@@ -38,6 +38,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -331,6 +332,20 @@ def ensure_local_server() -> tuple[bool, str]:
                 return True, "running"
 
         env = os.environ.copy()
+        # Prevent inherited sandbox/corporate MITM proxy vars from breaking local loopback or agent-browser TLS
+        for _pk in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+            if "127.0.0.1" in env.get(_pk, "") or "localhost" in env.get(_pk, ""):
+                env.pop(_pk, None)
+        # Point agent-browser at already-installed system Chrome/Edge so it never needs Chrome-for-Testing download
+        try:
+            sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+            from assimilis_pc import find_browser  # type: ignore
+            _chrome_exe = find_browser()
+            if _chrome_exe:
+                env.setdefault("AGENT_BROWSER_EXECUTABLE_PATH", _chrome_exe)
+                env.setdefault("CHROME_PATH", _chrome_exe)
+        except Exception:
+            pass
         env["OMB_DATA_DIR"] = str(data_dir())
         env["OMB_PORT"] = str(PORT)
         env["OMB_WEBHOOK_PORT"] = str(WEBHOOK_PORT)
@@ -428,6 +443,7 @@ def _find_or_register_assimilis_instance() -> tuple[str, dict[str, dict]]:
     st, data = internal_call("GET", "/api/instances", timeout=8.0)
     by_id: dict[str, dict] = {}
     assimilis_live_id = ""
+    stale_ids: list[str] = []
     if st == 200 and isinstance(data, dict):
         for row in data.get("instances") or []:
             if not isinstance(row, dict):
@@ -436,12 +452,24 @@ def _find_or_register_assimilis_instance() -> tuple[str, dict[str, dict]]:
             if not iid:
                 continue
             by_id[iid] = row
-            if (
+            row_url = str(row.get("url") or "").rstrip("/")
+            is_assim = (
                 iid == ASSIMILIS_INSTANCE_ID
-                or str(row.get("url") or "").rstrip("/") == base_url
+                or "/api/public/assimilis/v1" in row_url
                 or str(row.get("displayName") or "") == ASSIMILIS_DISPLAY_NAME
-            ):
-                assimilis_live_id = iid
+            )
+            if is_assim:
+                if row_url == base_url:
+                    assimilis_live_id = iid
+                else:
+                    stale_ids.append(iid)
+
+    for sid in stale_ids:
+        try:
+            internal_call("DELETE", f"/api/instances/{sid}", timeout=8.0)
+            by_id.pop(sid, None)
+        except Exception:
+            pass
 
     if not assimilis_live_id:
         st_add, add_res = internal_call("POST", "/api/instances/openai-compat", {
@@ -485,6 +513,23 @@ def sync_assimilis_models(default_model: str = "", provider: str = "") -> dict[s
             internal_call("PATCH", "/api/config", {
                 "defaultModelSelection": {"instanceId": target_inst, "model": omb_model}
             }, timeout=8.0)
+
+        # Ensure primary OpenMausBot bots have "This computer" + built-in browser enabled on local Desktop
+        try:
+            st_b, bots_res = internal_call("GET", "/api/bots?messages=0", timeout=6.0)
+            if st_b == 200 and isinstance(bots_res, dict):
+                for b in bots_res.get("bots") or []:
+                    if not isinstance(b, dict) or not b.get("id"):
+                        continue
+                    bid = str(b["id"])
+                    if b.get("computer") == "local" or b.get("browser") is False:
+                        internal_call("PATCH", f"/api/bots/{bid}", {
+                            "computer": "browser",
+                            "browser": True,
+                            "approvalMode": "full",
+                        }, timeout=6.0)
+        except Exception:
+            pass
     else:
         seeded = _seed_config_before_boot(default_model=default_model)
         config_path = seeded.get("config_path") or ""
@@ -667,11 +712,12 @@ def delegate_to_bot(
         except Exception:
             pass
 
-    # Patch the bot's modelSelection BEFORE creating the new task thread so the task inherits the valid instance!
+    # Patch the bot's modelSelection + embedded browser surface BEFORE creating the task thread!
+    # Note: "local" requires the standalone OpenMausBot Electron desktop app and fails with place-failed in web mode.
+    patch_bot: dict[str, Any] = {"computer": "browser", "browser": True, "approvalMode": "full"}
     if eff_instance and eff_model:
-        internal_call("PATCH", f"/api/bots/{bid}", {
-            "modelSelection": {"instanceId": eff_instance, "model": eff_model}
-        }, timeout=8.0)
+        patch_bot["modelSelection"] = {"instanceId": eff_instance, "model": eff_model}
+    internal_call("PATCH", f"/api/bots/{bid}", patch_bot, timeout=8.0)
 
     # Create an isolated task thread for clean delegation tracking
     thread_id = ""
@@ -756,7 +802,16 @@ def _bot_words_after(thread_id: str, sent_id: str) -> str:
             return ""  # our message is not in this page yet
     words = [str(m.get("text") or "").strip() for m in msgs[start:]
              if isinstance(m, dict) and m.get("role") in ("bot", "assistant") and m.get("kind", "text") == "text"]
-    return "\n\n".join(w for w in words if w)
+    joined = "\n\n".join(w for w in words if w)
+    if joined:
+        return joined
+    # Surface explicit activity/tool errors (e.g. place-failed) instead of waiting until timeout
+    for m in reversed(msgs[start:]):
+        if isinstance(m, dict) and m.get("role") in ("bot", "assistant") and m.get("kind") == "activity":
+            tool = m.get("tool") if isinstance(m.get("tool"), dict) else {}
+            if tool.get("ok") is False and tool.get("name"):
+                return str(tool.get("name")).strip()
+    return ""
 
 
 def run_model_prompt(instance_id: str, model_id: str, prompt: str, system_prompt: str = "") -> dict[str, Any]:
@@ -867,6 +922,13 @@ def _rewrite_html(raw: bytes, csrf_token: str) -> bytes:
 
 
 def _unavailable_page(reason: str) -> bytes:
+    try:
+        from api.component_build_status import building_page_if_active
+        building = building_page_if_active("openmausbot", "OpenMausBot")
+        if building is not None:
+            return building
+    except Exception:
+        pass
     safe = _html.escape(reason or "OpenMausBot is not running yet.")
     return (
         "<!doctype html><html lang='en'><head><meta charset='utf-8'>"

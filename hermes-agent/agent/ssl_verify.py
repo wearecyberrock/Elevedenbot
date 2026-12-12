@@ -48,6 +48,17 @@ def install_truststore() -> bool:
     global _installed
     if _installed is not None:
         return _installed
+    # On Windows, truststore delegates root verification to CryptoAPI which ignores
+    # OpenSSL's SSL_CERT_FILE / REQUESTS_CA_BUNDLE env vars. When a custom CA bundle
+    # is explicitly exported (corporate proxy, AV HTTPS inspection, dev sandbox),
+    # keep stdlib OpenSSL so SSL_CERT_FILE is honored process-wide.
+    if os.name == "nt":
+        for _env_k in ("SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+            _ca = os.environ.get(_env_k, "").strip()
+            if _ca and Path(_ca).is_file():
+                _installed = False
+                logger.debug("TLS trust: Windows %s present; keeping stdlib OpenSSL (%s)", _env_k, _ca)
+                return _installed
     try:
         import truststore
 
@@ -175,10 +186,15 @@ def _shared_context(ca_path: str | None, union: bool = False) -> ssl.SSLContext:
     with _CA_CONTEXTS_LOCK:
         ctx = _CA_CONTEXTS.get((ca_path, union))
         if ctx is None:
-            if ca_path is not None and not union:
+            if ca_path is not None and (not union or os.name == "nt"):
                 # PROTOCOL_TLS_CLIENT sets hostname checking and CERT_REQUIRED;
                 # assigning the original class's properties after injection recurses.
+                # On Windows, truststore delegates root verification to CryptoAPI
+                # which ignores OpenSSL load_verify_locations(cafile=...), so honor
+                # an explicit SSL_CERT_FILE bundle via the stdlib OpenSSL context.
                 ctx = _stdlib_ssl_context_class()(ssl.PROTOCOL_TLS_CLIENT)
+                if union:
+                    ctx.load_default_certs()
             else:
                 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
                 if not _installed:

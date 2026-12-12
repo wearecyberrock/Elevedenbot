@@ -218,33 +218,48 @@
       </div>`;
   }
 
-  // Classify a model entry into high-level provider filter bucket
+  // Classify a model entry into high-level provider filter bucket using canonical provider_id first
   function providerBucket(m) {
-    const raw = `${m.id || ''} ${m.group || ''} ${m.provider || ''} ${m.sources || ''}`.toLowerCase();
-    if (raw.includes('antigravity') || raw.includes('agy')) return 'antigravity';
-    if (raw.includes('anthropic') || raw.includes('claude')) return 'anthropic';
-    if (raw.includes('codex') || raw.includes('chatgpt') || raw.includes('openai')) return 'openai-codex';
-    if (raw.includes('gemini') || raw.includes('google')) return 'gemini';
-    if (raw.includes('openrouter')) return 'openrouter';
-    if (raw.includes('ollama') || raw.includes('lmstudio') || raw.includes('local') || m.local) return 'local';
-    if (raw.includes('higgsfield') || raw.includes('comfyui') || raw.includes('ogai') || raw.includes('speech')) return 'studio';
+    const pid = String((m && m.provider_id) || '').trim().toLowerCase();
+    if (pid === 'antigravity') return 'antigravity';
+    if (pid === 'anthropic') return 'anthropic';
+    if (pid === 'openai-codex') return 'openai-codex';
+    if (pid === 'openrouter') return 'openrouter';
+    if (pid === 'openai') return 'openai';
+    if (pid === 'gemini' || pid === 'google') return 'gemini';
+    if (pid === 'ollama' || pid === 'lmstudio' || (m && m.local)) return 'local';
+    if (pid === 'higgsfield' || pid === 'ogai' || pid === 'comfyui' || pid === 'speech') return 'studio';
+    // Fallback heuristic only when provider_id is absent
+    const idStr = String((m && m.id) || '').toLowerCase();
+    const provStr = String((m && m.provider) || '').toLowerCase();
+    if (idStr.startsWith('@antigravity') || provStr.includes('antigravity')) return 'antigravity';
+    if (idStr.startsWith('@openai-codex') || provStr.includes('codex') || provStr.includes('chatgpt')) return 'openai-codex';
+    if (idStr.startsWith('@openrouter') || provStr.includes('openrouter')) return 'openrouter';
+    if (idStr.startsWith('@anthropic') || provStr.includes('anthropic') || provStr.includes('claude')) return 'anthropic';
+    if (idStr.startsWith('@openai') || provStr === 'openai') return 'openai';
+    if (idStr.startsWith('@gemini') || provStr.includes('gemini') || provStr.includes('google')) return 'gemini';
+    if (idStr.startsWith('higgsfield:') || idStr.startsWith('ogai:') || idStr.startsWith('speech:') || provStr.includes('higgsfield') || provStr.includes('generative ai')) return 'studio';
     return 'other';
   }
 
-  function applyAccountQualification(modelId, providerKey, accountId) {
+  function applyAccountQualification(modelId, providerKey, accountId, accountProvider) {
     if (!accountId || accountId === 'auto' || !modelId) return modelId;
-    // Already qualified? Replace account id
-    const clean = modelId.replace(/^@([a-z0-9._-]+)#[^:]+:/, '@$1:');
+    if (accountProvider && providerKey !== accountProvider) return modelId;
+    if (providerKey !== 'antigravity' && providerKey !== 'anthropic' && providerKey !== 'openai-codex') return modelId;
+    const clean = String(modelId).replace(/^@([a-z0-9._-]+)#[^:]+:/, '@$1:');
+    let prov = providerKey;
+    let bare = clean;
     if (clean.startsWith('@') && clean.includes(':')) {
       const idx = clean.indexOf(':');
-      const prov = clean.slice(1, idx);
-      const bare = clean.slice(idx + 1);
-      return `@${prov}#${accountId}:${bare}`;
+      prov = clean.slice(1, idx);
+      bare = clean.slice(idx + 1);
     }
-    if (providerKey) {
-      return `@${providerKey}#${accountId}:${clean}`;
+    // Strip redundant direct-provider prefix (e.g. openai-codex/gpt-6-luna -> gpt-6-luna)
+    const lowBare = bare.toLowerCase();
+    if (lowBare.startsWith(prov.toLowerCase() + '/')) {
+      bare = bare.slice(prov.length + 1);
     }
-    return modelId;
+    return `@${prov}#${accountId}:${bare}`;
   }
 
   // ── 1. Upgraded Filterable Model Picker + Multi-OAuth Account Switcher ───
@@ -269,29 +284,48 @@
     let viewMode = 'models'; // 'models' | 'oauth'
     let provFilter = 'all';
     let typeFilter = 'all';
+    let readyOnly = true;
     let selectedOAuthAccount = 'auto';
+    let selectedOAuthProvider = '';
     let query = '';
 
     // Parse existing pinned account from current value if present
     const curVal = String(picker.current || '');
     const curMatch = curVal.match(/^@([a-z0-9._-]+)#([^:]+):/);
     if (curMatch) {
+      selectedOAuthProvider = curMatch[1];
       selectedOAuthAccount = curMatch[2];
     }
 
-    const rawList = Array.isArray(picker.list) ? picker.list : [];
+    // Deduplicate visually identical models across agents (prefer ready + direct Hermes runnable entries)
+    const rawInput = Array.isArray(picker.list) ? picker.list : [];
+    const dedupMap = new Map();
+    rawInput.forEach((m) => {
+      const b = providerBucket(m);
+      const t = String(m.type || 'text').toLowerCase();
+      const normLbl = String(m.label || m.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+      const dkey = `${b}|${t}|${normLbl}`;
+      const existing = dedupMap.get(dkey);
+      if (!existing) {
+        dedupMap.set(dkey, m);
+      } else {
+        const exScore = (existing.ready !== false ? 4 : 0) + (existing.canHermes ? 2 : 0);
+        const mScore = (m.ready !== false ? 4 : 0) + (m.canHermes ? 2 : 0);
+        if (mScore > exScore) dedupMap.set(dkey, m);
+      }
+    });
+    const rawList = [...dedupMap.values()];
+    const hasAnyReady = rawList.some((m) => m.ready !== false && (!picker.agent || picker.agent !== 'hermes' || m.canHermes || (m.type !== 'text' && m.type !== 'code')));
+    if (!hasAnyReady) readyOnly = false;
     const extras = Array.isArray(picker.extras) ? picker.extras : [];
 
-    // Compute provider counts for pills
-    const provCounts = { all: rawList.length, oauth: 0, antigravity: 0, anthropic: 0, 'openai-codex': 0, gemini: 0, openrouter: 0, local: 0, studio: 0 };
-    const typeCounts = { all: rawList.length };
-    rawList.forEach((m) => {
-      const b = providerBucket(m);
-      if (provCounts[b] !== undefined) provCounts[b]++;
-      if (b === 'antigravity' || b === 'anthropic' || b === 'openai-codex') provCounts.oauth++;
-      const t = String(m.type || 'text').toLowerCase();
-      typeCounts[t] = (typeCounts[t] || 0) + 1;
-    });
+    const isItemReady = (m) => {
+      if (m.ready === false) return false;
+      if (picker.agent === 'hermes' && (m.type === 'text' || m.type === 'code')) {
+        return Boolean(m.canHermes);
+      }
+      return true;
+    };
 
     host.dataset.anchor = anchor.id || 'model';
     host.innerHTML = `<div class="aw-menu aw-model-menu av4-mp" role="listbox" aria-label="Models and OAuth Accounts" style="left:${left}px;${pos};width:${width}px" onclick="event.stopPropagation()"></div>`;
@@ -300,40 +334,60 @@
     function redraw() {
       const pool = oauthPoolCache || { accounts: [], providers: {}, summary: { total_accounts: 0 } };
       const allAccts = pool.accounts || [];
+      const basePool = readyOnly ? rawList.filter(isItemReady) : rawList;
+
+      const provCounts = { all: basePool.length, antigravity: 0, 'openai-codex': 0, openrouter: 0, anthropic: 0, openai: 0, gemini: 0, local: 0, studio: 0 };
+      const typeCounts = { all: basePool.length };
+      const readyProvSet = new Set();
+      basePool.forEach((m) => {
+        const b = providerBucket(m);
+        if (provCounts[b] !== undefined) provCounts[b]++;
+        if (isItemReady(m)) readyProvSet.add(b);
+        const t = String(m.type || 'text').toLowerCase();
+        typeCounts[t] = (typeCounts[t] || 0) + 1;
+      });
+
       const oauthPills = [
         ['all', `All (${provCounts.all})`],
-        ['oauth', `OAuth (${provCounts.oauth})`],
         ['antigravity', `Antigravity (${provCounts.antigravity})`],
-        ['anthropic', `Claude (${provCounts.anthropic})`],
-        ['openai-codex', `ChatGPT (${provCounts['openai-codex']})`],
-        ['gemini', `Gemini (${provCounts.gemini})`],
+        ['openai-codex', `ChatGPT / Codex (${provCounts['openai-codex']})`],
         ['openrouter', `OpenRouter (${provCounts.openrouter})`],
+        ['anthropic', `Claude (${provCounts.anthropic})`],
+        ['openai', `OpenAI API (${provCounts.openai})`],
+        ['gemini', `Gemini API (${provCounts.gemini})`],
         ['local', `Local (${provCounts.local})`],
-        ['studio', `Studios (${provCounts.studio})`],
-      ].filter(([id]) => id === 'all' || provCounts[id] > 0 || id === 'antigravity' || id === 'anthropic' || id === 'openai-codex');
+        ['studio', `Media / Studio (${provCounts.studio})`],
+      ].filter(([id]) => id === 'all' || provCounts[id] > 0);
 
-      const typePills = [['all', 'All Types'], ['text', 'Text'], ['code', 'Code'], ['image', 'Image'], ['video', 'Video'], ['audio', 'Audio']]
-        .filter(([id]) => id === 'all' || (typeCounts[id] || 0) > 0);
+      const typePills = [
+        ['all', 'All Categories'],
+        ['text', `Chat (${typeCounts.text || 0})`],
+        ['code', `Code (${typeCounts.code || 0})`],
+        ['image', `Image (${typeCounts.image || 0})`],
+        ['video', `Video (${typeCounts.video || 0})`],
+        ['audio', `Audio (${typeCounts.audio || 0})`],
+        ['embedding', `Embed (${typeCounts.embedding || 0})`],
+      ].filter(([id]) => id === 'all' || (typeCounts[id] || 0) > 0);
 
       // Matching OAuth accounts for current provider filter
       const relevantAccts = allAccts.filter((a) => {
         if (provFilter === 'antigravity' || provFilter === 'anthropic' || provFilter === 'openai-codex') {
           return a.provider === provFilter;
         }
-        return provFilter === 'oauth' || provFilter === 'all';
+        return provFilter === 'all';
       });
 
       const acctBarHtml = (viewMode === 'models' && relevantAccts.length > 0)
         ? `<div class="av4-acct-bar">
-            <span class="av4-acct-bar-lbl">OAuth Brain:</span>
-            <button type="button" class="av4-pill${selectedOAuthAccount === 'auto' ? ' on' : ''}" data-acct="auto">Auto Pool</button>
-            ${relevantAccts.map((a) => `<button type="button" class="av4-pill${selectedOAuthAccount === a.id ? ' on' : ''}" data-acct="${esc(a.id)}" data-acct-prov="${esc(a.provider)}" title="${esc(a.email || a.detail)}"><span class="av4-dot ${esc(a.status)}"></span>${esc(a.badge)}: ${esc(a.label)}</button>`).join('')}
+            <span class="av4-acct-bar-lbl">Account:</span>
+            <button type="button" class="av4-pill${selectedOAuthAccount === 'auto' ? ' on' : ''}" data-acct="auto" data-acct-prov="">Auto Pool</button>
+            ${relevantAccts.map((a) => `<button type="button" class="av4-pill${selectedOAuthAccount === a.id ? ' on' : ''}" data-acct="${esc(a.id)}" data-acct-prov="${esc(a.provider)}" title="${esc(a.email || a.detail)}"><span class="av4-dot ${esc(a.status)}"></span>${esc(a.badge)}: ${esc(a.email || a.label)}</button>`).join('')}
            </div>`
         : '';
 
       let bodyHtml = '';
       if (viewMode === 'oauth') {
-        const provOrder = ['antigravity', 'anthropic', 'openai-codex'];
+        const provOrder = ['antigravity', 'openai-codex', 'anthropic'];
         bodyHtml = `<div class="av4-oauth-panel">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;opacity:.85">
             <span>Connected OAuth Pool · Strategy: <strong>${esc(pool.strategy || 'round_robin')}</strong></span>
@@ -362,14 +416,13 @@
         </div>`;
       } else {
         const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        const filtered = rawList.filter((m) => {
+        const filtered = basePool.filter((m) => {
           const b = providerBucket(m);
-          if (provFilter === 'oauth' && b !== 'antigravity' && b !== 'anthropic' && b !== 'openai-codex') return false;
-          if (provFilter !== 'all' && provFilter !== 'oauth' && b !== provFilter) return false;
+          if (provFilter !== 'all' && b !== provFilter) return false;
           const t = String(m.type || 'text').toLowerCase();
           if (typeFilter !== 'all' && t !== typeFilter) return false;
           if (words.length) {
-            const hay = `${m.label || ''} ${m.id || ''} ${m.group || ''} ${m.provider || ''} ${m.sources || ''} ${t}`.toLowerCase();
+            const hay = `${m.label || ''} ${m.id || ''} ${m.group || ''} ${m.provider || ''} ${m.provider_id || ''} ${m.sources || ''} ${t}`.toLowerCase();
             if (words.some((w) => !hay.includes(w))) return false;
           }
           return true;
@@ -382,46 +435,58 @@
           groups.get(g).push(m);
         });
 
-        const renderOpt = (val, lbl, sub, disabled, provKey) => {
-          const qualified = selectedOAuthAccount !== 'auto' && (provKey === 'antigravity' || provKey === 'anthropic' || provKey === 'openai-codex')
-            ? applyAccountQualification(val, provKey, selectedOAuthAccount)
+        const renderOpt = (val, lbl, sub, disabled, provKey, itemReady) => {
+          const qualified = selectedOAuthAccount !== 'auto'
+            ? applyAccountQualification(val, provKey, selectedOAuthAccount, selectedOAuthProvider)
             : val;
           const isOn = qualified === curVal || val === curVal;
+          const dot = itemReady === undefined ? '' : `<span class="av4-dot ${itemReady ? 'ready' : 'parked'}" style="margin-right:4px"></span>`;
           return `<button type="button" role="option" class="aw-mm-item${isOn ? ' on' : ''}${disabled ? ' off' : ''}" data-v="${esc(qualified)}"${disabled ? ' disabled' : ''}>
             <span class="aw-mm-check">${isOn ? '✓' : ''}</span>
-            <span class="aw-mm-name">${esc(lbl)}</span>
+            <span class="aw-mm-name">${dot}${esc(lbl)}</span>
             ${sub ? `<span class="aw-mm-sub">${esc(sub)}</span>` : ''}
           </button>`;
         };
 
         const extrasHtml = (!words.length && provFilter === 'all' && typeFilter === 'all' && extras.length)
-          ? `<div class="aw-mm-group">${extras.map((e) => renderOpt(e.id, e.label, e.sub || '', false, '')).join('')}</div>`
+          ? `<div class="aw-mm-group">${extras.map((e) => renderOpt(e.id, e.label, e.sub || '', false, '', undefined)).join('')}</div>`
           : '';
 
         const listHtml = [...groups.entries()].map(([g, items]) => `
           <div class="aw-mm-group">
             <div class="aw-menu-label">${esc(g)} <span class="aw-mm-count">${items.length}</span></div>
-            ${items.map((m) => renderOpt(
-              m.id,
-              m.label || m.id,
-              m.disabled ? m.why : (m.sources ? 'From ' + m.sources : (m.label === m.id ? '' : m.id)),
-              !!m.disabled,
-              providerBucket(m)
-            )).join('')}
+            ${items.map((m) => {
+              const rdy = isItemReady(m);
+              const sub = m.disabled
+                ? m.why
+                : (!rdy
+                  ? (m.reason || 'Needs setup in Settings → Providers')
+                  : (m.sources ? m.sources : ''));
+              return renderOpt(
+                m.id,
+                m.label || m.id,
+                sub,
+                !!m.disabled,
+                providerBucket(m),
+                rdy
+              );
+            }).join('')}
           </div>`).join('');
 
-        bodyHtml = `<div class="av4-mp-list">${extrasHtml}${listHtml || '<div class="aw-menu-empty">No models match the active filters.</div>'}</div>`;
+        bodyHtml = `<div class="av4-mp-list">${extrasHtml}${listHtml || '<div class="aw-menu-empty">No models match the active filters. Try switching to All Models.</div>'}</div>`;
       }
 
+      const readyCount = rawList.filter(isItemReady).length;
       menu.innerHTML = `
         <div class="av4-mp-top">
-          <input type="search" id="av4MpSearch" value="${esc(query)}" placeholder="Filter ${rawList.length} models by name, provider, or type…" autocomplete="off" spellcheck="false">
+          <input type="search" id="av4MpSearch" value="${esc(query)}" placeholder="Search ${basePool.length} ${readyOnly ? 'ready ' : ''}models…" autocomplete="off" spellcheck="false">
           <div class="av4-mp-tabs">
-            <button type="button" class="av4-tab-btn${viewMode === 'models' ? ' on' : ''}" data-view="models">Models</button>
-            <button type="button" class="av4-tab-btn${viewMode === 'oauth' ? ' on' : ''}" data-view="oauth">OAuth (${allAccts.length})</button>
+            <button type="button" class="av4-tab-btn${viewMode === 'models' && readyOnly ? ' on' : ''}" data-ready-mode="ready" title="Show only ready, authenticated models">Ready (${readyCount})</button>
+            <button type="button" class="av4-tab-btn${viewMode === 'models' && !readyOnly ? ' on' : ''}" data-ready-mode="all" title="Show all models including ones needing setup">All (${rawList.length})</button>
+            <button type="button" class="av4-tab-btn${viewMode === 'oauth' ? ' on' : ''}" data-view="oauth">Accounts (${allAccts.length})</button>
           </div>
         </div>
-        ${viewMode === 'models' ? `<div class="av4-pills">${oauthPills.map(([id, lbl]) => `<button type="button" class="av4-pill${provFilter === id ? ' on' : ''}" data-prov="${esc(id)}">${esc(lbl)}</button>`).join('')}</div>` : ''}
+        ${viewMode === 'models' ? `<div class="av4-pills">${oauthPills.map(([id, lbl]) => `<button type="button" class="av4-pill${provFilter === id ? ' on' : ''}" data-prov="${esc(id)}">${id !== 'all' && readyProvSet.has(id) ? '<span class="av4-dot ready"></span>' : ''}${esc(lbl)}</button>`).join('')}</div>` : ''}
         ${viewMode === 'models' && typePills.length > 2 ? `<div class="av4-pills">${typePills.map(([id, lbl]) => `<button type="button" class="av4-pill type-pill${typeFilter === id ? ' on' : ''}" data-type="${esc(id)}">${esc(lbl)}</button>`).join('')}</div>` : ''}
         ${acctBarHtml}
         ${bodyHtml}
@@ -445,6 +510,14 @@
     }
 
     menu.addEventListener('click', (e) => {
+      const readyBtn = e.target.closest('[data-ready-mode]');
+      if (readyBtn) {
+        viewMode = 'models';
+        readyOnly = readyBtn.dataset.readyMode === 'ready';
+        provFilter = 'all';
+        redraw();
+        return;
+      }
       const viewBtn = e.target.closest('[data-view]');
       if (viewBtn) { viewMode = viewBtn.dataset.view; redraw(); return; }
       const provBtn = e.target.closest('[data-prov]');
@@ -454,14 +527,16 @@
       const acctBtn = e.target.closest('[data-acct]');
       if (acctBtn) {
         selectedOAuthAccount = acctBtn.dataset.acct;
-        if (acctBtn.dataset.acctProv && provFilter === 'all') provFilter = acctBtn.dataset.acctProv;
+        selectedOAuthProvider = acctBtn.dataset.acctProv || '';
+        if (selectedOAuthProvider) provFilter = selectedOAuthProvider;
         redraw();
         return;
       }
       const useAcct = e.target.closest('[data-use-acct]');
       if (useAcct) {
         selectedOAuthAccount = useAcct.dataset.useAcct;
-        provFilter = useAcct.dataset.useProv || 'oauth';
+        selectedOAuthProvider = useAcct.dataset.useProv || '';
+        provFilter = selectedOAuthProvider || 'all';
         viewMode = 'models';
         redraw();
         return;

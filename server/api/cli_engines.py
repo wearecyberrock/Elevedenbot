@@ -92,8 +92,27 @@ _CACHE: dict[str, Any] = {"at": 0.0, "data": {}}
 
 
 def find_bin(names: list[str]) -> str:
-    """The executable for one of ``names``: $ASSIMILIS_<NAME>_BIN, PATH, then the usual user folders."""
+    """The executable for one of ``names``: $ASSIMILIS_<NAME>_BIN, PATH, then the usual user/repo folders."""
     home = Path.home()
+    repo_root = Path(__file__).resolve().parents[2]
+    is_win = os.name == "nt"
+    suffixes = (".exe", ".cmd", ".bat", "") if is_win else ("",)
+    extra_dirs: list[Path] = [
+        repo_root / "components" / "opencode" / "bin",
+        repo_root / ".tools" / "antigravity",
+        home / ".local" / "bin",
+        Path("/usr/local/bin"),
+        home / ".npm-global" / "bin",
+        home / ".hermes" / "tools" / "antigravity",
+    ]
+    if is_win:
+        localapp = os.environ.get("LOCALAPPDATA", "")
+        appdata = os.environ.get("APPDATA", "")
+        if localapp:
+            extra_dirs.insert(0, Path(localapp) / "agy" / "bin")
+            extra_dirs.insert(1, Path(localapp) / "Programs" / "Antigravity" / "bin")
+        if appdata:
+            extra_dirs.insert(0, Path(appdata) / "npm")
     for name in names:
         env = os.environ.get(f"ASSIMILIS_{name.upper()}_BIN", "").strip()
         if env and Path(env).is_file():
@@ -101,10 +120,11 @@ def find_bin(names: list[str]) -> str:
         found = shutil.which(name)
         if found:
             return found
-        for cand in (home / ".local" / "bin" / name, Path("/usr/local/bin") / name, home / ".npm-global" / "bin" / name,
-                     home / ".hermes" / "tools" / "antigravity" / name):
-            if cand.is_file() and os.access(cand, os.X_OK):
-                return str(cand)
+        for d in extra_dirs:
+            for suf in suffixes:
+                cand = d / (name + suf)
+                if cand.is_file() and (is_win or os.access(cand, os.X_OK)):
+                    return str(cand)
     return ""
 
 
@@ -168,7 +188,8 @@ def status() -> list[dict[str, Any]]:
     """
     found = detect()
     out = [{"id": "hermes", "label": "Hermes", "state": "ready", "accent": "#a855f7", "note": "The engine every agent runs through"}]
-    oc = find_bin(["opencode"]) or str(Path(__file__).resolve().parents[2] / "components" / "opencode" / "bin" / "opencode")
+    oc_name = "opencode.exe" if os.name == "nt" else "opencode"
+    oc = find_bin(["opencode"]) or str(Path(__file__).resolve().parents[2] / "components" / "opencode" / "bin" / oc_name)
     out.append({"id": "opencode", "label": "OpenCode", "state": "ready" if Path(oc).is_file() else "missing", "accent": "#38bdf8",
                 "note": "Bundled coding agent"})
     for a in ENGINE_AGENTS:

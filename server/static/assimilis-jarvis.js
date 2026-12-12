@@ -1673,18 +1673,14 @@
   const HANDS_ACTIONS = ['click', 'double_click', 'right_click', 'click_text', 'fill', 'select', 'type', 'key', 'scroll', 'open', 'wait'];
   const HANDS_MAX_STEPS = 12;
   const HANDS_HINT = [
-    '<desktop_hint>You are Assimilis on the person\'s computer and screen and can use it.',
-    'If they asked you to DO something on screen, answer with ONE short sentence and ONE block',
-    '<desktop_actions>{"goal":"…","done":false,"risky":false,"steps":[…]}</desktop_actions>.',
-    'When a CONTROLS list is given (visible buttons, fields, inputs and objects with numbers), use it: {"do":"click","control":N,"why":"…"} and',
-    '{"do":"fill","control":N,"text":"…"} (types into the field). Fallback: {"do":"click"|"double_click"|"right_click","x":0-1,"y":0-1,"why":"…"},',
-    '{"do":"type","text":"…"}, {"do":"key","keys":"enter|tab|esc|ctrl+l|…"}, {"do":"scroll","dy":-5..5},',
-    '{"do":"open","target":"https://…"}, {"do":"wait","ms":500-5000},',
-    '{"do":"click_text","text":"exact visible words","near":"adjacent words (optional)"},',
-    '{"do":"select","control":N,"option":"…"}. Set "risky":true when the next steps post, send, pay, buy, delete or subscribe.',
-    'When finished set "done":true with no steps.</desktop_hint>',
+    '<desktop_hint>You are Assimilis on the person\'s computer.',
+    'ONLY use <desktop_actions>{"goal":"…","done":false,"risky":false,"steps":[…]}</desktop_actions> to click or fill controls INSIDE the Assimilis UI page itself (using the numbered CONTROLS list below):',
+    '{"do":"click","control":N,"why":"…"}, {"do":"fill","control":N,"text":"…"}, {"do":"click_text","text":"exact visible words"}, {"do":"select","control":N,"option":"…"}, {"do":"scroll","dy":-5..5}, {"do":"key","keys":"enter|tab|esc"}, {"do":"wait","ms":500-3000}.',
+    'NEVER use <desktop_actions> to open or control external websites (YouTube, Google, GitHub, etc.), web browsers, files, or external Windows apps — <desktop_actions> CANNOT see or interact with external websites.',
+    'For ANY external website, browser navigation, clicking videos/links, or PC/file task, ALWAYS use your real terminal/browser tools (scripts/assimilis_pc.py browser open/type/links/click/read/screenshot, browser_exec, computer_use, write_file) so you launch a real visible Chrome window, inspect the loaded page, and act directly on real elements.',
+    'When finished with Assimilis UI steps set "done":true with no steps.</desktop_hint>',
   ].join(' ');
-  const HANDS_BOTH_NOTE = 'If they only asked a question, answer it directly without <desktop_actions>. If they asked you to do, set, change, open, click, fill, write or navigate on screen, plan <desktop_actions>.';
+  const HANDS_BOTH_NOTE = 'If they only asked a question, answer directly without <desktop_actions>. Use <desktop_actions> ONLY for controls inside the Assimilis UI page; for external websites, browsers, apps, or files, ALWAYS use your real browser/terminal/file tools instead of <desktop_actions>.';
   const HANDS_GUIDE_NOTE = 'GUIDE MODE: the person will do the steps themselves. Give only the NEXT single step with a short "why"; set "done":true when finished.';
 
   const handsClip = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);

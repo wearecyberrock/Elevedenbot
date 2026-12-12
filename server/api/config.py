@@ -2020,21 +2020,19 @@ _PROVIDER_MODELS = {
         {"id": "mai-code-1-flash-picker", "label": "MAI Code 1 Flash"},
         {"id": "gpt-4o", "label": "GPT-4o"},
     ],
-    # Antigravity — models served via Antigravity Google OAuth
+    # Antigravity — live models served via Antigravity CLI / Google OAuth
     "antigravity": [
-        {"id": "gemini-4-argon-high", "label": "Gemini 4 Argon (High) · Google OAuth"},
-        {"id": "gemini-4-argon-medium", "label": "Gemini 4 Argon (Medium) · Google OAuth"},
-        {"id": "gemini-4-argon-low", "label": "Gemini 4 Argon (Low) · Google OAuth"},
-        {"id": "gemini-3.8-flash-high", "label": "Gemini 3.8 Flash (High) · Google OAuth"},
-        {"id": "gemini-3.8-flash-medium", "label": "Gemini 3.8 Flash (Medium) · Google OAuth"},
-        {"id": "gemini-3.8-flash-low", "label": "Gemini 3.8 Flash (Low) · Google OAuth"},
-        {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High) · Google OAuth"},
-        {"id": "claude-opus-5-5-medium", "label": "Claude Opus 5.5 (Medium) · Google OAuth"},
-        {"id": "claude-opus-5-5-low", "label": "Claude Opus 5.5 (Low) · Google OAuth"},
-        {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High) · Google OAuth"},
-        {"id": "claude-sonnet-5-5-medium", "label": "Claude Sonnet 5.5 (Medium) · Google OAuth"},
-        {"id": "claude-sonnet-5-5-low", "label": "Claude Sonnet 5.5 (Low) · Google OAuth"},
-        {"id": "gpt-oss-120b-medium", "label": "GPT-OSS 120B (Medium) · Google OAuth"},
+        {"id": "gemini-4-neon-xhigh", "label": "Gemini 4 Neon (XHigh)"},
+        {"id": "gemini-4-neon-high", "label": "Gemini 4 Neon (High)"},
+        {"id": "gemini-4-neon-medium", "label": "Gemini 4 Neon (Medium)"},
+        {"id": "gemini-4-carbon-high", "label": "Gemini 4 Carbon (High)"},
+        {"id": "gemini-4-carbon-medium", "label": "Gemini 4 Carbon (Medium)"},
+        {"id": "gemini-4-hydrogen-high", "label": "Gemini 4 Hydrogen (High)"},
+        {"id": "gemini-4-hydrogen-medium", "label": "Gemini 4 Hydrogen (Medium)"},
+        {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High)"},
+        {"id": "claude-opus-5-5-medium", "label": "Claude Opus 5.5 (Medium)"},
+        {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)"},
+        {"id": "claude-sonnet-5-5-medium", "label": "Claude Sonnet 5.5 (Medium)"},
     ],
     # Cursor ACP — models served via Cursor CLI agent acp
     "cursor-acp": [
@@ -2859,12 +2857,13 @@ class _ConfiguredCustomLaneModel(str):
 
 
 def _parse_provider_qualified_model_id(model_id: str) -> tuple[str, str] | None:
-    """Parse WebUI's ``@provider:model`` route hint into ``(model, provider)``.
+    """Parse WebUI's ``@provider:model`` or ``@provider#account_id:model`` route hint into ``(model, provider)``.
 
     The provider segment can contain colons for named custom providers, while
     the model segment can also contain colons for tags such as ``:free``.
-    Keep this parser shared with ``resolve_model_provider`` so any caller that
-    compares route-hinted model lanes uses the same grammar.
+    Account-qualified OAuth pool hints (``@openai-codex#openaicodex-abc:gpt-6-luna``)
+    strip the ``#account_id`` suffix so provider routing resolves to the canonical
+    provider id (``openai-codex``) without falling back to config.yaml defaults.
     """
     candidate = str(model_id or "").strip()
     if not candidate.startswith("@") or ":" not in candidate:
@@ -2876,10 +2875,23 @@ def _parse_provider_qualified_model_id(model_id: str) -> tuple[str, str] | None:
         if not _custom_slug_rest_looks_like_host_port(_slug_rest):
             provider_hint, extra = provider_hint.rsplit(":", 1)
             bare_model = f"{extra}:{bare_model}"
-    elif (provider_hint not in _PROVIDER_MODELS
-            and provider_hint not in _PROVIDER_DISPLAY
-            and not provider_hint.startswith("custom:")):
-        provider_hint, bare_model = inner.split(":", 1)
+    else:
+        base_hint = provider_hint.split("#", 1)[0]
+        if (base_hint not in _PROVIDER_MODELS
+                and base_hint not in _PROVIDER_DISPLAY
+                and not base_hint.startswith("custom:")):
+            provider_hint, bare_model = inner.split(":", 1)
+    if "#" in provider_hint and not provider_hint.startswith("custom:"):
+        provider_hint = provider_hint.split("#", 1)[0]
+    provider_hint = provider_hint.strip()
+    bare_model = bare_model.strip()
+    # Strip redundant direct-provider prefix like "openai-codex/gpt-6-luna" or "antigravity/gemini-4-neon-high"
+    if provider_hint.lower() in {"openai-codex", "antigravity", "anthropic", "openai", "google", "gemini"}:
+        low_bare = bare_model.lower()
+        for redundant in (f"{provider_hint.lower()}/", "codex/" if provider_hint.lower() == "openai-codex" else ""):
+            if redundant and low_bare.startswith(redundant):
+                bare_model = bare_model[len(redundant):]
+                break
     return bare_model, provider_hint
 
 
@@ -6647,11 +6659,76 @@ def set_fallback_chain(entries) -> dict:
     return {"ok": True, "chain": clean}
 
 
+_CANONICAL_PROVIDER_LABEL_MAP: dict[str, str] = {
+    "openai": "openai",
+    "anthropic": "anthropic",
+    "openrouter": "openrouter",
+    "google": "gemini",
+    "google gemini": "gemini",
+    "gemini": "gemini",
+    "antigravity": "antigravity",
+    "antigravity (google)": "antigravity",
+    "google antigravity": "antigravity",
+    "groq": "groq",
+    "xai": "xai",
+    "x.ai": "xai",
+    "deepseek": "deepseek",
+    "ollama": "ollama",
+    "lmstudio": "lmstudio",
+    "lm studio": "lmstudio",
+    "nous": "nous",
+    "nous portal": "nous",
+    "openai-codex": "openai-codex",
+    "codex": "openai-codex",
+    "copilot": "copilot",
+    "github copilot": "copilot",
+    "mistral": "mistral",
+    "together": "together",
+    "fireworks": "fireworks",
+    "perplexity": "perplexity",
+    "cohere": "cohere",
+    "bedrock": "bedrock",
+    "vertex": "vertex",
+    "azure": "azure",
+    "zai": "zai",
+    "z.ai": "zai",
+    "minimax": "minimax",
+    "moonshot": "moonshot",
+    "kimi": "kimi-coding",
+    "kimi-coding": "kimi-coding",
+    "dashscope": "dashscope",
+    "alibaba": "dashscope",
+    "custom": "custom",
+    "local": "custom",
+    "auto": "auto",
+}
+
+
+def normalize_provider_id(provider: str | None) -> str:
+    """Normalize a provider ID or display label to its canonical provider ID."""
+    raw = str(provider or "").strip()
+    if not raw:
+        return ""
+    low = raw.lower()
+    if low.startswith("custom:"):
+        return low
+    if low in _CANONICAL_PROVIDER_LABEL_MAP:
+        return _CANONICAL_PROVIDER_LABEL_MAP[low]
+    # Preserve valid registered custom/plugin provider slugs (e.g. minimax-cn, huggingface)
+    if re.fullmatch(r"[a-z0-9][a-z0-9_.:-]{0,63}", low):
+        return low
+    raise ValueError(f"Unsupported or invalid provider: {raw!r}")
+
+
 def set_hermes_default_model(model_id: str, provider: str | None = None, advanced: dict | None = None) -> dict:
     """Persist the Hermes default model in config.yaml and reload runtime config."""
     selected_model = str(model_id or "").strip()
     if not selected_model:
         raise ValueError("model is required")
+
+    requested_provider = normalize_provider_id(provider) if provider is not None and str(provider).strip() else ""
+    if requested_provider == "auto":
+        requested_provider = ""
 
     config_path = _get_config_path()
     # Hold _cfg_lock only around the read-modify-write of the YAML file.
@@ -6664,7 +6741,6 @@ def set_hermes_default_model(model_id: str, provider: str | None = None, advance
             model_cfg = {}
 
         previous_provider = str(model_cfg.get("provider") or "").strip()
-        requested_provider = str(provider or "").strip()
         resolved_model, resolved_provider, resolved_base_url = resolve_model_provider(
             selected_model
         )
@@ -6713,11 +6789,14 @@ def set_hermes_default_model(model_id: str, provider: str | None = None, advance
         _save_yaml_config_file(config_path, config_data)
     # Reload outside the lock — reload_config() acquires _cfg_lock itself.
     reload_config()
-    # Invalidate the TTL cache so the next /api/models call returns fresh data
-    # with the new default model. Do NOT call get_available_models() here —
-    # it triggers a live provider fetch (up to 8s) that blocks the HTTP response
-    # to the browser, causing a visible freeze on every Settings save (#895).
+    # Invalidate both the /api/models TTL cache and /api/models/all shared catalog
+    # immediately so every picker and MCP client observes the new default without restart.
     invalidate_models_cache()
+    try:
+        from api import model_catalog
+        model_catalog.invalidate()
+    except Exception:
+        pass
     return {"ok": True, "model": persisted_model, "provider": persisted_provider or None}
 
 

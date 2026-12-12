@@ -119,7 +119,7 @@ def _has_fastapi(py: str, env: dict[str, str] | None = None) -> bool:
             env=env,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=5,
+            timeout=20,
             check=False,
         )
         return r.returncode == 0
@@ -237,7 +237,7 @@ def ensure_local_server() -> tuple[bool, str]:
             logger.warning("Failed to launch Hermes WebUI: %s", exc)
             return False, f"Could not start Hermes WebUI process: {exc}"
 
-        deadline = time.monotonic() + 12.0
+        deadline = time.monotonic() + 30.0
         while time.monotonic() < deadline:
             if _port_open():
                 return True, "started"
@@ -245,7 +245,7 @@ def ensure_local_server() -> tuple[bool, str]:
                 return False, f"Hermes WebUI exited early (code {_SPAWNED_PROC.returncode})."
             time.sleep(0.25)
 
-        return False, "Hermes WebUI did not answer on loopback within 12 seconds."
+        return False, "Hermes WebUI did not answer on loopback within 30 seconds."
 
 
 def _csrf_token_for_handler(handler) -> str:
@@ -350,6 +350,13 @@ def _rewrite_html(raw: bytes, csrf_token: str, prefix: str = HERMES_UI_PREFIX) -
 
 def _setup_page_html(reason: str) -> bytes:
     """Friendly Assimilis-styled status card shown inside the Core/Canvas panel if Hermes WebUI isn't built yet."""
+    try:
+        from api.component_build_status import building_page_if_active
+        building = building_page_if_active("hermes-web", "Hermes WebUI")
+        if building is not None:
+            return building
+    except Exception:
+        pass
     safe_reason = html.escape(reason)
     page = f"""<!doctype html>
 <html lang="en">

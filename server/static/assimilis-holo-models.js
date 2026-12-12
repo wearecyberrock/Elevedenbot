@@ -57,6 +57,7 @@
 
   /** One spec part -> distance function (x,y,z) => d. */
   function partSdf(p) {
+    if (!p) return () => 1e9;
     const at = p.at || [0, 0, 0], m = rotMatrix(p.rot);
     const local = (x, y, z) => {
       let lx = x - at[0], ly = y - at[1], lz = z - at[2];
@@ -93,10 +94,12 @@
   function expandMirror(parts) {
     const out = [];
     parts.forEach((p) => {
-      out.push(p);
-      if (p.mirror) {
+      if (p && p.mirror) {
+        out.push(Object.assign({}, p, { mirror: false }));
         const f = (v) => (v ? [-v[0], v[1], v[2]] : v);
         out.push(Object.assign({}, p, { at: f(p.at), from: f(p.from), to: f(p.to), rot: p.rot ? [p.rot[0], -p.rot[1], -p.rot[2]] : p.rot, mirror: false }));
+      } else if (p) {
+        out.push(p);
       }
     });
     return out;
@@ -307,6 +310,37 @@
       { text: '19" FORGED WHEEL · 275/35', at: [0.94, 0.34, 1.54] },
       { text: 'QUAD EXHAUST', at: [0.46, 0.3, -2.42] },
     ], animate: { spin: true, scan: true }, camera: [4.3, 1.55, 4.9], target: [0, 0.6, 0.05] }),
+    book: () => ({
+      title: 'Open Book',
+      palette: 'cyan',
+      detail: 0.018,
+      panel: true,
+      parts: [
+        // holographic plinth ring & central spine
+        { shape: 'torus', at: [0, 0.04, 0], R: 0.62, r: 0.01, rot: [90, 0, 0], glow: true, group: 'base', pulse: true },
+        { shape: 'cylinder', at: [0, 0.38, 0], r: 0.055, h: 0.86, rot: [90, 0, 0], blend: 0.012, group: 'spine', color: '#2b354a' },
+        { shape: 'capsule', from: [0, 0.34, -0.42], to: [0, 0.34, 0.42], r: 0.014, glow: true, group: 'spine', pulse: true },
+        // angled hardcover boards (mirrored left & right)
+        { shape: 'box', at: [0.35, 0.44, 0], size: [0.34, 0.018, 0.46], round: 0.008, rot: [0, 0, 16], mirror: true, blend: 0.01, group: 'cover', color: '#1e293b' },
+        // layered open page blocks (mirrored) + soft arched folio crown
+        { shape: 'box', at: [0.33, 0.495, 0], size: [0.31, 0.036, 0.42], round: 0.012, rot: [0, 0, 14], mirror: true, blend: 0.018, group: 'pages', color: '#cbd5e1' },
+        { shape: 'ellipsoid', at: [0.22, 0.525, 0], size: [0.2, 0.042, 0.4], rot: [0, 0, 10], mirror: true, blend: 0.025, group: 'pages', color: '#e2e8f0' },
+        // mid-turn floating page leaf rising from the center spine
+        { shape: 'box', at: [0.09, 0.72, 0], size: [0.012, 0.24, 0.39], round: 0.005, rot: [0, 0, -24], blend: 0.008, group: 'active-page', color: '#f1f5f9' },
+        // glowing bookmark ribbon & knowledge beam
+        { shape: 'box', at: [0.02, 0.36, 0.48], size: [0.024, 0.008, 0.1], round: 0.003, rot: [22, 0, 0], glow: true, group: 'bookmark' },
+        { shape: 'beam', from: [0, 0.48, 0], to: [0, 1.38, 0], r: 0.08, r2: 0.48, group: 'beam' },
+      ],
+      labels: [
+        { text: 'OPEN CODEX · SPINE', at: [0, 0.38, 0.44] },
+        { text: 'LEFT FOLIO · AGENTS.MD', at: [-0.42, 0.56, 0.15] },
+        { text: 'ACTIVE PAGE · LIVE TURN', at: [0.18, 0.88, 0] },
+        { text: 'RIGHT FOLIO · OPINION.MD', at: [0.44, 0.56, -0.1] },
+      ],
+      animate: { spin: true, scan: true },
+      camera: [1.65, 1.25, 1.85],
+      target: [0, 0.52, 0],
+    }),
   };
 
   // a generic bat silhouette (right half, mirrored), unit-sized
@@ -573,8 +607,8 @@
    */
   function panelLines(T, mesh, solid) {
     const P = mesh.positions, I = mesh.indices, O = mesh.owner, out = [], fns = new Map();
-    const key = (o) => { const p = solid[o] || {}; return p.seam === false ? -1 : (p.plate ?? o + 1); };
-    const fn = (o) => { if (!fns.has(o)) fns.set(o, partSdf(solid[o])); return fns.get(o); };
+    const key = (o) => { const p = solid[o]; if (!p) return -1; return p.seam === false ? -1 : (p.plate ?? o + 1); };
+    const fn = (o) => { if (!fns.has(o)) fns.set(o, solid[o] ? partSdf(solid[o]) : () => 1e9); return fns.get(o); };
     // the point on edge a-b where parts A and B are equally near (so seams are smooth, not stair-stepped)
     const cross = (a, b) => {
       const A = O[a], B = O[b], ax = P[a * 3], ay = P[a * 3 + 1], az = P[a * 3 + 2], bx = P[b * 3], by = P[b * 3 + 1], bz = P[b * 3 + 2];
@@ -601,6 +635,7 @@
 
   /** A spec (or a built-in name) with its built-in base merged in and mirrors expanded. */
   function resolve(spec) {
+    if (spec && typeof spec === 'object' && spec._resolved) return spec;
     let s;
     if (typeof spec === 'string') s = BUILTINS[spec] ? BUILTINS[spec]() : { parts: [] };
     else if (spec && spec.model && BUILTINS[spec.model]) {
@@ -609,6 +644,7 @@
     } else s = Object.assign({ parts: [] }, spec || {});
     s.parts = expandMirror((s.parts || []).slice(0, 400));
     s.labels = (s.labels || []).slice(0, 24);
+    s._resolved = true;
     return s;
   }
   /** The surface mesh of a resolved spec (heavy: run it in the worker when you can). */
@@ -681,7 +717,12 @@
     return { group, glow, beams, surface, labels: s.labels || [], spec: s };
   }
 
-  const API = { build, resolve, meshOf, BUILTINS, sdfMesh, partSdf, expandMirror, batPoints, coupeSection, makeBody, bodySection, M4_BODY };
+  function registerModel(id, specOrFn) {
+    if (!id) return;
+    BUILTINS[String(id)] = typeof specOrFn === 'function' ? specOrFn : () => JSON.parse(JSON.stringify(specOrFn));
+  }
+
+  const API = { build, resolve, meshOf, BUILTINS, registerModel, sdfMesh, partSdf, expandMirror, batPoints, coupeSection, makeBody, bodySection, M4_BODY };
   root.AssimilisHoloModels = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   // As a web worker: mesh specs off the main thread.

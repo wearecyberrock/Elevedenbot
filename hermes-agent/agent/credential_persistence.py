@@ -15,9 +15,14 @@ from typing import Any, Dict, Mapping
 # closed at the disk boundary.
 _PERSISTABLE_PROVIDER_SOURCES = frozenset({
     ("anthropic", "hermes_pkce"),
+    ("anthropic", "claude_code_linked"),
+    ("anthropic", "claude_setup_token"),
+    ("antigravity", "google_oauth_pool"),
+    ("antigravity", "host_cli_primary"),
     ("minimax-oauth", "oauth"),
     ("nous", "device_code"),
     ("openai-codex", "device_code"),
+    ("openai-codex", "device_code_pool"),
     ("xai-oauth", "device_code"),
 })
 
