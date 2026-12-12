@@ -9,7 +9,7 @@ list_keys, get_key (the key vault). They call the Assimilis server's loopback hu
 (POST /api/public/agents/hub, api/agent_hub.py) with the server's own key.
 
 Environment:
-  ASSIMILIS_HUB_URL          the door (default http://127.0.0.1:$HERMES_WEBUI_PORT/api/public/agents/hub)
+  ASSIMILIS_HUB_URL          the door (default http://127.0.0.1:${HERMES_WEBUI_PORT:-8780}/api/public/agents/hub)
   ASSIMILIS_PROVIDER_KEY     the server-local key (or ASSIMILIS_PROVIDER_KEY_FILE)
   ASSIMILIS_HUB_AGENT        which agent this server speaks for (claude, codex, coder, ...)
   ASSIMILIS_HUB_PARENT_RUN   the run this agent is working on (set per run for the CLI agents), used when a call
@@ -37,7 +37,9 @@ def _url() -> str:
     u = os.environ.get("ASSIMILIS_HUB_URL", "").strip()
     if u:
         return u
-    port = os.environ.get("HERMES_WEBUI_PORT") or os.environ.get("PORT") or "8787"
+    # 8780 is the port the Assimilis launcher (start.ps1 / start.bat) always uses; outside MCP clients such as
+    # Claude Code start this server with no port set, and the old 8787 default made them dial a closed port.
+    port = os.environ.get("HERMES_WEBUI_PORT") or os.environ.get("PORT") or "8780"
     return f"http://127.0.0.1:{port}/api/public/agents/hub"
 
 
@@ -45,13 +47,23 @@ def _key() -> str:
     k = os.environ.get("ASSIMILIS_PROVIDER_KEY", "").strip()
     if k:
         return k
-    f = os.environ.get("ASSIMILIS_PROVIDER_KEY_FILE", "").strip()
-    if f:
+    # Outside clients (Claude Code, Codex) start this server with no key in the environment: fall back to the
+    # key file Assimilis itself writes in its state folder, the same file the local provider checks.
+    root = Path(__file__).resolve().parents[2]
+    candidates = [os.environ.get("ASSIMILIS_PROVIDER_KEY_FILE", "").strip()]
+    if os.environ.get("HERMES_WEBUI_STATE_DIR", "").strip():
+        candidates.append(str(Path(os.environ["HERMES_WEBUI_STATE_DIR"].strip()) / "assimilis-provider-key.json"))
+    candidates.append(str(root / "data" / "home" / "webui" / "assimilis-provider-key.json"))
+    for f in candidates:
+        if not f:
+            continue
         try:
             raw = open(f, encoding="utf-8").read().strip()
-            return json.loads(raw).get("key", "") if raw.startswith("{") else raw
+            k = json.loads(raw).get("key", "") if raw.startswith("{") else raw
         except (OSError, ValueError):
-            return ""
+            continue
+        if k:
+            return k
     return ""
 
 

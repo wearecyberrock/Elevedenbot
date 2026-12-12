@@ -51,8 +51,13 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
    one Assimilis login and running locally on both Desktop and VPS without requiring separate manual installs.
    * **OpenCode and T3 Code were removed (owner decision 2026-12-12).** Coding work goes to `coder`; `opencode` and
      `t3code` stay as aliases of `coder` so saved boards, delegations and canvas objects still run.
-   * **Open Design was removed too (same decision).** Design work goes to Hermes (on the canvas, a "Designer" AI Brain);
-     `opendesign` / `design` / `designer` are aliases of `hermes`, and saved Open Design cards load as a Designer brain.
+   * **Open Design was removed too (same decision) and stays removed.** Design work goes to Hermes (on the canvas, a
+     "Designer" AI Brain); `opendesign` / `design` / `designer` are aliases of `hermes`, and saved Open Design cards load
+     as a Designer brain. Hermes does the design work through the **external Assimilis Design MCP** (repo
+     `Assimilis-Design`, server `mcp/server.mjs`, registered as `assimilis-design` in Hermes `mcp_servers`): tools such as
+     `generate_design` and `export_png` / `export_pdf` / `export_pptx`. Its models come from Assimilis's own
+     `/api/public/assimilis/v1`. Its previews show on the canvas through the "Assimilis Design" External Object (a gallery
+     page served by its headless daemon). Never copy its code into Assimilis (rule 1).
    * **OpenMausBot (`components/openmausbot`), Bot Kit (`components/botkit`), and the vendored `components/all-agents-in-one`
      tree were removed (owner decision 2026-12-12, Option 2)** so `start.bat` / `start.ps1` boots cleanly in seconds with
      zero heavy Node builds blocking startup. Lightweight fallback aliases (`openmausbot` / `mausbot` / `botkit` → `hermes`,

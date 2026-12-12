@@ -15550,6 +15550,22 @@ def _serve_world_home(handler, page: str = "notes.html"):
     world = (Path(__file__).parent.parent / "static" / filename).resolve()
     try:
         handler._frame_same_origin_preset = True
+        # External Objects open as hologram iframes of their own address (another port or host), so the World's
+        # frame-src must allow exactly the origins the owner saved; helpers._security_headers validates each one.
+        try:
+            from api import world_external
+
+            origins = []
+            for item in world_external.list_items():
+                parts = urlsplit(str(item.get("url") or ""))
+                if parts.scheme in ("http", "https") and parts.netloc and "@" not in parts.netloc:
+                    origin = f"{parts.scheme}://{parts.netloc}"
+                    if origin not in origins:
+                        origins.append(origin)
+            if origins:
+                handler._csp_extra_frame_src_preset = origins
+        except Exception:
+            pass
         html, version_token = _stamp_world_asset_versions(world.read_text(encoding="utf-8"))
         # The CSRF token for this signed-in session, as the classic shell provides it: the World reads it from
         # window.__HERMES_CONFIG__ (it used to scrape the classic home page, which is the World itself now).
