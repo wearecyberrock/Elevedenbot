@@ -101,5 +101,26 @@ class ZeroRebuildExportTests(unittest.TestCase):
             self.assertIn(bc.PREBUILT_MANIFEST_NAME, rels)
 
 
+
+class PinnedPnpmTests(unittest.TestCase):
+    """Hermes's preinstall accepts only the pnpm pinned in pm/lock.json, so a different global pnpm must not be used."""
+
+    def _cmd_with_global(self, global_version: str) -> list[str]:
+        from unittest import mock
+
+        def find(name: str) -> str | None:
+            return {"pnpm": "/bin/pnpm", "npx": "/bin/npx"}.get(name)
+
+        done = mock.Mock(stdout=global_version + "\n")
+        with mock.patch.object(bc, "_find_cmd", side_effect=find), mock.patch.object(bc.subprocess, "run", return_value=done):
+            return bc._pnpm_cmd("12.15.0")
+
+    def test_global_pnpm_used_only_when_it_is_the_pinned_version(self) -> None:
+        self.assertEqual(self._cmd_with_global("12.15.0"), ["/bin/pnpm"])
+
+    def test_other_global_pnpm_falls_back_to_the_pinned_one_through_npx(self) -> None:
+        self.assertEqual(self._cmd_with_global("12.29.0"), ["/bin/npx", "--yes", "pnpm@12.15.0"])
+
+
 if __name__ == "__main__":
     unittest.main()

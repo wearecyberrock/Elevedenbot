@@ -150,9 +150,16 @@ def _base_node_env() -> dict[str, str]:
 
 
 def _pnpm_cmd(version: str) -> list[str]:
+    # Hermes's preinstall refuses any pnpm but the exact version pinned in pm/lock.json, so a global pnpm is only used
+    # when it is that version; otherwise npx runs the pinned one (a newer global pnpm made every hermes-web build fail).
     pnpm = _find_cmd("pnpm")
     if pnpm:
-        return [pnpm]
+        try:
+            found = subprocess.run([pnpm, "--version"], capture_output=True, text=True, timeout=30).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            found = ""
+        if found == version:
+            return [pnpm]
     npx = _find_cmd("npx")
     if not npx:
         raise RuntimeError("Node.js / npx is required to build components.")
