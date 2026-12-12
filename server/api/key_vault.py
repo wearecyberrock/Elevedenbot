@@ -274,12 +274,6 @@ def apply_mcp_everywhere() -> dict[str, str]:
     """Give the owner's MCP servers to every agent that keeps its own config (best effort; reports what happened)."""
     done: dict[str, str] = {}
     try:
-        from api import openmausbot_proxy
-        openmausbot_proxy._seed_config_before_boot()
-        done["openmausbot"] = "ok (applies when it next starts)"
-    except Exception as exc:
-        done["openmausbot"] = f"skipped: {type(exc).__name__}"
-    try:
         done["hermes"] = _apply_to_hermes()
     except Exception as exc:
         done["hermes"] = f"skipped: {type(exc).__name__}"

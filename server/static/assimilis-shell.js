@@ -58,8 +58,6 @@
     { id: 'bothq',       label: 'Bot HQ',       icon: 'users',   full: [ROOT + 'bothq'] },
     { id: 'coder',       label: 'Coder',        icon: 'code',    solo: 'coder' },
     { id: 'higgsfield',  label: 'Higgsfield',   icon: 'film',    full: ['/higgsfield'] },   // external app: no built-in World
-    { id: 'openmausbot', label: 'OpenMausBot',  icon: 'users',   full: ['/mausbot/'] },
-    { id: 'botkit',      label: 'Bot Kit',      icon: 'spark',   full: ['/botkit'] },
     { id: 'hermesui',    label: 'Hermes UI',    icon: 'code',    full: ['/hermes-ui/'] },
     { sep: true },
     { id: 'carmic',      label: 'Carmic',       icon: 'clapper', solo: 'carmic' }

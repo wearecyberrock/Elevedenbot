@@ -6,8 +6,6 @@ or stale, skipping up-to-date components and never letting one component failure
 block the others or server startup.
 
 Components built:
-  - botkit:      components/botkit -> server/static/botkit-real/{index.html,botkit-app.js}
-  - openmausbot: components/openmausbot -> dist/index.html + dist-server/index.js
   - hermes-web:  hermes-agent/web -> hermes-agent/hermes_cli/web_dist/index.html
 """
 from __future__ import annotations
@@ -34,7 +32,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / ".tools"
 PREBUILT_MANIFEST_NAME = ".assimilis-prebuilt-manifest.json"
 DEFAULT_PREBUILT_REPO = "wearecyberrock/Elevedenbot"
-PLATFORM_AGNOSTIC_COMPONENTS = frozenset({"botkit", "openmausbot", "hermes-web"})
+PLATFORM_AGNOSTIC_COMPONENTS = frozenset({"hermes-web"})
 
 SKIP_WALK_DIRS = frozenset({
     "node_modules",
@@ -54,8 +52,6 @@ SKIP_WALK_DIRS = frozenset({
 DEFAULT_MIN_FREE_GB = 4.0
 
 COMPONENT_ORDER: tuple[str, ...] = (
-    "botkit",
-    "openmausbot",
     "hermes-web",
 )
 
@@ -233,14 +229,6 @@ def _outputs_up_to_date(outputs: list[Path], sources: list[Path]) -> bool:
 
 def component_outputs(repo_root: Path, name: str) -> list[Path]:
     mapping: dict[str, list[Path]] = {
-        "botkit": [
-            repo_root / "server" / "static" / "botkit-real" / "index.html",
-            repo_root / "server" / "static" / "botkit-real" / "botkit-app.js",
-        ],
-        "openmausbot": [
-            repo_root / "components" / "openmausbot" / "dist" / "index.html",
-            repo_root / "components" / "openmausbot" / "dist-server" / "index.js",
-        ],
         "hermes-web": [
             repo_root / "hermes-agent" / "hermes_cli" / "web_dist" / "index.html",
         ],
@@ -250,19 +238,6 @@ def component_outputs(repo_root: Path, name: str) -> list[Path]:
 
 def component_sources(repo_root: Path, name: str) -> list[Path]:
     mapping: dict[str, list[Path]] = {
-        "botkit": [
-            repo_root / "components" / "botkit" / "src",
-            repo_root / "components" / "botkit" / "assimilis-sdk.tsx",
-            repo_root / "components" / "botkit" / "assimilis-main.tsx",
-            repo_root / "components" / "botkit" / "package-lock.json",
-        ],
-        "openmausbot": [
-            repo_root / "components" / "openmausbot" / "src",
-            repo_root / "components" / "openmausbot" / "server",
-            repo_root / "components" / "openmausbot" / "shared",
-            repo_root / "components" / "openmausbot" / "package.json",
-            repo_root / "components" / "openmausbot" / "vite.config.ts",
-        ],
         "hermes-web": [
             repo_root / "hermes-agent" / "web" / "src",
             repo_root / "hermes-agent" / "web" / "index.html",
@@ -548,149 +523,6 @@ def try_install_prebuilt_pack(
     return []
 
 
-def _build_botkit(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
-    src = repo_root / "components" / "botkit"
-    out = repo_root / "server" / "static" / "botkit-real"
-    if not (src / "package.json").is_file():
-        raise RuntimeError(f"Bot Kit source missing at {src}")
-    node = _find_cmd("node")
-    npm = _find_cmd("npm")
-    if not node or not npm:
-        raise RuntimeError("Node.js and npm are required to build Bot Kit.")
-    env = _base_node_env()
-
-    if not (src / "node_modules" / "esbuild").is_dir() or not (src / "node_modules" / "react").is_dir():
-        res = _run(
-            [npm, "ci", "--no-audit", "--no-fund", "--registry=https://registry.npmjs.org"],
-            cwd=src,
-            env=env,
-            log_fp=log_fp,
-        )
-        if res.returncode != 0:
-            raise RuntimeError(f"Bot Kit npm ci failed (exit {res.returncode})")
-
-    out_new = out.with_name(out.name + ".new")
-    out_old = out.with_name(out.name + ".old")
-    shutil.rmtree(out_new, ignore_errors=True)
-    out_new.mkdir(parents=True, exist_ok=True)
-
-    esbuild_js = r"""
-const path = require("node:path");
-const { build } = require("esbuild");
-const here = process.cwd();
-const outFile = path.resolve(process.argv[1], "botkit-app.js");
-build({
-  entryPoints: [path.join(here, "assimilis-main.tsx")],
-  bundle: true,
-  minify: true,
-  sourcemap: false,
-  format: "esm",
-  platform: "browser",
-  target: ["es2022"],
-  jsx: "automatic",
-  define: {
-    "process.env.NODE_ENV": "\"production\"",
-    "__GBO_PROBE__": "false"
-  },
-  alias: {
-    "@hermes/plugin-sdk": path.join(here, "assimilis-sdk.tsx")
-  },
-  plugins: [{
-    name: "resolve-novnc",
-    setup(b) {
-      b.onResolve({ filter: /novnc-rfb\.mjs$/ }, () => ({
-        path: path.join(here, "vendor", "novnc-rfb.mjs")
-      }));
-    }
-  }],
-  outfile: outFile
-}).catch(err => { console.error(err); process.exit(1); });
-"""
-    res = _run([node, "-e", esbuild_js, str(out_new)], cwd=src, env=env, log_fp=log_fp)
-    if res.returncode != 0:
-        raise RuntimeError(f"Bot Kit esbuild failed (exit {res.returncode})")
-
-    (out_new / "index.html").write_text(
-        """<!doctype html>
-<html lang="en" class="dark">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Bot Kit · Assimilis</title>
-  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-</head>
-<body>
-  <div id="botkit-root"></div>
-  <script type="module" src="/botkit/botkit-app.js"></script>
-</body>
-</html>
-""",
-        encoding="utf-8",
-    )
-    for notice in (
-        "LICENSE-APACHE-2.0",
-        "LICENSE-HERMES-AGENT-MIT",
-        "LICENSE-THIRD-PARTY-MIT",
-        "NOTICE.md",
-        "NOTICE-computer-viewer.md",
-    ):
-        fp = src / notice
-        if fp.is_file():
-            shutil.copy2(fp, out_new / notice)
-
-    shutil.rmtree(out_old, ignore_errors=True)
-    if out.exists():
-        os.replace(out, out_old)
-    os.replace(out_new, out)
-    shutil.rmtree(out_old, ignore_errors=True)
-
-
-def _build_openmausbot(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
-    src = repo_root / "components" / "openmausbot"
-    if not (src / "package.json").is_file():
-        raise RuntimeError(f"OpenMausBot source missing at {src}")
-    node = _find_cmd("node")
-    if not node:
-        raise RuntimeError("Node.js is required to build OpenMausBot.")
-    env = _base_node_env()
-    pnpm = _pnpm_cmd("10.33.0")
-
-    if not (src / "node_modules" / "vite" / "bin" / "vite.js").is_file() or not (src / "node_modules" / "esbuild").is_dir():
-        res = _run(
-            [*pnpm, "install", "--frozen-lockfile", "--ignore-scripts", "--config.engine-strict=false"],
-            cwd=src,
-            env=env,
-            log_fp=log_fp,
-        )
-        if res.returncode != 0:
-            res = _run(
-                [*pnpm, "install", "--ignore-scripts", "--config.engine-strict=false"],
-                cwd=src,
-                env=env,
-                log_fp=log_fp,
-            )
-            if res.returncode != 0:
-                raise RuntimeError(f"OpenMausBot pnpm install failed (exit {res.returncode})")
-
-    build_env = dict(env)
-    node_opts = build_env.get("NODE_OPTIONS", "").strip()
-    if "--max-old-space-size" not in node_opts:
-        build_env["NODE_OPTIONS"] = f"{node_opts} --max-old-space-size=4096".strip()
-
-    res = _run(
-        [node, str(src / "node_modules" / "vite" / "bin" / "vite.js"), "build", "--outDir", str(src / "dist")],
-        cwd=src,
-        env=build_env,
-        log_fp=log_fp,
-    )
-    if res.returncode != 0:
-        raise RuntimeError(f"OpenMausBot vite build failed (exit {res.returncode})")
-
-    res = _run([node, "scripts/bundle-server.mjs"], cwd=src, env=build_env, log_fp=log_fp)
-    if res.returncode != 0:
-        raise RuntimeError(f"OpenMausBot server bundle failed (exit {res.returncode})")
-
-
 def _build_hermes_web(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
     agent = repo_root / "hermes-agent"
     src = agent / "web"
@@ -739,13 +571,9 @@ def _build_hermes_web(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
 
 
 def prune_disposable_caches(repo_root: Path = REPO_ROOT, log_fp: io.TextIOBase | None = None) -> list[str]:
-    """Remove disposable build caches/modules that built static/binary targets no longer need at runtime.
-
-    Keeps node_modules for unbundled Node servers (openmausbot).
-    """
+    """Remove disposable build caches that built static targets no longer need at runtime."""
     removed: list[str] = []
     candidates: list[tuple[Path, str | None]] = [
-        (repo_root / "components" / "botkit" / "node_modules", "botkit"),
         (repo_root / ".tools" / "pnpm-home", None),
     ]
     for target, req_comp in candidates:
@@ -765,8 +593,6 @@ def prune_disposable_caches(repo_root: Path = REPO_ROOT, log_fp: io.TextIOBase |
 
 
 _BUILDERS = {
-    "botkit": _build_botkit,
-    "openmausbot": _build_openmausbot,
     "hermes-web": _build_hermes_web,
 }
 

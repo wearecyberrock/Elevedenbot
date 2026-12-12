@@ -1,6 +1,6 @@
 # Assimilis v4.5
 
-**Assimilis v4.5** is Assimilis V3 refined (2026-12-12): OpenCode, T3 Code and Open Design removed (one Coder agent; design work goes to Hermes), and ICM stage runs from the ICM paper (one stage per run, declared inputs only).
+**Assimilis v4.5** is Assimilis V3 refined into a lean Core OS (2026-12-12, Option 2): OpenCode, T3 Code, Open Design, OpenMausBot, Bot Kit, and the vendored `components/all-agents-in-one` tree are removed so local startup finishes in seconds with zero heavy Node app builds blocking boot. External studios (Carmic V3, Open Higgsfield, etc.) connect via MCP / External Objects.
 
 A JARVIS-style holographic command centre and **Bot + Folder Workspace** for your AI agents. Runs directly from source on Windows, macOS, and Linux — and the same code runs on a VPS.
 
@@ -46,24 +46,12 @@ command = "/path/to/Elevedenbot/start.sh"
 args = ["--mcp"]
 ```
 
-### OpenMausBot (`config.json`)
-```json
-{
-  "mcpServers": {
-    "assimilis": {
-      "command": "/path/to/Elevedenbot/start.sh",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
 ## What You Get
 
 * **The Core & Canvas (`/world`)**: Your agents, memory files, skills, and Delegation Hub / Command Office in one zoomable holographic workspace (Violet, Cyan, Amber, and flat Graphite themes).
 * **Unified Model Selection**: One grouped catalog (`GET /api/models/all`) across text, code, image, video, audio, and embedding providers — instant atomic persistence to `config.yaml` and per-agent `agent_models.json` without restarts.
 * **Memory**: Assimilis Memory, Obsidian vault, Graphify, and Supermemory inside `./data/`.
-* **Agents**: Hermes, Coder (runs Claude Code, Codex or the Antigravity CLI), OpenMausBot, Bot HQ, Bot Kit, Companion (Roamies), HES, and Wha Gwan.
+* **Lean Core Agents & Centers**: Hermes (+ WebUI/TUI), Coder (runs local Claude Code, Codex or Antigravity CLI), Bot HQ, Companion (Roamies), HES, Wha Gwan, and ICM stage runs (`icm_runner.py`). External studios connect via MCP / External Objects.
 
 ## VPS Deployment
 

@@ -94,11 +94,6 @@ function accountsEnv(base, dataDir, port, worldPort) {
   for (const k of ['PYTHONHOME', 'PYTHONPATH', 'VIRTUAL_ENV', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENROUTER_API_KEY']) delete env[k];
   return env;
 }
-function openmausbotDir(dir) { return path.join(dir, 'components', 'openmausbot'); }
-function openmausbotAvailable(dir) {
-  const d = openmausbotDir(dir);
-  return fs.existsSync(path.join(d, 'dist-server', 'index.js')) && fs.existsSync(path.join(d, 'dist', 'index.html'));
-}
 // The server's environment: only on this machine, its own home and state, the bundled agent, the World as home page.
 // ohfPort: where Open Higgsfield's own app listens on this computer, when the runtime carries it. The World's server
 // then serves it at /higgsfield (it sets the app's key and keeps it behind the World's own address).
@@ -129,7 +124,6 @@ function serverEnv(base, dir, dataDir, port, platform, ohfPort, accountsPort, de
     'ASSIMILIS_MAUSBOT_DIR', 'ASSIMILIS_CODE_BIN', 'ASSIMILIS_OPENDESIGN_HOME', 'ASSIMILIS_T3CODE_ENTRY',
     'ASSIMILIS_NODE_BIN', 'ASSIMILIS_NODE_IS_ELECTRON']) delete env[k];
   if (nodeBin) Object.assign(env, { ASSIMILIS_NODE_BIN: String(nodeBin), ASSIMILIS_NODE_IS_ELECTRON: '1' });
-  if (openmausbotAvailable(dir)) env.ASSIMILIS_MAUSBOT_DIR = openmausbotDir(dir);
   if (ohfPort) Object.assign(env, { ASSIMILIS_OPEN_HIGGSFIELD_PORT: String(ohfPort), ASSIMILIS_OPEN_HIGGSFIELD_PROXY: '1', ASSIMILIS_WORLD_PUBLIC_BASE: '/' });
   return env;
 }
@@ -150,6 +144,6 @@ function higgsfieldEnv(base, port, worldPort) {
   for (const k of ['NODE_OPTIONS', 'OPEN_HIGGSFIELD_READ_WRITE_TOKEN']) delete env[k];
   return env;
 }
-module.exports = { runtimeDir, pythonPath, available, serverEnv, openmausbotDir, openmausbotAvailable,
+module.exports = { runtimeDir, pythonPath, available, serverEnv,
   higgsfieldDir, higgsfieldAvailable, higgsfieldEnv,
   accountsAvailable, accountsState, ownerReady, accountsEnv, linkRun, linkDir, findChrome, linkAvailable, linkEnv };

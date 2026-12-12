@@ -25,11 +25,11 @@ DELEGATE_TO_AGENT = {
     "description": (
         "Delegate a task to any real Assimilis autonomous agent — including multi-agent systems "
         "that manage their own teams of bots. Supported agent targets: "
-        "'hermes' (core orchestrator), 'openmausbot' (personal & multi-bot workspace), "
+        "'hermes' (core orchestrator), "
         "'coder' (coding/debugging/refactoring with Claude Code, Codex or the Antigravity CLI), "
-        "'bothq' (All Agents in One specialist squad), 'botkit' (Bot Mode, email drafts, remote Mac & Slack), "
+        "'bothq' (All Agents in One specialist squad), "
         "'companion' (Roamies desktop assistant), "
-        "or 'auto' (let Assimilis pick the best agent). Design work goes to 'hermes'. Each agent runs its REAL "
+        "or 'auto' (let Assimilis pick the best agent). Design and personal workflows go to 'hermes'. Each agent runs its REAL "
         "runtime (Hermes with tools, Claude Code / Codex for coder, a Bot HQ team...). The run starts at once; you get its run id "
         "and, if it finishes in time, its result. Tools (Carmic, Higgsfield, Agent Reach) "
         "and Systems (Wha Gwan, Chappa, HES, Memory) are NOT agents — delegate to an agent to operate them."
@@ -40,8 +40,8 @@ DELEGATE_TO_AGENT = {
             "agent": {
                 "type": "string",
                 "description": (
-                    "Target agent id or 'auto' ('hermes', 'openmausbot', 'coder', "
-                    "'bothq', 'botkit', 'companion', or 'auto')."
+                    "Target agent id or 'auto' ('hermes', 'coder', "
+                    "'bothq', 'companion', or 'auto')."
                 ),
             },
             "task": {
@@ -50,7 +50,7 @@ DELEGATE_TO_AGENT = {
             },
             "bot_name": {
                 "type": "string",
-                "description": "Optional bot/profile name inside a multi-bot agent (e.g. a specific bot inside OpenMausBot or Bot Kit).",
+                "description": "Optional bot/profile name inside a multi-bot agent.",
             },
             "bots": {
                 "type": "array",
@@ -59,7 +59,7 @@ DELEGATE_TO_AGENT = {
             },
             "model": {
                 "type": "string",
-                "description": "Optional model override from the unified catalog (including @antigravity:..., openmausbot:..., or 'auto').",
+                "description": "Optional model override from the unified catalog (including @antigravity:... or 'auto').",
             },
             "context": {
                 "type": "string",

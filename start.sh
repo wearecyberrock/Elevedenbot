@@ -4,7 +4,7 @@
 # data/ folder, and a stable port (default http://127.0.0.1:8780/world).
 #
 #   ./start.sh                 start local Assimilis World + accounts service
-#   ./start.sh --mcp           start stdio MCP server (for Antigravity / Claude / Codex / OpenMausBot)
+#   ./start.sh --mcp           start stdio MCP server (for Antigravity / Claude / Codex / Hermes)
 #   ASSIMILIS_PORT=9000 ./start.sh
 set -euo pipefail
 

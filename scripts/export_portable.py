@@ -41,9 +41,6 @@ from build_components import (  # noqa: E402
 
 # Relative POSIX paths of built agent outputs shipped in prebuilt-pack & portable exports
 PREBUILT_OUTPUT_PATHS: tuple[str, ...] = (
-    "server/static/botkit-real",
-    "components/openmausbot/dist",
-    "components/openmausbot/dist-server",
     "hermes-agent/hermes_cli/web_dist",
 )
 
@@ -66,9 +63,6 @@ PORTABLE_SKIP_TOP_DIRS: frozenset[str] = frozenset({
 PORTABLE_SKIP_DIR_PREFIXES: tuple[str, ...] = (
     "desktop/node_modules",
     "desktop/dist",
-    "components/botkit/node_modules",
-    "components/openmausbot/node_modules",
-    "components/openmausbot/.vite",
     "hermes-agent/node_modules",
     "hermes-agent/web/node_modules",
     "hermes-agent/apps/shared/node_modules",
@@ -118,12 +112,11 @@ ALLOWED_ENV_EXAMPLES: frozenset[str] = frozenset({
     ".env.docker.example",
 })
 
-EXPORT_README = """ASSIMILIS 3 — ZERO-REBUILD PORTABLE PACKAGE
-===========================================
+EXPORT_README = """ASSIMILIS v4.5 — ZERO-REBUILD PORTABLE PACKAGE
+==============================================
 
-This package includes the full editable Assimilis source folder PLUS all
-prebuilt bundled agents (Bot Kit, OpenMausBot, Hermes WebUI)
-and `.assimilis-prebuilt-manifest.json`.
+This package includes the full editable Assimilis source folder PLUS the
+prebuilt Hermes WebUI bundle and `.assimilis-prebuilt-manifest.json`.
 
 QUICK START ON A NEW WINDOWS PC
 -------------------------------

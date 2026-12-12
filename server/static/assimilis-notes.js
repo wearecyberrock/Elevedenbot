@@ -21,14 +21,13 @@
     delegation:  { type: 'delegation' },
     'hermes-ui': { app: 'hermes-ui' },
     'hermes-tui': { app: 'hermes-tui' },
-    botkit:      { app: 'botkit' },
     coder:       { app: 'coder' }
   };
   const RETIRED_PLUGINS = new Set([
     'open-seo', 'appflowy', 'openproject', 'calcom', 'chatwoot', 'superset',
     'erpnext', 'frappe-hrms', 'open-notebook', 'omniroute', 'strix',
     'open-generative-ai', 'open-higgsfield', 'astryx', 'parallax', 'nod', 'private-agent',
-    'blender-mcp', 'book-to-skill'
+    'blender-mcp', 'book-to-skill', 'hermes-bot-kit'
   ]);
   const RETIRED_APPS = new Set(['quantgent', 'chappa', 'chappa-v2', 'carmic']);
   const RETIRED_TYPES = new Set(['hq', 'setup', 'crew', 'people', 'website', 'engine', 'output', 'holo_morph']);
@@ -1296,10 +1295,10 @@
   // Design work goes to the Designer, an AI Brain (Hermes), since Open Design was removed (owner, 2026-12-12).
   const DESIGNER_ROLE = 'You are the Designer: visual direction, layout, typography & color tokens, component hierarchy, '
     + 'and creative briefs ready for Assimilis studios (Open Higgsfield, Carmic, Holo 3D).';
-  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'coder']);
+  const AGENT_APP_IDS = new Set(['all-agents-in-one', 'coder']);
   const SYSTEM_APP_IDS = new Set(['wahgwan', 'hes', 'uwi', 'hermes-ui', 'hermes-tui']);
   const TOOL_APP_IDS = new Set(['carmic', 'agent-reach']);
-  const AGENT_PLUGIN_IDS = new Set(['roamies', 'hermes-bot-kit']);
+  const AGENT_PLUGIN_IDS = new Set(['roamies']);
   const TOOL_PLUGIN_IDS = new Set(['open-higgsfield', 'voicestudio', 'openwhispr', 'cap']);
 
   function canonicalGroupForObject(type, extra) {
@@ -2233,6 +2232,12 @@
         obj.rolePrompt = DESIGNER_ROLE + (brief ? '\n\nLast design brief:\n' + brief.slice(0, 2000) : '');
         if (/open ?design|assimilis design/i.test(String(obj.title || ''))) obj.title = 'Designer';
         ['appId', 'appStatus', 'appDoing', 'designBrief'].forEach((k) => { delete obj[k]; });
+      }
+      // OpenMausBot and Bot Kit were removed (owner, 2026-12-12, Option 2): saved objects degrade cleanly to an AI Brain (Hermes).
+      if (obj.type === 'app' && (obj.appId === 'openmausbot' || obj.appId === 'botkit')) {
+        obj.type = 'ai';
+        if (/open ?maus ?bot|maus ?bot|bot ?kit/i.test(String(obj.title || ''))) obj.title = 'AI Brain';
+        ['appId', 'appStatus', 'appDoing'].forEach((k) => { delete obj[k]; });
       }
       // Keep Agents, Tools, System, and External objects in their canonical pillar group on the left sidebar.
       if (!obj.isConversation && (obj.type === 'app' || obj.type === 'plugin' || ['agents', 'sysmap', 'memory', 'comms', 'main', 'bizhub', 'external'].includes(obj.type))) {
@@ -5311,7 +5316,7 @@
             description = `Opened All Agents in One team ("${tObj.title}")`;
           }
           if (rawMut.focus !== false) flyToObject(tObj.id);
-        } else if (tObj.type === 'app' && (tObj.appId === 'coder' || tObj.appId === 'openmausbot' || tObj.appId === 'botkit' || tObj.appId === 'wahgwan' || tObj.appId === 'hes' || tObj.appId === 'agent-reach' || tObj.appId === 'quantgent' || tObj.appId === 'chappa' || tObj.appId === 'carmic')) {
+        } else if (tObj.type === 'app' && (tObj.appId === 'coder' || tObj.appId === 'wahgwan' || tObj.appId === 'hes' || tObj.appId === 'agent-reach' || tObj.appId === 'quantgent' || tObj.appId === 'chappa' || tObj.appId === 'carmic')) {
           if (task) {
             tObj.appStatus = 'active';
             tObj.appDoing = 'Running: ' + task.slice(0, 120);
@@ -6324,7 +6329,7 @@
     `You are Assimilis Core, the highest-privilege orchestrator (above Companion & Object World).\n` +
     `Emit <CANVAS_MUTATE>{...}</CANVAS_MUTATE> or <desktop_actions>{...}</desktop_actions> to automate directly:\n` +
     `• Multi-step batch: {"action":"batch","steps":[...]}\n` +
-    `• Open/Close ANY part of Assimilis: {"action":"open_part","part":"sidebar|settings|chat|memory|vault|search|object-maker|run-history|models|ink|3d|system|account|companion|core|canvas|deck|room|coder|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|sysmap|<objId or title>","fullscreen":false,"beside":false}, {"action":"close_part","part":"..."}, {"action":"switch_view","view":"world|core|deck|room|companion"}, {"action":"switch_canvas","name":"..."}, {"action":"enter_subcanvas","query":"..."}, {"action":"exit_subcanvas"}\n` +
+    `• Open/Close ANY part of Assimilis: {"action":"open_part","part":"sidebar|settings|chat|memory|vault|search|object-maker|run-history|models|ink|3d|system|account|companion|core|canvas|deck|room|coder|bothq|wahgwan|hes|uwi|hermes-ui|sysmap|<objId or title>","fullscreen":false,"beside":false}, {"action":"close_part","part":"..."}, {"action":"switch_view","view":"world|core|deck|room|companion"}, {"action":"switch_canvas","name":"..."}, {"action":"enter_subcanvas","query":"..."}, {"action":"exit_subcanvas"}\n` +
     `• Move, Resize, Arrange & Camera: {"action":"move_part","id":"<objId>"|"part":"core-thread|core-card|cmd-panel|reminders|read:load|companion|holo|<title>","x":200,"y":120,"dx":0,"dy":0,"w":460,"h":360,"relative_to":"<other id or title>","placement":"right|left|above|below"}, {"action":"arrange","mode":"grid|row|column|circle","fit":true}, {"action":"pan_zoom","fit":true|"reset":true|"zoom":1.0|"dx":100,"dy":0}, {"action":"maximize|minimize|collapse|bring_to_front","id":"<objId>"}\n` +
     `• Canvas & Server Automations: {"action":"run_all_automations","query":"..."}, {"action":"run_subcanvas","id":"..."}, {"action":"create_cron","name":"...","schedule":"daily 08:00","prompt":"..."}, {"action":"run_cron|pause_cron|resume_cron","job_id":"..."}\n` +
     `• Fleet/Promises/Auto: {"action":"device_control","kind":"ask|shell|open_url|open_path|notify","task":"..."}, {"action":"create_promise|complete_promise",...}, {"action":"full_auto","enabled":true|false}\n` +
@@ -6377,10 +6382,10 @@
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
-      `• Delegate to ANY specialist agent by type (Personal: openmausbot, botkit; Coding: coder, all-agents-in-one; Design: designer (an AI Brain); Systems: wahgwan, hes, uwi, hermes-ui, agent-reach) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"openmausbot"|"coder"|"all-agents-in-one"|"designer"|"botkit"|"wahgwan"|"hes"|"agent-reach"|"<objId>", "task":"clear actionable prompt", "bot_name":"optional bot name inside OpenMausBot/BotKit", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
-      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenMausBot, Coder, All Agents in One, Bot Kit, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
-      `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. Delegate coding/debugging/refactoring to Coder ({"action":"delegate","target":"coder","task":"..."}), UI/brand/design briefs to the Designer ({"action":"delegate","target":"designer","task":"..."}), personal/multi-bot browser & routine work to OpenMausBot ({"action":"delegate","target":"openmausbot","task":"..."}), and multi-specialist team jobs to All Agents in One / Bot HQ ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
-      `• Open or close ANY part of Assimilis (views, sidebar, settings, chat, memory, vault, search, models, object-maker, run-history, ink, 3d, system, account, companion, any app/agent, any canvas object, subcanvas, or holo panel): <CANVAS_MUTATE>{"action":"open_part", "part":"sidebar|settings|chat|memory|vault|search|models|coder|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|core|canvas|deck|room|companion|<objId or title>", "fullscreen":false, "beside":false}</CANVAS_MUTATE> or {"action":"close_part", "part":"..."} or {"action":"switch_canvas", "name":"..."} or {"action":"enter_subcanvas", "query":"..."} or {"action":"exit_subcanvas"}.\n` +
+      `• Delegate to ANY specialist agent by type (Coding: coder, all-agents-in-one; Design: designer (an AI Brain); Systems: wahgwan, hes, uwi, hermes-ui, agent-reach) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"coder"|"all-agents-in-one"|"designer"|"wahgwan"|"hes"|"agent-reach"|"<objId>", "task":"clear actionable prompt", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
+      `• Interact with or trigger ANY object on the canvas (AI Brains, Coder, All Agents in One, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
+      `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. Delegate coding/debugging/refactoring to Coder ({"action":"delegate","target":"coder","task":"..."}), UI/brand/design briefs to the Designer ({"action":"delegate","target":"designer","task":"..."}), and multi-specialist team jobs to All Agents in One / Bot HQ ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
+      `• Open or close ANY part of Assimilis (views, sidebar, settings, chat, memory, vault, search, models, object-maker, run-history, ink, 3d, system, account, companion, any app/agent, any canvas object, subcanvas, or holo panel): <CANVAS_MUTATE>{"action":"open_part", "part":"sidebar|settings|chat|memory|vault|search|models|coder|bothq|wahgwan|hes|uwi|hermes-ui|core|canvas|deck|room|companion|<objId or title>", "fullscreen":false, "beside":false}</CANVAS_MUTATE> or {"action":"close_part", "part":"..."} or {"action":"switch_canvas", "name":"..."} or {"action":"enter_subcanvas", "query":"..."} or {"action":"exit_subcanvas"}.\n` +
       `• Move, resize, maximize, minimize, collapse, arrange, or pan/zoom ANY part or canvas object: <CANVAS_MUTATE>{"action":"move_part", "id":"<objId>"|"part":"core-thread|core-card|cmd-panel|reminders|companion|holo|<title>", "x":240, "y":120, "dx":0, "dy":0, "w":460, "h":340, "relative_to":"<other id or title>", "placement":"right|left|above|below"}</CANVAS_MUTATE>, {"action":"arrange", "mode":"grid|row|column|circle", "fit":true}, {"action":"pan_zoom", "fit":true|"reset":true|"zoom":1.0|"dx":0,"dy":0}, {"action":"maximize|minimize|collapse|bring_to_front", "id":"<objId>"}.\n` +
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
       `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
@@ -16275,26 +16280,21 @@ Combine it into one answer for the owner: what the team found, the one decision 
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
                     does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent', agentType: 'coding' },
     'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Hermes native web dashboard, sessions, skills & plugins (System Object)', glyph: 'terminal', color: '#00e5ff',
-                    does: ['Full Hermes dashboard, sessions, skills & memory', 'Native Plugins view (Bot Kit, Remote CUA, Slack, Evolution)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'system' },
+                    does: ['Full Hermes dashboard, sessions, skills & memory', 'Native Plugins view (Remote CUA, Slack, Evolution)', 'Auto-proxied on loopback behind Assimilis login (no second sign-in)'], url: '../hermes-ui/', embed: '../hermes-ui/', category: 'system' },
     'hermes-tui': { name: 'Hermes TUI', tagline: 'Direct interactive Hermes TUI & shell inside Assimilis (System Object)', glyph: 'terminal', color: '#38bdf8',
-                    does: ['Direct live Hermes TUI in your browser', 'Shares the exact same HERMES_HOME, skills, memory & cron jobs', '1-click switch between Hermes TUI, Shell & Hermes GUI'], url: '../hermes-tui', embed: '../hermes-tui', category: 'system' },
-    botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack agent (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
-                    does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent', agentType: 'personal' },
-    openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team agent workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
-                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
+                    does: ['Direct live Hermes TUI in your browser', 'Shares the exact same HERMES_HOME, skills, memory & cron jobs', '1-click switch between Hermes TUI, Shell & Hermes GUI'], url: '../hermes-tui', embed: '../hermes-tui', category: 'system' }
   };
-  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'coder'];
+  const AGENT_APP_ORDER = ['all-agents-in-one', 'coder'];
   const TOOL_APP_ORDER = ['agent-reach'];
   const SYSTEM_APP_ORDER = ['wahgwan', 'hes', 'uwi', 'hermes-ui', 'hermes-tui'];
   const APP_ORDER = [...AGENT_APP_ORDER, ...TOOL_APP_ORDER, ...SYSTEM_APP_ORDER];
   // Words for the prompt bar: "open coder", "show the system".
   const APP_WORDS = [
-    [/^(open ?maus ?bot|maus ?bot|open ?maus|maus)$/, 'openmausbot'],
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
     [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'],
     [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(code|coding|coder|assimilis code|open ?code|t3 ?code)$/, 'coder'],
     [/^(all agents( in one)?|bot ?hq|agent team|team of agents|multi[- ]?agent( team)?|squad)$/, 'all-agents-in-one'],
-    [/^(hermes ?(web ?ui|gui|ui|dashboard|plugins?))$/, 'hermes-ui'], [/^(hermes ?(tui|cli|terminal)|tui)$/, 'hermes-tui'], [/^(bot ?kit|grok ?bot|email drafts|remote mac|remote cua)$/, 'botkit'],
+    [/^(hermes ?(web ?ui|gui|ui|dashboard|plugins?))$/, 'hermes-ui'], [/^(hermes ?(tui|cli|terminal)|tui)$/, 'hermes-tui'],
     [/^(memory|assimilis memory|system|system view|system map|live map|the system|galaxy)$/, 'sysmap'],
     [/^(tools|all tools|the tools|my tools|apps)$/, 'all']
   ];
@@ -21588,7 +21588,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice (JARVIS / Ultron / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
         <button type="button" class="core-pill" id="awCoreTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()">${svgIcon('mic', 13)}<span>Just Talk</span></button>
         <button type="button" class="core-pill" id="awCoreLoopBtn" title="Hands-free continuous conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
-        <button type="button" class="core-pill" id="awCoreAppsBtn" title="Quick-open Bot Kit, Bot HQ, Coder, Carmic & all Assimilis apps" onclick="AssimilisWorld.coreAppsMenu(this)"><span>Apps ▾</span></button>
+        <button type="button" class="core-pill" id="awCoreAppsBtn" title="Quick-open Bot HQ, Coder, Hermes UI &amp; all Assimilis apps" onclick="AssimilisWorld.coreAppsMenu(this)"><span>Apps ▾</span></button>
         <button type="button" class="core-pill" title="Show System telemetry inside the Core" onclick="AssimilisWorld.coreCard('__system__')">System</button>
         <button type="button" class="core-pill" title="Show Account & spend inside the Core" onclick="AssimilisWorld.coreCard('__account__')">Account</button>
         <button type="button" class="core-pill" title="Shrink to floating Companion (Ctrl+H)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
@@ -30879,7 +30879,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     openSpawnMenu(ev) {
       if (ev) ev.stopPropagation();
       const btn = document.getElementById('spawnMenuBtn');
-      const agentPlugins = pluginMenuHtml(['roamies', 'hermes-bot-kit']);
+      const agentPlugins = pluginMenuHtml(['roamies']);
       const toolPlugins = pluginMenuHtml(['open-higgsfield', 'voicestudio', 'openwhispr', 'cap']);
       openFixedMenu(btn, `
         <div class="aw-menu-search"><input id="spawnSearch" data-autofocus type="search" placeholder="Search agents, tools, system &amp; external objects…" autocomplete="off"

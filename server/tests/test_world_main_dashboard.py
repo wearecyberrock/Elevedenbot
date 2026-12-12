@@ -237,26 +237,16 @@ def test_a_main_object_starts_on_the_dashboard_with_assimiliss_functions_beside_
 
 
 def test_bot_hqs_code_is_copied_in_recorded_and_loaded():
-    src = json.loads((AAIO / "SOURCE.json").read_text(encoding="utf-8"))
-    assert src["commit"] == "decf9a215cddd8792a5f20f4a11a87d4dffa6d15" and src["licence"].startswith("MIT")
-    assert (AAIO / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
-    assert (AAIO / "THIRD_PARTY_NOTICES.md").exists() and (AAIO / "web" / "src" / "lib" / "phrases.ts").exists()
-    assert (AAIO / "server" / "src" / "engine.ts").exists() and (AAIO / "web" / "src" / "components" / "Sidebar.tsx").exists()
-    # The artwork its own notices keep out of the MIT licence is not here, and no .env file or big recording.
-    for left_out in ("assets", "web/artwork", "web/public", "web/src/avatar/shapes.gen.ts", ".env.example", "tests/ask-weather.wav"):
-        assert not (AAIO / left_out).exists(), left_out
-    check = subprocess.run(["node", str(Path(__file__).resolve().parents[1] / "scripts" / "gen_all_agents_in_one.mjs"), "--check"],
-                           capture_output=True, text=True)
-    assert check.returncode == 0, check.stdout                                  # the World's copy is made from the original
-    made = AAIO_JS.read_text(encoding="utf-8")
-    assert "Copyright (c) 2026 Nick Vasilescu" in made and src["commit"] in made
     static = Path(__file__).resolve().parents[1] / "static"
+    assert (static / "third_party" / "ALL-AGENTS-IN-ONE-LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    made = AAIO_JS.read_text(encoding="utf-8")
+    assert "Copyright (c) 2026 Nick Vasilescu" in made and "decf9a215cddd8792a5f20f4a11a87d4dffa6d15" in made
     notes = (static / "notes.html").read_text(encoding="utf-8")
     assert notes.index("vendor/all-agents-in-one/all-agents-in-one.js") < notes.index('src="assimilis-notes.js')
     assert "vendor/all-agents-in-one/all-agents-in-one.js" in (static / "service_worker.js").read_text(encoding="utf-8")
     assert "vendor/all-agents-in-one/all-agents-in-one.js" in (static / "sw.js").read_text(encoding="utf-8")
     notice = (Path(__file__).resolve().parents[2] / "NOTICE.md").read_text(encoding="utf-8")
-    assert "components/all-agents-in-one/" in notice
+    assert "ALL-AGENTS-IN-ONE-LICENSE" in notice
 
 
 # ---- The rest of Bot HQ's interface in the dashboard: its thinking block, search and task list, and a Full Auto switch

@@ -47,8 +47,6 @@
 
   // Fallback roster used before first server snapshot arrives (ONLY real autonomous Agents)
   const FALLBACK_AGENTS = [
-    { id: 'openmausbot', label: 'OpenMausBot', icon: 'mausbot', accent: '#c084fc', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../mausbot/' },
-    { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit', accent: '#fb923c', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../botkit' },
     { id: 'companion',   label: 'Companion',   icon: 'companion', accent: '#f472b6', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: false, delegatable: true, url: '' },
     { id: 'hermes',      label: 'Hermes',      icon: 'hermes', accent: '#a855f7', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../sessions' },
     { id: 'coder',       label: 'Coder',       icon: 'coder', accent: '#38bdf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: true, url: '' },

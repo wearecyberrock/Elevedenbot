@@ -107,7 +107,6 @@ def test_the_owners_local_engine_is_listed_and_named(engine):
     assert row["runs"] == {
         "speech": "speech:local",
         "assimilis": "speech:local",
-        "openmausbot": "openai-compat-assimilis/speech:local",
     }
     assert row["local"] is True and row["here"] is True and cat["sources"]["speech"] == {"ok": True, "count": 1}
     types = [m["type"] for m in cat["models"]]                                    # still grouped by type, in order

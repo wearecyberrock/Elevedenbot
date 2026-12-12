@@ -72,18 +72,9 @@ def test_mcp_servers_are_added_once_and_reach_every_agent(vault, tmp_path, monke
     servers = key_vault.mcp_servers()
     assert servers["notion"]["env"]["NOTION_TOKEN"] == "secret_notion_1234567890"   # vault references filled in
     assert key_vault.mcp_servers(resolved=False)["notion"]["env"]["NOTION_TOKEN"] == "${vault:NOTION_TOKEN}"
-    # OpenMausBot
-    from api import openmausbot_proxy
-    monkeypatch.setattr(openmausbot_proxy, "data_dir", lambda: tmp_path / "omb")
-    (tmp_path / "omb").mkdir()
-    monkeypatch.setattr(openmausbot_proxy, "_read_assimilis_env_keys", lambda: {})
-    openmausbot_proxy._seed_config_before_boot()
-    omb = json.loads((tmp_path / "omb" / "config.json").read_text())["mcpServers"]
-    assert omb["notion"]["enabled"] is True and omb["docs"]["type"] == "http" and "assimilis-hub" in omb
-    # removed in the vault -> removed from OpenMausBot on its next start
+    # removed in the vault -> disappears from resolved catalog
     key_vault.remove_mcp_server("docs")
-    openmausbot_proxy._seed_config_before_boot()
-    assert "docs" not in json.loads((tmp_path / "omb" / "config.json").read_text())["mcpServers"]
+    assert "docs" not in key_vault.mcp_servers()
     # agents see the servers but not their secrets
     out, _ = agent_hub.handle({"op": "list_mcp"}, caller="hermes")
     assert out["mcp_servers"]["notion"] == {"command": "npx", "args": ["-y", "@notionhq/notion-mcp-server"]}

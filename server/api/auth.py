@@ -1228,7 +1228,7 @@ def check_auth(handler, parsed) -> bool:
         or parsed.path == '/api/public/holo/browser'  # Hermes assimilis_canvas plugin: loopback + HUD token, checked in routes (api/holo_browser.py)
         or parsed.path.startswith('/api/public/agents/')  # Hermes agent_delegation plugin: loopback + provider/HUD token, checked in routes
         or parsed.path.startswith('/api/public/assimilis/companion/v1/')  # Roamies (the Companion): the provider key, checked in api/companion_door.py
-        or parsed.path.startswith('/api/public/assimilis/v1/')  # Loopback agents (OpenMausBot, Bot HQ, etc.): server-local Bearer key checked in api/assimilis_provider.py
+        or parsed.path.startswith('/api/public/assimilis/v1/')  # Loopback agents (Bot HQ, Hermes, etc.): server-local Bearer key checked in api/assimilis_provider.py
         or (
             parsed.path.startswith('/api/share/')
             and parsed.path not in {'/api/share/create', '/api/share/revoke'}

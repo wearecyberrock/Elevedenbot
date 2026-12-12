@@ -30,9 +30,9 @@ def test_every_agent_has_icon_and_accent_for_delegation_roster(monkeypatch):
     from api import cli_engines
     monkeypatch.setattr(cli_engines, "detect", lambda force=False: {})   # no coding CLIs on this machine
     reg = agent_registry.list_registry(include_live=False)
-    assert reg["total"] == 6
+    assert reg["total"] == 4
     agent_ids = {a["id"] for a in reg["agents"]}
-    assert agent_ids == {"hermes", "coder", "bothq", "openmausbot", "botkit", "companion"}
+    assert agent_ids == {"hermes", "coder", "bothq", "companion"}
     for non_agent in ("chappa", "chappa-v2", "wahgwan", "carmic", "higgsfield", "hes", "uwi", "hermes-ui", "agent-reach", "holo-studio", "holo-output"):
         assert non_agent not in agent_ids
     for a in reg["agents"]:
@@ -46,14 +46,18 @@ def test_manager_selection_persists_and_broadcasts_live_event(tmp_path, monkeypa
     sub = agent_delegation.subscribe()
     try:
         assert agent_delegation.get_manager() == "hermes"
-        res, status = agent_delegation.set_manager("botkit")
+        res, status = agent_delegation.set_manager("bothq")
         assert status == 200
         assert res["ok"] is True
-        assert res["manager"] == "botkit"
-        assert agent_delegation.get_manager() == "botkit"
+        assert res["manager"] == "bothq"
+        assert agent_delegation.get_manager() == "bothq"
 
         events = _drain_events(sub)
-        assert any(e["type"] == "manager.changed" and e["data"]["manager"] == "botkit" for e in events)
+        assert any(e["type"] == "manager.changed" and e["data"]["manager"] == "bothq" for e in events)
+
+        # Retired agent names degrade cleanly to Hermes
+        alias_res, alias_status = agent_delegation.set_manager("botkit")
+        assert alias_status == 200 and alias_res["manager"] == "hermes"
 
         bad, bad_status = agent_delegation.set_manager("nonexistent-agent-xyz")
         assert bad_status == 400
@@ -79,7 +83,7 @@ def test_thought_and_summary_extractor_handles_structured_and_think_tags():
 def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_path, monkeypatch):
     monkeypatch.setenv("ASSIMILIS_WORLD_STATE", str(tmp_path / "state"))
     monkeypatch.setenv("ASSIMILIS_AGENT_MODELS_FILE", str(tmp_path / "agent_models.json"))
-    agent_delegation.set_manager("openmausbot")
+    agent_delegation.set_manager("bothq")
 
     def fake_complete(model, messages, system_prompt=""):
         if "Delegation Manager" in system_prompt and "subtasks" in system_prompt:
@@ -133,7 +137,7 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
         ):
             res, status = agent_delegation.orchestrate_run(
                 "Design and build a live telemetry card in React",
-                manager="openmausbot",
+                manager="bothq",
                 source="delegation-object",
                 wait=True,
             )
@@ -141,7 +145,7 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
         assert status == 200
         assert res["ok"] is True
         run = res["run"]
-        assert run["manager"] == "openmausbot"
+        assert run["manager"] == "bothq"
         assert run["status"] == "done"
         assert len(run["steps"]) == 2
         agents_used = {s["agent"] for s in run["steps"]}

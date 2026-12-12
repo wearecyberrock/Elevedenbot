@@ -16424,16 +16424,14 @@ def handle_get(handler, parsed) -> bool:
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():
             return ohf_proxy.handle(handler, handler.command, parsed=parsed)
-    if parsed.path == "/api/openmausbot/status":
-        from api import openmausbot_proxy
-        return j(handler, openmausbot_proxy.status())
-    if parsed.path == "/api/openmausbot/bots":
-        from api import openmausbot_proxy
-        return j(handler, {"bots": openmausbot_proxy.list_bots()})
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
-        # Assimilis V2: full OpenMausBot web app behind Assimilis's one login (VPS & Desktop).
-        from api import openmausbot_proxy
-        return openmausbot_proxy.proxy_http(handler, handler.command, parsed)
+        # OpenMausBot was removed (owner decision 2026-12-12, Option 2): old bookmarks land on the World.
+        handler.send_response(302)
+        handler.send_header("Location", "/world?depth=brain")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
     if parsed.path == "/api/hermes-ui/status":
         from api import hermes_webui_proxy
         return j(handler, hermes_webui_proxy.status())
@@ -16919,44 +16917,14 @@ def handle_get(handler, parsed) -> bool:
         except Exception as exc:
             return _serve_shell_unavailable(handler, exc)
 
-    if parsed.path == "/botkit/botkit-app.js":
-        real_js = (Path(__file__).parent.parent / "static" / "botkit-real" / "botkit-app.js").resolve()
-        if real_js.is_file():
-            return t(handler, real_js.read_text(encoding="utf-8"), content_type="application/javascript; charset=utf-8")
-        return j(handler, {"error": "Bot Kit real GUI not built yet. Run: bash deploy/vps/build-botkit.sh"}, status=404)
-
-    if parsed.path in ("/botkit", "/botkit/", "/botkit.html"):
-        static_dir = (Path(__file__).parent.parent / "static").resolve()
-        real_html = static_dir / "botkit-real" / "index.html"
-        botkit_path = real_html if (parsed.path != "/botkit.html" and real_html.is_file()) else (static_dir / "botkit.html")
-        try:
-            handler._frame_same_origin_preset = True
-            content = botkit_path.read_text(encoding="utf-8")
-            csrf_token = ""
-            try:
-                from api.auth import csrf_token_for_session, is_auth_enabled, parse_cookie, verify_session
-
-                if is_auth_enabled():
-                    cookie_val = parse_cookie(handler) or getattr(handler, "_trusted_auth_session_cookie_value", None)
-                    if cookie_val and verify_session(cookie_val):
-                        csrf_token = csrf_token_for_session(cookie_val) or ""
-            except Exception:
-                csrf_token = ""
-            base_href = "../static/" if parsed.path.endswith("/") else "static/"
-            base_tag = f'<base href="{base_href}">'
-            config = (
-                "<script>window.__HERMES_CONFIG__=Object.assign(window.__HERMES_CONFIG__||{},{csrfToken:%s});</script>"
-                % json.dumps(csrf_token).replace("<", "\\u003c")
-            )
-            content = content.replace("<head>", "<head>\n  " + base_tag + "\n  " + config, 1)
-            return t(handler, content, content_type="text/html; charset=utf-8")
-        except Exception as exc:
-            return _serve_shell_unavailable(handler, exc)
-
-    if parsed.path == "/api/world/botkit":
-        from api import world_botkit
-
-        return j(handler, world_botkit.get_state(), status=200)
+    if parsed.path in ("/botkit", "/botkit/", "/botkit.html") or parsed.path.startswith("/botkit/"):
+        # Bot Kit was removed (owner decision 2026-12-12, Option 2): old bookmarks land on the World.
+        handler.send_response(302)
+        handler.send_header("Location", "/world?depth=brain")
+        handler.send_header("Cache-Control", "no-store")
+        handler.send_header("Content-Length", "0")
+        handler.end_headers()
+        return True
 
     if parsed.path in ("/openseo", "/openseo/", "/openseo.html"):
         openseo_path = (Path(__file__).parent.parent / "static" / "openseo.html").resolve()
@@ -19268,15 +19236,6 @@ def handle_post(handler, parsed) -> bool:
             diag.finish()
         return proxy_result
 
-    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
-        # Assimilis V2: full OpenMausBot web app POSTs behind Assimilis's one login + CSRF.
-        from api import openmausbot_proxy
-        try:
-            return openmausbot_proxy.proxy_http(handler, "POST", parsed)
-        finally:
-            if diag:
-                diag.finish()
-
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         try:
@@ -19450,20 +19409,6 @@ def handle_post(handler, parsed) -> bool:
         payload, status = world_bothq.handle(body)
         return j(handler, payload, status=status)
 
-    if parsed.path == "/api/world/botkit":
-        # Hermes Bot Kit (texting-style, email-drafts, remote-cua, slack-http): server/api/world_botkit.py.
-        from api import world_botkit
-
-        payload, status = world_botkit.handle(body)
-        return j(handler, payload, status=status)
-
-    if parsed.path == "/api/world/botkit/rpc":
-        # Real Grokbot Override GUI JSON-RPC bridge: server/api/world_botkit.py.
-        from api import world_botkit
-
-        payload, status = world_botkit.handle_rpc(body)
-        return j(handler, payload, status=status)
-
     if parsed.path == "/api/world/vault":
         # Assimilis Memory: the notes vault the agent recalls from, and the agents' Coordination board (Angel).
         from api import world_vault
@@ -19614,21 +19559,11 @@ def handle_post(handler, parsed) -> bool:
 
         payload, status = agent_models.handle(body)
         if status == 200 and isinstance(body, dict):
-            ag = str(body.get("agent") or "")
-            if ag == "openmausbot":
-                try:
-                    from api import openmausbot_proxy
-                    payload["openmausbot_applied"] = openmausbot_proxy.apply_core_model(
-                        model=str(body.get("model") or ""),
-                        provider=str(body.get("provider") or ""),
-                    )
-                except Exception as exc:
-                    payload["openmausbot_applied"] = {"live_patched": False, "error": str(exc)[:200]}
             model_catalog.invalidate()
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegate":
-        # Assimilis V2: universal task delegation to any agent (OpenMausBot, the coding CLIs, Bot HQ, etc.).
+        # Assimilis V2: universal task delegation to any agent (Hermes, the coding CLIs, Bot HQ, Companion).
         from api import agent_delegation
 
         b = body if isinstance(body, dict) else {}
@@ -19954,17 +19889,6 @@ def handle_post(handler, parsed) -> bool:
             async_run=bool(b.get("async", False)),
         )
         return j(handler, payload, status=status)
-
-    if parsed.path == "/api/openmausbot/sync-models":
-        from api import model_catalog, openmausbot_proxy
-
-        b = body if isinstance(body, dict) else {}
-        res = openmausbot_proxy.sync_assimilis_models(
-            default_model=str(b.get("model") or ""),
-            provider=str(b.get("provider") or ""),
-        )
-        model_catalog.invalidate()
-        return j(handler, res)
 
     if parsed.path == "/api/hud/summon":
         # Assimilis V2: a signed-in page (the Core, the Canvas) puts a hologram panel on every open Core screen.
@@ -23747,9 +23671,6 @@ def handle_patch(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
-    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
-        from api import openmausbot_proxy
-        return openmausbot_proxy.proxy_http(handler, "PATCH", parsed)
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "PATCH", parsed)
@@ -23793,9 +23714,6 @@ def handle_delete(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
-    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
-        from api import openmausbot_proxy
-        return openmausbot_proxy.proxy_http(handler, "DELETE", parsed)
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "DELETE", parsed)
@@ -23847,9 +23765,6 @@ def handle_put(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
-    if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
-        from api import openmausbot_proxy
-        return openmausbot_proxy.proxy_http(handler, "PUT", parsed)
     if parsed.path == "/hermes-ui" or parsed.path.startswith("/hermes-ui/"):
         from api import hermes_webui_proxy
         return hermes_webui_proxy.proxy_http(handler, "PUT", parsed)
@@ -23965,9 +23880,9 @@ def _serve_static(handler, parsed):
     is_no_cache_ext = ext in (".html", ".json") or is_sw_file
 
     # Stamp live build version into directly requested static HTML / service_worker.js too.
-    if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html", "botkit.html", "service_worker.js", "sw.js"):
+    if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html", "service_worker.js", "sw.js"):
         stamped_text, _ = _stamp_world_asset_versions(raw.decode("utf-8", errors="replace"))
-        if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html", "botkit.html") and "<head>" in stamped_text:
+        if static_file.name in ("notes.html", "assimilis-shell.html", "bothq.html") and "<head>" in stamped_text:
             runtime_info = _assimilis_runtime_info()
             ver_tag = "<script>window.__ASSIMILIS_VER__=%s;window.__ASSIMILIS_RUNTIME__=%s;</script>" % (
                 json.dumps(live_version).replace("<", "\\u003c"),

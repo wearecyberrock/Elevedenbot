@@ -9,14 +9,13 @@ make it run), and the hub can hand the job to another agent instead.
 Agent        Runtime
 -----------  -----------------------------------------------------------------------------------------------
 hermes       a real Hermes agent (AIAgent) with its tools, skills, memory provider and MCP servers, as an
-             unattended session (anything that needs approval is refused, never left waiting)
+             unattended session (anything that needs approval is refused, never left waiting). The retired
+             ids ``opendesign``, ``openmausbot``, and ``botkit`` run here too.
 coder        the coding CLIs, headless: Claude Code (``claude -p``, the owner's Claude plan) or Codex
              (``codex exec``, the owner's ChatGPT plan), then the Antigravity CLI. When one hits its usage limit
              the next is tried. The retired ids ``opencode`` and ``t3code`` run here too.
 bothq        a Bot HQ team: one real Hermes agent per role, working in parallel on a shared board, then the Lead
              (also a real Hermes agent) reads the board and writes the answer
-botkit       a Bot Kit profile turn (api/world_botkit.py)
-openmausbot  a MausBot in the OpenMausBot workspace (api/openmausbot_proxy.py)
 chappa-v2    the Chappa V2 security agent (api/chappa_proxy.py)
 companion    the Roamies desktop app on the owner's computer: not reachable from the server, so it says so
 
@@ -66,9 +65,8 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
         return ""
     return (
         f"[Assimilis hub] You are '{agent_id}' working on Assimilis run {run_id} (handoff depth {depth}).\n"
-        "Other Assimilis agents are available: hermes (engine, tools, memory), coder (coding: Claude Code / Codex /"
-        " Antigravity CLI), bothq (a team), botkit (email, Slack, remote Mac), openmausbot (personal bots,"
-        " research), companion (paired PC).\n"
+        "Other Assimilis agents are available: hermes (engine, tools, memory, personal & email/Slack workflows),"
+        " coder (coding: Claude Code / Codex / Antigravity CLI), bothq (a team), companion (paired PC).\n"
         "If part of this job is better done by another agent, hand it over with the Assimilis hub tool"
         f" (delegate / hand_off) and pass parent_run=\"{run_id}\". Post findings other agents need with post_note on"
         f" run {run_id}, and read the run's board with read_notes. Do not hand the whole job back to the agent that"
@@ -107,7 +105,7 @@ def _pc_control_note() -> str:
         f'- Open visible Chrome URL: `"{py_cmd}" "{pc_cli}" browser open "<url>"` | `browser links` | `browser type "<sel>" "<txt>"` | `browser click "<target>"` | `browser read`\n'
         f'- Desktop control: `"{py_cmd}" "{pc_cli}" desktop open "<app>"` | `desktop windows` | `desktop focus "<title>"` | `desktop keys "<keys>"`\n'
         "ALWAYS leave the visible Chrome window OPEN when finished so the user can watch/use it — NEVER run `browser close` unless the user explicitly asks to close it.\n"
-        "Never say Chromium is missing or tell the user to switch MausBot to This computer."
+        "Never say Chromium is missing; use the native Chrome/Edge CDP controller directly."
     )
 
 
@@ -685,50 +683,7 @@ def run_bothq(task: str, *, run_id: str, roles: list[str] | None, model: str = "
             "team_errors": errors}
 
 
-# ── the rest: real servers, no role-play fallback ────────────────────────────────────────────────────────────
-
-def run_openmausbot(task: str, *, model: str = "", bot_name: str = "", note: Note = _noop) -> dict:
-    from api import openmausbot_proxy
-    status = openmausbot_proxy.status()
-    if not (status.get("built") or status.get("available")):
-        raise AgentUnavailable("openmausbot", "the OpenMausBot workspace is not built or running", "build it (components/openmausbot/build.sh)")
-    instance, model_id = "", ""
-    if model and model not in ("auto", "default"):
-        if model.startswith("openmausbot:"):
-            rest = model[len("openmausbot:"):]
-            instance, model_id = rest.split("/", 1) if "/" in rest else ("", rest)
-        else:
-            synced = openmausbot_proxy.sync_assimilis_models(default_model=model) or {}
-            instance = str(synced.get("instance_id") or openmausbot_proxy.ASSIMILIS_INSTANCE_ID)
-            model_id = model
-    note(f"{bot_name or 'MausBot'} is working in OpenMausBot…")
-    try:
-        res = openmausbot_proxy.delegate_to_bot(task, bot_name=bot_name, instance_id=instance, model_id=model_id,
-                                                wait_seconds=CLI_TIMEOUT_S)
-    except RuntimeError as exc:
-        raise AgentUnavailable("openmausbot", str(exc)[:300], "build it (components/openmausbot/build.sh)") from exc
-    if res.get("pending"):
-        raise RuntimeError(f"{res.get('bot_name', 'MausBot')} did not finish in {CLI_TIMEOUT_S // 60} minutes; it may still be"
-                           f" working (thread {res.get('thread_id', '')}, open /mausbot/)")
-    return {"text": res.get("text", ""), "via": "openmausbot", "bot_id": res.get("bot_id", ""),
-            "bot_name": res.get("bot_name", "MausBot"), "thread_id": res.get("thread_id", ""), "pending": bool(res.get("pending"))}
-
-
-def run_botkit(task: str, *, bot_name: str = "", model: str = "", note: Note = _noop) -> dict:
-    from api import world_botkit
-    note(f"Bot Kit profile '{bot_name or 'default'}' is working…")
-    params: dict[str, Any] = {"text": task, "profile": bot_name or "default"}
-    if model and model not in ("auto", "default"):
-        params["model"] = model
-    res, code = world_botkit.handle_rpc({"method": "prompt.submit", "params": params})
-    if code >= 300:
-        raise AgentUnavailable("botkit", str(res.get("error") or f"Bot Kit answered HTTP {code}"))
-    text = ""
-    for ev in res.get("events") or []:
-        if isinstance(ev, dict) and ev.get("type") == "message.complete":
-            text = str((ev.get("payload") or {}).get("text") or "").strip()
-    return {"text": text or "Bot Kit took the job.", "via": "botkit", "profile": bot_name or "default", **({"model": model} if model else {})}
-
+# ── Companion & dispatch ─────────────────────────────────────────────────────────────────────────────────────
 
 def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = _noop) -> dict:
     """Run Assimilis Companion (Roamies) — dispatches to a paired desktop Companion if online,
@@ -775,8 +730,8 @@ def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = 
 # "coder" is the coding route; "opencode" and "t3code" are the retired coding agents' ids, kept so saved boards,
 # delegations and canvas objects that name them still run (owner decision 2026-12-12: both apps removed).
 CODING_AGENTS = ("coder", "t3code", "opencode")
-# Open Design was removed too (owner decision 2026-12-12); a saved "opendesign" job runs as Hermes.
-HERMES_AGENTS = ("hermes", "opendesign")
+# Open Design, OpenMausBot and Bot Kit were removed (owner decisions 2026-12-12); saved jobs run as Hermes.
+HERMES_AGENTS = ("hermes", "opendesign", "openmausbot", "botkit")
 
 HERMES_SYSTEM = ("You are Hermes, the Assimilis engine: you plan, use your tools, skills and memory, and hand work to"
                  " other Assimilis agents when they are better suited. Deliver a clear, verified result.")
@@ -843,10 +798,6 @@ def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str,
         return run_coding_cli(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
     if agent_id == "bothq":
         return run_bothq(task, run_id=run_id, roles=bots, model=model, note=note, post=post, board=board, workdir=workdir)
-    if agent_id == "botkit":
-        return run_botkit(prompt, bot_name=bot_name, model=model, note=note)
-    if agent_id == "openmausbot":
-        return run_openmausbot(prompt, model=model, bot_name=bot_name, note=note)
     if agent_id == "companion":
         return run_companion(prompt, model=model, run_id=run_id, note=note)
     raise AgentUnavailable(agent_id, "no runtime is known for this agent")

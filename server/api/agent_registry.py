@@ -5,17 +5,17 @@ Single source of truth for:
 * Universal Delegation (server/api/agent_delegation.py & server/hermes-plugins/agent_delegation) — ONLY real Agents
 * Unified Model Assignment (server/api/agent_models.py & GET /api/agents/registry)
 
-4 Pillars (owner-defined 2026-11-26):
-  1. agent    — Real autonomous Agents & multi-agent workspaces (ONLY these 6 are delegatable)
-                  • personal: OpenMausBot, Bot Kit, Companion (Roamies)
+4 Pillars (owner-defined 2026-11-26; Option 2 lean core OS 2026-12-12):
+  1. agent    — Real autonomous Agents & multi-agent workspaces (ONLY these 4 built-in + detected CLIs are delegatable)
+                  • personal: Companion (Roamies)
                   • coding:   Hermes, Coder (Claude Code / Codex / Antigravity CLI), Bot HQ
   2. tool     — Tool Objects used by humans AND agents (NOT agents):
-                Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
+                VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
   3. system   — System Objects / Assimilis OS centers & modes (NOT agents):
                 Wha Gwan (Communication Center), Assimilis Memory, Chappa (Security & OSINT mode),
                 HES, UWI Academic, Hermes WebUI
   4. external — External Objects / standalone apps & outside services connected from outside:
-                Saved external connectors (Quantgent, Vigil AI SOC, external CRM/ERP/MCP services)
+                Saved external connectors (Carmic, Open Higgsfield, Quantgent, Vigil AI SOC, external CRM/ERP/MCP services)
 """
 from __future__ import annotations
 
@@ -55,9 +55,9 @@ PILLARS: list[dict[str, Any]] = [
 AGENT_CATEGORIES: list[dict[str, Any]] = [
     {
         "id": "personal",
-        "label": "Personal & Bots",
+        "label": "Personal & Companion",
         "short": "Personal",
-        "description": "Multi-bot personal/team workspaces, Bot Mode/email/Mac automation, and desktop companion.",
+        "description": "Desktop companion and personal assistant workflows.",
         "order": 0,
     },
     {
@@ -71,45 +71,9 @@ AGENT_CATEGORIES: list[dict[str, Any]] = [
 
 CATEGORY_BY_ID: dict[str, dict[str, Any]] = {c["id"]: c for c in AGENT_CATEGORIES}
 
-# ── Pillar 1: REAL AGENTS ONLY (8) ───────────────────────────────────────────
+# ── Pillar 1: REAL AGENTS ONLY (4 built-in) ──────────────────────────────────
 AGENTS: list[dict[str, Any]] = [
-    # Personal & Bots
-    {
-        "id": "openmausbot",
-        "label": "OpenMausBot",
-        "icon": "mausbot",
-        "accent": "#c084fc",
-        "kind": "agent",
-        "category": "personal",
-        "category_label": "Personal",
-        "info": "Multi-bot personal & team workspace for routines, background bots & personal workflows (use Hermes for live desktop Chrome/YouTube)",
-        "url": "../mausbot/",
-        "engine": True,
-        "app_id": "openmausbot",
-        "multi_agent": True,
-        "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["text", "code"],
-        "aliases": ["mausbot", "openmaus", "maus", "open-mausbot", "open_mausbot", "personal-bots"],
-    },
-    {
-        "id": "botkit",
-        "label": "Bot Kit",
-        "icon": "botkit",
-        "accent": "#fb923c",
-        "kind": "agent",
-        "category": "personal",
-        "category_label": "Personal",
-        "info": "Bot Mode chat, Email Drafts, Remote Mac CUA & Slack agent",
-        "url": "../botkit",
-        "engine": True,
-        "app_id": "botkit",
-        "multi_agent": True,
-        "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["text", "code"],
-        "aliases": ["bot-kit", "grokbot", "email-drafts", "remote-mac", "remote-cua"],
-    },
+    # Personal & Companion
     {
         "id": "companion",
         "label": "Companion",
@@ -145,9 +109,14 @@ AGENTS: list[dict[str, Any]] = [
         "tool": False,
         "delegatable": True,
         "preferred_model_types": ["text", "code"],
-        "aliases": ["engine", "assimilis", "core", "main",
-                    # Open Design was removed (owner decision 2026-12-12): design work and saved "opendesign" jobs run here.
-                    "opendesign", "open-design", "design", "assimilis-design", "ui-design", "designer"],
+        "aliases": [
+            "engine", "assimilis", "core", "main",
+            # Open Design was removed (owner decision 2026-12-12): design work and saved "opendesign" jobs run here.
+            "opendesign", "open-design", "design", "assimilis-design", "ui-design", "designer",
+            # OpenMausBot and Bot Kit were removed (owner decision 2026-12-12, Option 2): saved cards/jobs run here.
+            "openmausbot", "mausbot", "openmaus", "maus", "open-mausbot", "open_mausbot", "personal-bots",
+            "botkit", "bot-kit", "bot_kit", "hermes-bot-kit", "grokbot", "email-drafts", "remote-mac", "remote-cua",
+        ],
     },
     {
         "id": "coder",
@@ -457,11 +426,6 @@ def list_registry(*, include_live: bool = True) -> dict[str, Any]:
 
     live_map: dict[str, bool] = {}
     if include_live:
-        try:
-            from api import openmausbot_proxy
-            live_map["openmausbot"] = bool(openmausbot_proxy.status().get("available"))
-        except Exception:
-            pass
         try:
             from api import hermes_webui_proxy
             live_map["hermes-ui"] = bool(hermes_webui_proxy.status().get("available"))

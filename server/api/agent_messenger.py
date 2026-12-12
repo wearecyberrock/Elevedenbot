@@ -1,11 +1,11 @@
 """Simple Inter-Agent & External Assimilis Text/Command/Media Bus (Assimilis V4).
 
-Connects internal Assimilis agents (Hermes, the coding CLIs, OpenMausBot,
-Bot Kit, Bot HQ, Companion) AND separate external Assimilis installs (Desktop <-> VPS <->
+Connects internal Assimilis agents (Hermes, the coding CLIs, Bot HQ, Companion)
+AND separate external Assimilis installs (Desktop <-> VPS <->
 other nodes) via simple texting, command messages, and media attachments.
 
 Addressing:
-  * Internal agent: "coder", "bothq", "agent:openmausbot", etc.
+  * Internal agent: "coder", "bothq", "agent:hermes", etc.
   * External Assimilis peer: "peer:<peer_id>" or "peer:<peer_id>/<agent_id>"
 """
 from __future__ import annotations

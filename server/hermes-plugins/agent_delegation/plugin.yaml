@@ -1,6 +1,6 @@
 name: agent_delegation
 version: 1.0.0
-description: Delegate tasks from Assimilis/Hermes to any specialist agent (OpenMausBot, Coder, Bot HQ, Bot Kit, Companion) and list all agents grouped by type.
+description: Delegate tasks from Assimilis/Hermes to any specialist agent (Coder, Bot HQ, Companion) and list all agents grouped by type.
 author: Assimilis
 license: MIT
 provides_tools:

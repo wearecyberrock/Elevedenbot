@@ -1,7 +1,7 @@
 /* Assimilis V2 command centre: the 4-pillar Object Taxonomy on the Core.
  *
  *   1. Agent Objects    (Agents ring)   — Real autonomous agents ONLY:
- *        • Personal: OpenMausBot, Bot Kit, Companion
+ *        • Personal: Companion
  *        • Coding:   Hermes, Coder, Bot HQ
  *   2. Tool Objects     (Tools ring)    — Studios & utilities humans + agents use:
  *        Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
@@ -20,18 +20,14 @@
 
   const AGENT_CATEGORIES = [
     { id: 'all', label: 'All Agents', short: 'All' },
-    { id: 'personal', label: 'Personal & Bots', short: 'Personal' },
+    { id: 'personal', label: 'Personal & Companion', short: 'Personal' },
     { id: 'coding', label: 'Coding & Engine', short: 'Coding' }
   ];
   const CAT_SHORT = Object.fromEntries(AGENT_CATEGORIES.map((c) => [c.id, c.short]));
 
-  // Pillar 1: REAL AGENTS ONLY (8)
+  // Pillar 1: REAL AGENTS ONLY (4 built-in)
   const AGENTS = [
-    // Personal & Bots
-    { id: 'openmausbot', label: 'OpenMausBot', kind: 'agent', category: 'personal', multiAgent: true, delegatable: true,
-      info: 'Multi-bot personal & team workspace with browser, routines & shared models', url: '../mausbot/', engine: true, preferredType: 'text' },
-    { id: 'botkit', label: 'Bot Kit', kind: 'agent', category: 'personal', multiAgent: true, delegatable: true,
-      info: 'Bot Mode chat, Email Drafts, Remote Mac CUA & Slack agent', url: '../botkit', engine: true, preferredType: 'text' },
+    // Personal & Companion
     { id: 'companion', label: 'Companion', kind: 'agent', category: 'personal', delegatable: true,
       info: 'Roamies, the Assimilis Companion agent on your desktop', url: '', preferredType: 'text' },
     // Coding & Engine
@@ -516,7 +512,7 @@
       </div>
       <div class="cmd-menu-sec">Shared Model · <b>${esc(modelLabel(a.id))}</b></div>
       <div class="cmd-type-tabs" role="tablist" aria-label="Model types"></div>
-      <input type="search" class="cmd-menu-search" placeholder="Search Assimilis, Antigravity, OpenMausBot…" aria-label="Search models">
+      <input type="search" class="cmd-menu-search" placeholder="Search Assimilis, Antigravity, local models…" aria-label="Search models">
       <div class="cmd-menu-models" role="listbox" aria-label="Models"><div class="cmd-menu-note">Loading unified model catalog…</div></div>`;
     place(menuEl, x, y);
     menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openCatalogObject(a); };

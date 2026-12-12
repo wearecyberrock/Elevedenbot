@@ -455,11 +455,12 @@ The first is Agentsar's client-delivery workspace (intake, SRS, proposal, build,
 - [ ] The Library: a screen listing packs, their records (clients) and settings, with install and update.
 - [ ] More packs, and packs from the Agentsar store (signed, with the same `pack.json`).
 
-## Assimilis v4.5: V3 refined (owner's order, 2026-12-12)
+## Assimilis v4.5: V3 refined — Option 2 Lean Core OS (owner's order, 2026-12-12)
 
-V4 was a regression; V3 (this repo) is refined instead. Remove what the ICM paper calls useless (redundant
-orchestration layers, duplicate code), keep every small free tool (UWI Academic, Cap, OpenWhispr, Agent Reach,
-VoiceStudio, Hermes UI/TUI) and Bot Kit.
+V4 was a regression; V3 (this repo) is refined into a lean Core OS instead. Remove bloated bundled Node apps and what
+the ICM paper calls useless (redundant orchestration layers, duplicate code); keep Core + World/Canvas + Hermes
+(+ WebUI/TUI) + Memory + Coder + Bot HQ (native UI) + Companion/Roamies + HES / Wha Gwan + ICM stage runs. External
+studios (Carmic V3, Open Higgsfield, etc.) connect via MCP / External Objects.
 
 - [x] Remove OpenCode and T3 Code. One `coder` agent runs the coding CLI already on the machine (Claude Code, Codex,
       else the Antigravity CLI); `opencode` / `t3code` stay as aliases so saved work still runs. `deploy.sh` disables
@@ -468,6 +469,14 @@ VoiceStudio, Hermes UI/TUI) and Bot Kit.
       `hermes`, the canvas sends design tasks to a "Designer" AI Brain (spawned when none exists), and saved Open
       Design cards load as one. `/design` now opens the World. `deploy.sh` disables the old `assimilis-opendesign`
       units on the next deploy. The Coder card now sends what is wired into it with each task, as OpenCode did.
+- [x] **Option 2 strip (2026-12-12):** Remove `components/openmausbot`, `components/botkit`, and the vendored
+      `components/all-agents-in-one` source tree (keeping Bot HQ's native UI in `server/static/` and its MIT license in
+      `server/static/third_party/ALL-AGENTS-IN-ONE-LICENSE`). Remove `openmausbot` and `botkit` from
+      `scripts/build_components.py`, `scripts/bootstrap_local.py` (which now runs any missing `hermes-web` build in the
+      background so `start.bat`/`start.ps1` boots in seconds), `agent_registry.py`, UI tabs / `+ Add object` menu, and
+      `deploy/vps/deploy.sh` (which disables any old `assimilis-openmausbot` / `assimilis-botkit` units). Keep fallback
+      aliases (`openmausbot`/`mausbot`/`botkit` → `hermes`, `openmausbot:*` models → Hermes, `/mausbot*` & `/botkit*` →
+      `/world?depth=brain`, saved cards → AI Brain).
 - [x] ICM improvements from the paper (Van Clief & McDermott, arXiv:2603.16021), in `server/api/icm_runner.py`. A Board
       card whose folder has numbered stage folders (pack records, ICM workbenches) now runs **one stage per run** with
       **only the files that stage's `## Inputs` declares** (each input's size and estimated tokens logged in

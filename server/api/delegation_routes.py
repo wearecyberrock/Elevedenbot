@@ -72,7 +72,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         },
         "ops": {
             "label": "Ops & Comms",
-            "agent": "botkit",
+            "agent": "hermes",
             "model_route": "fast",
             "instructions": "Handle concise email drafts, schedules, routines, and status briefs with human-in-the-loop checkpoints.",
         },
