@@ -1,4 +1,7 @@
-# Assimilis V2: rules for every AI working here
+# Assimilis v4.5: rules for every AI working here
+
+**Current release: Assimilis v4.5** (owner, 2026-12-12) — Assimilis V3 refined on `main`. The separate V4 rebuild
+(`wearecyberrock/assimilis-v4`) is not the product. Read the V2 notice below as history: the rules still apply.
 
 Claude, Antigravity, Codex and any other agent: read this first. It replaces every rule from Assimilis V1.
 

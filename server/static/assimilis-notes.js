@@ -6656,7 +6656,7 @@
           canvas: state.worldName || activeCanvasId || '',
           model: (aiObj && aiObj.model) || '',
           url: typeof location !== 'undefined' ? location.pathname : '',
-          version: (window.__ASSIMILIS_RUNTIME__ && window.__ASSIMILIS_RUNTIME__.badge) || 'V4',
+          version: (window.__ASSIMILIS_RUNTIME__ && window.__ASSIMILIS_RUNTIME__.badge) || 'V4.5',
           errors: _recentUiErrors.slice(-5),
         };
         const res = await assimilisApi('/api/evolution/bug', { what: arg, source: aiObj && aiObj.isCore ? 'core-chat' : 'world-chat', context: ctx });
@@ -29338,7 +29338,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     if (!host) return;
     const status = filterStatus || 'all';
     host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-history" role="dialog" aria-label="Assimilis V4 Evolution & Bugs" style="max-width:780px">
-      <div class="aw-modal-head"><strong>Assimilis V4 · Evolution &amp; Bugs</strong><span class="o-muted">Type /bug anywhere (chat or WhatsApp) to log instantly</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
+      <div class="aw-modal-head"><strong>Assimilis V4.5 · Evolution &amp; Bugs</strong><span class="o-muted">Type /bug anywhere (chat or WhatsApp) to log instantly</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
       <div style="display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)">
         <input id="awQuickBugInput" class="o-in" style="flex:1" placeholder="Log a new bug… (e.g. Coder panel clipped on mobile)" onkeydown="if(event.key==='Enter')AssimilisWorld.logBugFromModal()" />
         <button class="o-btn primary" onclick="AssimilisWorld.logBugFromModal()">Log /bug</button>

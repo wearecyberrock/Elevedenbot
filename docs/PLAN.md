@@ -455,7 +455,7 @@ The first is Agentsar's client-delivery workspace (intake, SRS, proposal, build,
 - [ ] The Library: a screen listing packs, their records (clients) and settings, with install and update.
 - [ ] More packs, and packs from the Agentsar store (signed, with the same `pack.json`).
 
-## V3 refine (owner's order, 2026-12-12)
+## Assimilis v4.5: V3 refined (owner's order, 2026-12-12)
 
 V4 was a regression; V3 (this repo) is refined instead. Remove what the ICM paper calls useless (redundant
 orchestration layers, duplicate code), keep every small free tool (UWI Academic, Cap, OpenWhispr, Agent Reach,

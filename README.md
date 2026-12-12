@@ -1,4 +1,6 @@
-# Assimilis
+# Assimilis v4.5
+
+**Assimilis v4.5** is Assimilis V3 refined (2026-12-12): OpenCode, T3 Code and Open Design removed (one Coder agent; design work goes to Hermes), and ICM stage runs from the ICM paper (one stage per run, declared inputs only).
 
 A JARVIS-style holographic command centre and **Bot + Folder Workspace** for your AI agents. Runs directly from source on Windows, macOS, and Linux — and the same code runs on a VPS.
 

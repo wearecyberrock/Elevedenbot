@@ -15533,13 +15533,13 @@ def _assimilis_runtime_info() -> dict:
         server_ver = ""
     if desktop_local:
         ver = desktop_ver or server_ver
-        badge = f"V4 · Desktop {ver}" if ver else "V4 · Desktop"
+        badge = f"V4.5 · Desktop {ver}" if ver else "V4.5 · Desktop"
     else:
         ver = server_ver
-        badge = f"V4 · {ver}" if ver else "V4 · Server"
+        badge = f"V4.5 · {ver}" if ver else "V4.5 · Server"
     return {
         "desktopLocal": desktop_local,
-        "version": ver or "4.0.0",
+        "version": ver or "4.5.0",
         "badge": badge,
     }
 
