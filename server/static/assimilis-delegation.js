@@ -762,11 +762,25 @@
     return { working, live: live.length, done, waiting };
   }
 
+  // External connections (MCP servers & External Objects), from assimilis-connections.js: in every view, beside the
+  // engines. Each chip: the external icon, the name, an EXT tag and a status dot; the tool count is in the tooltip.
+  function externalStripHtml() {
+    const CONN = window.AssimilisConnections;
+    const conns = CONN ? CONN.list : [];
+    if (!conns.length) return '';
+    return `<div class="dl-ext-row" role="list" aria-label="External connections"><span class="dl-ext-label">External</span>` + conns.map((c) => `
+      <span role="listitem" class="dl-ext-chip is-${esc(c.state)}" title="${esc(CONN.title(c))}">
+        <span class="dl-ext-ico">${CONN.iconSvg(13)}<i class="dl-engine-dot"></i></span>
+        <span class="dl-ag-name">${esc(c.name)}</span>
+        <span class="dl-badge-ext">EXT</span>
+      </span>`).join('') + `</div>`;
+  }
+
   function osStripHtml() {
     const engines = store.engines.length ? store.engines : [{ id: 'hermes', label: 'Hermes', state: 'ready', note: 'The engine every agent runs through' }];
     const dots = engines.map((e) => `<button type="button" class="dl-engine is-${esc(e.state)}" data-dl-engine="${esc(e.id)}" data-dl-state="${esc(e.state)}" title="${esc(e.label)}: ${esc(e.note || ENGINE_WORDS[e.state] || '')}"><i class="dl-engine-dot"></i>${esc(e.label)}${e.state === 'ready' ? '' : `<small>${esc(ENGINE_WORDS[e.state] || e.state)}</small>`}</button>`).join('');
     const c = swarmCounts();
-    return `<div class="dl-engines" role="list" aria-label="Engines">${dots}</div><span class="dl-head-spacer"></span>
+    return `<div class="dl-engines" role="list" aria-label="Engines">${dots}</div>${externalStripHtml()}<span class="dl-head-spacer"></span>
       <div class="dl-swarm" role="status" aria-live="polite"><b class="${c.working ? 'on' : ''}">${c.working}</b> working <span>·</span> <b>${c.live}</b> live <span>·</span> <b>${c.done}</b> done today <span>·</span> <b>${c.waiting}</b> waiting</div>`;
   }
 
@@ -1123,8 +1137,26 @@
     }
   }
 
+  // External connections come from assimilis-connections.js (shared with Mission Control); load it once, on first mount.
+  let connWired = false;
+  function wireConnections() {
+    if (connWired) return;
+    connWired = true;
+    const start = () => {
+      if (!window.AssimilisConnections) return;
+      window.AssimilisConnections.subscribe(() => views.forEach((v) => renderView(v)));
+      window.AssimilisConnections.watch(30000);
+    };
+    if (window.AssimilisConnections) return start();
+    const s = document.createElement('script');
+    s.src = apiUrl('/static/assimilis-connections.js?v=4.5.1');
+    s.onload = start;
+    document.head.appendChild(s);
+  }
+
   function mountInto(container, opts) {
     if (!container) return null;
+    wireConnections();
     const id = (opts && opts.id) || ('dlv_' + Math.random().toString(36).slice(2, 9));
     const existing = views.get(id);
     if (existing) views.delete(id);

@@ -171,17 +171,34 @@ def check_health(base_url: str, health_path: str = "/health", *, cache_key: str 
     return out
 
 
-def list_items() -> list[dict[str, Any]]:
-    """Return all saved External Objects enriched with cached health status."""
+def _origin(url: str) -> str:
+    """scheme://host:port of a saved URL (an object's URL may point at one page, with a query)."""
+    parts = urllib.parse.urlsplit(str(url or ""))
+    return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
+
+
+def list_items(*, with_health: bool = False) -> list[dict[str, Any]]:
+    """Return all saved External Objects enriched with health status.
+
+    By default only an already-cached health result is attached. ``with_health`` probes each object's app
+    (its origin plus ``health_path``, cached for HEALTH_CACHE_S) so a screen can show which external apps are up.
+    """
     with _lock:
         items = _load_all()
     out: list[dict[str, Any]] = []
     for item in items:
         row = dict(item)
         row["kind"] = "external"
-        cached = _health_cache.get(str(row.get("id") or ""))
-        if cached:
-            row["health"] = dict(cached)
+        eid = str(row.get("id") or "")
+        if with_health and _origin(row.get("url")):
+            try:
+                row["health"] = check_health(_origin(row.get("url")), row.get("health_path") or "/health", cache_key=eid)
+            except ExternalError as exc:
+                row["health"] = {"state": "off", "code": 0, "ms": 0, "at": time.time(), "why": str(exc)}
+        else:
+            cached = _health_cache.get(eid)
+            if cached:
+                row["health"] = dict(cached)
         out.append(row)
     return out
 

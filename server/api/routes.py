@@ -16512,7 +16512,11 @@ def handle_get(handler, parsed) -> bool:
         return j(handler, agent_registry.list_registry(include_live=True))
     if parsed.path == "/api/world/external":
         # Assimilis V2: list saved External Objects (standalone apps & outside services).
+        # ?health=1 also checks each app is up (cached), for the external-connection badges in Delegation.
         from api import world_external
+        if (parse_qs(parsed.query).get("health") or [""])[0] in ("1", "true"):
+            items = world_external.list_items(with_health=True)
+            return j(handler, {"ok": True, "items": items, "count": len(items)})
         payload, status = world_external.handle({"op": "list"})
         return j(handler, payload, status=status)
     if parsed.path == "/api/agents/delegations":

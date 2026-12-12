@@ -17,7 +17,7 @@
   </script>
   <link rel="stylesheet" href="brand/assimilis-tokens.css" />
   <link rel="stylesheet" href="brand/assimilis-graphite.css" />
-  <link rel="stylesheet" href="delegation-mission-control.css?v=4.5.1" />
+  <link rel="stylesheet" href="delegation-mission-control.css?v=4.5.2" />
 </head>
 <body class="mc-body">
   <div class="mc-backdrop" aria-hidden="true"><div class="mc-grid"></div><div class="mc-scan"></div></div>
@@ -72,6 +72,14 @@
         <button class="mc-chip" data-machine="remote">VPS / peer</button>
       </div>
       <div id="mcFleetList" class="mc-fleet-list"></div>
+
+      <div class="mc-ext-card" aria-label="External connections">
+        <div class="mc-section-head">
+          <span>External</span>
+          <span id="mcExtCount" class="mc-muted">MCP &amp; apps</span>
+        </div>
+        <div id="mcExtList" class="mc-ext-list"><div class="mc-ext-empty">Checking connections…</div></div>
+      </div>
 
       <div class="mc-oauth-card">
         <div class="mc-section-head">
@@ -264,7 +272,8 @@
 
   <div id="mcToast" class="mc-toast" role="status" hidden></div>
 
-  <script src="delegation-mission-control.js?v=4.5.1"></script>
+  <script src="assimilis-connections.js?v=4.5.1"></script>
+  <script src="delegation-mission-control.js?v=4.5.2"></script>
   <script src="assimilis-addons-loader.js?v=3.0.0"></script>
 </body>
 </html>

@@ -323,6 +323,20 @@
   color: #fecaca;
 }
 
+/* External connections (MCP servers & External Objects) under the roster */
+.dl-ext-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.dl-ext-label { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: rgba(240, 236, 250, 0.5); }
+.dl-ext-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px 2px 4px; border-radius: 999px; font-size: 11.5px; cursor: default;
+  border: 1px dashed color-mix(in srgb, var(--core-glow, #c084fc) 55%, transparent); background: color-mix(in srgb, var(--core-glow, #c084fc) 8%, transparent); }
+.dl-ext-ico { position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: var(--core-glow, #c084fc);
+  background: color-mix(in srgb, var(--core-glow, #c084fc) 16%, transparent); }
+.dl-ext-ico .dl-engine-dot { position: absolute; right: -2px; bottom: -2px; width: 7px; height: 7px; }
+.dl-ext-chip.is-connected .dl-engine-dot { background: #34d399; box-shadow: 0 0 6px rgba(52, 211, 153, 0.8); }
+.dl-ext-chip.is-offline .dl-engine-dot { background: #f87171; }
+.dl-ext-chip.is-offline, .dl-ext-chip.is-off { opacity: .65; border-color: rgba(255, 255, 255, 0.16); }
+.dl-badge-ext { font-size: 8.5px; font-weight: 700; letter-spacing: .04em; padding: 0 4px; border-radius: 4px;
+  color: var(--core-glow, #c084fc); border: 1px solid color-mix(in srgb, var(--core-glow, #c084fc) 45%, transparent); }
+
 .dl-badge-multi {
   font-size: 8.5px;
   font-weight: 700;

@@ -141,3 +141,68 @@ def test_frontend_four_pillar_wiring_and_tools_json():
     assert "{ id: 'grp-ai',           name: 'Agents'," in notes_js
     assert "{ id: 'grp-os',           name: 'System'," in notes_js
     assert "{ id: 'grp-integrations', name: 'External'," in notes_js
+
+
+def test_world_external_list_with_health_probes_the_app_origin(tmp_path, monkeypatch):
+    """GET /api/world/external?health=1 (Delegation's external badges): an object whose URL is one page of an app,
+    with a query, is checked at that app's origin + health_path, and the result is cached for list_items()."""
+    monkeypatch.setenv("ASSIMILIS_EXTERNAL_DIR", str(tmp_path / "ext"))
+    world_external._health_cache.clear()
+
+    seen: list[str] = []
+
+    class _H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(200 if self.path == "/" else 404)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _H)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        saved, st = world_external.handle({
+            "op": "save", "name": "Gallery App", "tag": "mcp", "health_path": "/",
+            "url": f"http://127.0.0.1:{port}/api/projects/gallery/raw/index.html?view=world",
+        })
+        assert st == 200 and saved["ok"] is True
+        assert "health" not in world_external.list_items()[0]           # the plain list never probes
+
+        rows = world_external.list_items(with_health=True)
+        assert rows[0]["health"]["state"] == "ok" and rows[0]["health"]["code"] == 200
+        assert seen == ["/"]                                             # origin + health_path, not the saved page
+        assert world_external.list_items()[0]["health"]["state"] == "ok"  # cached for the plain list
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+    world_external._health_cache.clear()
+    rows = world_external.list_items(with_health=True)                   # app stopped: down, not an error
+    assert rows[0]["health"]["state"] == "down"
+
+
+def test_delegation_views_show_external_connections():
+    """Mission Control and the World Delegation hub both show MCP servers and External Objects with the external icon."""
+    static = SERVER_DIR / "static"
+    conn_js = (static / "assimilis-connections.js").read_text(encoding="utf-8")
+    mc_html = (static / "delegation.html").read_text(encoding="utf-8")
+    mc_js = (static / "delegation-mission-control.js").read_text(encoding="utf-8")
+    deleg_js = (static / "assimilis-delegation.js").read_text(encoding="utf-8")
+
+    # One shared, read-only source: Hermes's MCP servers + saved External Objects; disabled servers are not connections
+    assert '"/api/mcp/servers"' in conn_js and '"/api/world/external?health=1"' in conn_js
+    assert "s.enabled === false" in conn_js
+    assert "window.AssimilisConnections" in conn_js and "method:" not in conn_js
+
+    # Mission Control: loaded before the controller; left-rail card, Flow group under Hermes, toast on change
+    assert mc_html.index("assimilis-connections.js") < mc_html.index("delegation-mission-control.js")
+    assert 'id="mcExtList"' in mc_html and 'id="mcExtCount"' in mc_html
+    assert "function renderExternal()" in mc_js and "${externalFlowHtml()}" in mc_js
+    assert "CONN.subscribe(onConnections)" in mc_js
+
+    # World Delegation hub: in the engine strip, so every view (Office, Feed, Board, Routines) shows them
+    assert "${externalStripHtml()}" in deleg_js
+    assert "/static/assimilis-connections.js" in deleg_js

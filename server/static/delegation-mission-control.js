@@ -4,6 +4,9 @@
  * workers (Coder, Companion), then the CLI engines (Codex, Antigravity, Claude Code). Bot HQ and its aliases are not
  * shown: they resolve to Hermes (AGENTS.md rule 5).
  *
+ * External connections (MCP servers in Hermes's config + External Objects) come from assimilis-connections.js:
+ * each shows with the external icon, its name, an EXT tag and its live state, in the left rail and in the Flow.
+ *
  * Live data:
  *   GET /api/agents/delegation/state  → { manager, agents, runs[{id,prompt,status,steps[{agent,status,…}]}], timeline, airlock, engines, … }
  *   SSE /api/agents/delegation/stream → events framed as { seq, type, at, ts, data: {…payload} }
@@ -63,6 +66,7 @@
   const ACTIVE_RUN = new Set(["planning", "running", "synthesizing"]);
 
   const STATE = {
+    connections: [],
     registry: null,
     liveState: null,
     engines: [],
@@ -105,10 +109,11 @@
   }
 
   let toastTimer = null;
-  function toast(msg, ms = 3600) {
+  function toast(msg, ms = 3600, iconHtml = "") {
     const el = $("mcToast");
     if (!el) return;
     el.textContent = String(msg || "");
+    if (iconHtml) el.insertAdjacentHTML("afterbegin", `<span class="mc-toast-ic">${iconHtml}</span>`);
     el.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { el.hidden = true; }, ms);
@@ -387,6 +392,59 @@
       </div>`).join("");
   }
 
+  // ── External connections (MCP servers & External Objects) ─────────────────────────────────────
+  const CONN = window.AssimilisConnections || null;
+  const connDot = (c) => (c.state === "connected" ? "ready" : c.state === "offline" ? "failed" : "missing");
+  function connBadge(c, size = 14) {
+    return `<span class="mc-ext-ico" data-state="${esc(c.state)}">${CONN.iconSvg(size)}<span class="mc-dot ${connDot(c)}"></span></span>`;
+  }
+
+  function renderExternal() {
+    const host = $("mcExtList");
+    if (!host || !CONN) return;
+    const list = STATE.connections || [];
+    const up = list.filter((c) => c.state === "connected").length;
+    $("mcExtCount").textContent = list.length ? `${up}/${list.length} connected` : "none";
+    host.innerHTML = list.length
+      ? list.map((c) => `
+        <div class="mc-ext-row ${esc(c.state)}" title="${esc(CONN.title(c))}" data-ext="${esc(c.id)}">
+          ${connBadge(c, 15)}
+          <span class="mc-ext-text">
+            <span class="mc-ext-name">${esc(c.name)}</span>
+            <span class="mc-ext-sub"><span class="mc-ext-tag" title="External: runs outside Assimilis">EXT · ${esc(CONN.kindLabel(c))}</span><span class="mc-ext-state">${esc(CONN.stateLabel(c))}</span></span>
+          </span>
+        </div>`).join("")
+      : `<div class="mc-ext-empty">No MCP servers or external apps connected. Add one in Hermes's MCP settings or as an External Object.</div>`;
+  }
+
+  // Flow view: the external tools Hermes can call, under the manager.
+  function externalFlowHtml() {
+    const list = (STATE.connections || []).filter((c) => c.state !== "off");
+    if (!CONN || !list.length) return "";
+    return `<div class="mc-subgroup">External · MCP &amp; apps</div>` + list.map((c) => `
+      <div class="mc-node compact ext ${esc(c.state)}" title="${esc(CONN.title(c))}">
+        <div class="mc-node-head">${connBadge(c, 15)}<span class="mc-node-name">${esc(c.name)}</span></div>
+        <div class="mc-node-meta mc-ext-sub"><span class="mc-ext-tag">EXT · ${esc(CONN.kindLabel(c))}</span><span class="mc-ext-state">${esc(CONN.stateLabel(c))}</span></div>
+      </div>`).join("");
+  }
+
+  // A pop-up when a connection comes up or drops while the page is open (not on the first load).
+  let connSeen = null;
+  function onConnections(list) {
+    const prev = connSeen;
+    connSeen = new Map(list.map((c) => [c.id, c.state]));
+    STATE.connections = list;
+    renderExternal();
+    if (STATE.registry) renderFlowGraph();   // the Flow draws once loadAll has the roster
+    if (!prev) return;
+    list.forEach((c) => {
+      const was = prev.get(c.id);
+      if (c.state === was) return;
+      if (c.state === "connected") toast(`${c.name} connected · external ${CONN.kindLabel(c)} · ${CONN.stateLabel(c)}`, 5000, CONN.iconSvg(16));
+      else if (was === "connected") toast(`${c.name} disconnected · external ${CONN.kindLabel(c)}`, 6000, CONN.iconSvg(16));
+    });
+  }
+
   // ── Composer & board selects ────────────────────────────────────────────────────────────────────
   function renderDockOptions() {
     const roster = buildFullRoster().filter((a) => !a.standby);
@@ -528,6 +586,7 @@
           <div class="mc-node-head">${ic("relay")}<span class="mc-node-name">Routes</span><span class="mc-node-state">${tiers.length} tiers</span></div>
           ${tiers.length ? `<div class="mc-node-meta">${esc(tiers.join(" · "))}</div>` : ""}
         </div>
+        ${externalFlowHtml()}
       </div>
 
       <div class="mc-flow-col" data-col="agents">
@@ -1091,7 +1150,7 @@
     $("mcMoreMenu").addEventListener("click", (ev) => { if (ev.target.closest(".mc-menu-item")) setMenu(false); });
 
     $("mcClearInspectBtn").addEventListener("click", () => { STATE.inspectAgent = ""; renderFleet(); renderFlowGraph(); renderRightInspector(); });
-    $("mcBtnRefresh").addEventListener("click", () => { loadAll(); toast("Refreshed"); });
+    $("mcBtnRefresh").addEventListener("click", () => { loadAll(); if (CONN) CONN.load(); toast("Refreshed"); });
     let rz = 0;
     window.addEventListener("resize", () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(drawFlowBeams); });
 
@@ -1370,4 +1429,5 @@
   bindEvents();
   connectStream();
   loadAll();
+  if (CONN) { CONN.subscribe(onConnections); CONN.watch(30000); }
 })();
