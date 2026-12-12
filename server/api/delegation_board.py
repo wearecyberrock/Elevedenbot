@@ -12,6 +12,11 @@ see the icm-architect skill): ``AGENTS.md`` routes, ``CONTEXT.md`` is the contra
 ``rounds/`` keeps each run's result and ``output/`` the deliverables. Every agent on the card (Hermes, Claude Code,
 Codex, Antigravity...) works in that one folder, so a goal's later rounds, and a person, pick up from the files.
 
+A card whose folder has numbered ICM stage folders (a pack record, an ICM workbench) runs one stage per run through
+``api/icm_runner.py``: only that stage's declared inputs go with the prompt, stages that passed with unchanged inputs
+are skipped, a script check runs after the stage (a failed one sends the same stage back once with the reason), and a
+check by a person moves the card to Review. Stage runs go straight to one agent; the Manager does not plan them.
+
 Stored as one small JSON file in the delegation state folder (local to this machine: Desktop and VPS each keep
 their own, like everything else in Assimilis).
 """
@@ -186,6 +191,15 @@ def pull() -> list[str]:
                 break
             prompt, context = _prompt(t)
             agent = str(t.get("agent") or "auto")
+            icm = _icm_stage(t)
+            if icm is False:
+                continue  # every stage has passed: _icm_stage closed the card
+            if icm:
+                prompt, context = icm["prompt"], ""
+                if agent == "auto":
+                    agent = icm.get("agent") or icm.get("learned_agent") or "hermes"
+                t["icm"] = {k: icm[k] for k in ("stage", "reason", "inputs_hash", "tokens_est", "attempt", "skipped")}
+                t["icm"]["agent"], t["icm"]["ledger"] = agent, icm["ledger"]
             model_arg = ""
             wb_id = str(t.get("workbench_id") or "")
             if t.get("model_route") or t.get("profile_route"):
@@ -218,9 +232,29 @@ def pull() -> list[str]:
                 started.append(t["id"])
             else:
                 t.update(status="failed", error=t.get("error") or "The hub would not start it (emergency stop on?)")
-        if started or any(t.get("status") == "failed" for t in tasks):
+        if started or any(t.get("status") in ("failed", "done") for t in tasks):
             _save(tasks)
     return started
+
+
+def _icm_stage(t: dict[str, Any]) -> dict[str, Any] | bool | None:
+    """The next ICM stage of a staged card's folder (api/icm_runner.py); None for an ordinary card; False when every
+    stage has passed (the card is then done)."""
+    w = str(t.get("workdir") or "")
+    if not w or not Path(w).is_dir():
+        return None
+    try:
+        from api import icm_runner
+        if not icm_runner.is_staged(w):
+            return None
+        info = icm_runner.stage_prompt(w, task=str(t.get("label") or t.get("title") or ""))
+    except Exception as exc:  # noqa: BLE001 - a broken folder runs as an ordinary card, never stops the board
+        t["error"] = f"ICM stages could not be read: {exc}"[:300]
+        return None
+    if info is None:
+        t.update(status="done", updated=time.time(), summary="Every stage passed its check.", error="")
+        return False
+    return info
 
 
 def add(
@@ -313,7 +347,10 @@ def on_run_completed(run: dict[str, Any]) -> None:
         ok = run.get("ok") is not False and run.get("status") != "error"
         t.update(updated=time.time(), summary=str(run.get("final_summary") or out)[:400], last_output=out[-4000:])
         _record_round(t, out, ok)
-        if not ok:
+        icm = t.get("icm") if isinstance(t.get("icm"), dict) else None
+        if icm and t.get("workdir"):
+            _settle_icm(t, icm, ok, out)
+        elif not ok:
             t.update(status="failed", error=str(run.get("error") or "The run failed")[:300])
         elif t.get("goal") and GOAL_MET not in out.upper() and int(t.get("rounds") or 0) < MAX_ROUNDS:
             t.update(status="todo")  # not there yet: the next round picks up from this one
@@ -321,6 +358,29 @@ def on_run_completed(run: dict[str, Any]) -> None:
             t.update(status="done", goal_met=bool(t.get("goal")) and GOAL_MET in out.upper())
         _save(tasks)
     pull()
+
+
+def _settle_icm(t: dict[str, Any], icm: dict[str, Any], ok: bool, out: str) -> None:
+    """After a stage run: a passed script check runs the next stage, a failed one this stage again (once), a check by a
+    person waits in Review."""
+    try:
+        from api import icm_runner
+        res = icm_runner.record_run(t["workdir"], icm, agent=str(icm.get("agent") or ""), ok=ok, output=out)
+    except Exception as exc:  # noqa: BLE001 - settle the card even if the folder went away
+        res = {"stage": icm.get("stage"), "check": "", "next": "failed" if not ok else "review"}
+        t["error"] = f"ICM stage record failed: {exc}"[:300]
+    nxt, stage = res.get("next"), res.get("stage")
+    t["icm_last"] = {"stage": stage, "check": res.get("check") or "", "next": nxt,
+                     "tokens_est": icm.get("tokens_est", 0)}
+    if nxt in ("continue", "retry"):
+        t.update(status="todo")
+        t["summary"] = (f"{stage} passed its script check; next stage queued." if nxt == "continue"
+                        else f"{stage} failed its script check ({res.get('check')}); running that stage again.")
+    elif nxt == "review":
+        t.update(status="review", summary=f"{stage} is done and waits for its check (see {stage}/CONTEXT.md).")
+    else:
+        t.update(status="failed", error=t.get("error") or (
+            f"{stage} failed its check twice: {res.get('check')}" if ok else str(out or "The run failed")[:300]))
 
 
 def reconcile() -> None:

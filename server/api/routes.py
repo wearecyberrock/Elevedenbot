@@ -16573,6 +16573,13 @@ def handle_get(handler, parsed) -> bool:
             if sub == "git":
                 payload, status = icm_workbench.git_action(wid, {"op": "status"})
                 return j(handler, payload, status=status)
+            if sub == "stages":
+                # ICM stage runs (api/icm_runner.py): each stage's check, staleness, declared-input tokens, edit rates.
+                from api import icm_runner
+                wb = icm_workbench.get_workbench(wid)
+                if not wb or not wb.get("exists"):
+                    return j(handler, {"ok": False, "error": "Workbench not found"}, status=404)
+                return j(handler, icm_runner.overview(wb["path"]))
             if sub == "export.zip":
                 data_bytes, fname, err = icm_workbench.export_workbench_zip(wid)
                 if not data_bytes:

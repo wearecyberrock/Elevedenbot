@@ -468,7 +468,16 @@ VoiceStudio, Hermes UI/TUI) and Bot Kit.
       `hermes`, the canvas sends design tasks to a "Designer" AI Brain (spawned when none exists), and saved Open
       Design cards load as one. `/design` now opens the World. `deploy.sh` disables the old `assimilis-opendesign`
       units on the next deploy. The Coder card now sends what is wired into it with each task, as OpenCode did.
-- [ ] ICM improvements from the paper in `icm_workbench.py`.
+- [x] ICM improvements from the paper (Van Clief & McDermott, arXiv:2603.16021), in `server/api/icm_runner.py`. A Board
+      card whose folder has numbered stage folders (pack records, ICM workbenches) now runs **one stage per run** with
+      **only the files that stage's `## Inputs` declares** (each input's size and estimated tokens logged in
+      `.icm/runs.jsonl`; client-delivery stage 01 is ~2.6k tokens instead of the whole folder). Stages that passed with
+      unchanged inputs are **skipped**; a stage whose inputs changed after it passed runs again, and only from there. A
+      **script check** runs after the stage; a failure sends **only that stage** back once with the reason, a check by a
+      person moves the card to Review. Stage runs go **straight to one agent** (`Agent:` in the stage contract, else
+      the agent the owner edits least there, else Hermes): the Manager no longer plans or re-summarises them. **Owner
+      edits** to an agent's output are diffed, kept in `.icm/edits.jsonl`, remembered in Assimilis memory and counted
+      per stage and agent (`GET /api/workbenches/<id>/stages`). The `/delegation` stage nodes show each stage's check.
 - [ ] Code cleanup: dead code and duplicate orchestration.
 - [ ] Set up on the owner's Windows desktop.
 

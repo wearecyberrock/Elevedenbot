@@ -230,11 +230,17 @@ def _inspect_workbench_meta(wb: dict[str, Any]) -> dict[str, Any]:
                         st_line = st_file.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()[:80]
                     except Exception:
                         pass
+                check = ""
+                try:  # ICM stage check (api/icm_runner.py): output/check.md's first line, "pass" or "fail: why"
+                    check = (child / "output" / "check.md").read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()[:80]
+                except (OSError, IndexError):
+                    pass
                 stages.append({
                     "name": child.name,
                     "has_context": (child / "CONTEXT.md").is_file(),
                     "has_output": (child / "output").is_dir(),
                     "status": st_line or "ready",
+                    "check": check,
                 })
     branch = ""
     dirty_count = 0

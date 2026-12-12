@@ -362,7 +362,7 @@
       ? wb.stages.map((s) => `
           <div class="mc-stage-node" data-stage-file="${esc(s.name)}/CONTEXT.md">
             <div class="mc-stage-name">📁 ${esc(s.name)}/</div>
-            <div class="mc-stage-st">status: ${esc(s.status)} ${s.has_output ? "· output/" : ""}</div>
+            <div class="mc-stage-st">status: ${esc(s.status)} ${s.has_output ? "· output/" : ""}${s.check ? ` · check: ${esc(s.check)}` : ""}</div>
           </div>`).join("")
       : `<div class="mc-stage-node" data-open-wb="1">
            <div class="mc-stage-name">📄 ${esc(wb ? wb.name : "No Workbench")}</div>

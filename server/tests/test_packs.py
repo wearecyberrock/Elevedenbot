@@ -61,13 +61,19 @@ def test_new_client_makes_the_folder_and_a_card_that_works_in_it_one_stage_per_r
     # The Board started it right away, in the client's own folder, for one stage only.
     card = board.board()["columns"]["running"][0]
     assert card["label"] == "Client: Karmanjahni Co. Ltd" and card["workdir"] == str(client)
-    assert hub[0]["workdir"] == str(client) and "one stage only" in hub[0]["prompt"].replace("\n", " ")
+    # ICM stage run (api/icm_runner.py): the first stage only, with only the files it declares, run by one agent.
+    assert hub[0]["workdir"] == str(client) and "Run ONE stage: 01_intake" in hub[0]["prompt"]
+    assert hub[0]["agents"] == ["hermes"] and "_shared/house-rules.md" in hub[0]["prompt"]
+    assert "brief to SRS" not in hub[0]["prompt"]          # the next stage's contract is not loaded
     assert "Work in your current folder, an ICM workspace" not in hub[0]["prompt"]
-    # The stage's check passed: the owner runs the card again and it picks up the next stage from the files.
+    # Its check is the client's: the card waits in Review.
     board.on_run_completed({"id": "run_1", "ok": True, "final_summary": "Brief drafted; client to confirm"})
-    done = board.board()["columns"]["done"][0]
-    board.move(done["id"], "todo")
-    assert hub[1]["workdir"] == str(client)
+    waiting = board.board()["columns"]["review"][0]
+    assert waiting["icm_last"]["stage"] == "01_intake" and waiting["icm_last"]["next"] == "review"
+    # The check passed: the owner runs the card again and it picks up the next stage from the files.
+    (client / "01_intake" / "output" / "check.md").write_text("pass\nThe client confirmed on a call.\n", encoding="utf-8")
+    board.move(waiting["id"], "todo")
+    assert hub[1]["workdir"] == str(client) and "Run ONE stage: 02_requirements" in hub[1]["prompt"]
     listed = packs.listing()["packs"][0]
     assert listed["installed"] and listed["records"] == [
         {"slug": "karmanjahni-co-ltd", "name": "Karmanjahni Co. Ltd", "status": "intake",
