@@ -392,7 +392,7 @@ def _setup_page_html(reason: str) -> bytes:
   <section class="card">
     <span class="tag">Hermes v0.23.3 · Native Dashboard &amp; Plugins</span>
     <h1>Hermes WebUI is ready to build</h1>
-    <p>Hermes WebUI runs on loopback behind Assimilis's one login, with the bundled Bot Kit dashboard plugins
+    <p>Hermes WebUI runs on loopback behind Assimilis's one login, with the bundled Hermes dashboard plugins
        (<code>remote-cua</code>, <code>slack-check</code>, <code>slack-connect</code>) wired into its native Plugins view.</p>
     <div class="reason">{safe_reason}</div>
     <pre>bash deploy/vps/build-hermes-web.sh
@@ -400,7 +400,7 @@ def _setup_page_html(reason: str) -> bytes:
 cd hermes-agent/web &amp;&amp; npm ci &amp;&amp; npm run build</pre>
     <div class="row">
       <button class="go" type="button" onclick="location.reload()">Retry connection</button>
-      <a href="/botkit">Open Assimilis Bot Kit</a>
+      <a href="/world">Open Assimilis World</a>
       <a href="/sessions">Open Assimilis Sessions</a>
     </div>
   </section>

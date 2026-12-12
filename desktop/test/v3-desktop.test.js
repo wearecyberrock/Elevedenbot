@@ -37,7 +37,7 @@ test('main.js tray menu stays compact with submenus so Settings and Assimilis he
   assert.match(body, /label:\s*'Updates \(version '/);
 });
 
-test('localserver.serverEnv wires desktop version, Electron Node, and bundled OpenMausBot when present', () => {
+test('localserver.serverEnv wires desktop version and Electron Node without OpenMausBot', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-v3-rt-'));
   try {
     const omb = path.join(tmp, 'components', 'openmausbot');
@@ -46,29 +46,27 @@ test('localserver.serverEnv wires desktop version, Electron Node, and bundled Op
     fs.writeFileSync(path.join(omb, 'dist', 'index.html'), '<!doctype html>');
     fs.writeFileSync(path.join(omb, 'dist-server', 'index.js'), '// server');
 
-    assert.equal(localServer.openmausbotAvailable(tmp), true);
     const env = localServer.serverEnv({}, tmp, path.join(tmp, 'data'), 18790, 'linux', 0, 18793, '0.2.300', '/usr/bin/electron');
     assert.equal(env.ASSIMILIS_DESKTOP_LOCAL, '1');
     assert.equal(env.ASSIMILIS_DESKTOP_VERSION, '0.2.300');
     assert.equal(env.ASSIMILIS_NODE_BIN, '/usr/bin/electron');
     assert.equal(env.ASSIMILIS_NODE_IS_ELECTRON, '1');
-    assert.equal(env.ASSIMILIS_MAUSBOT_DIR, omb);
+    assert.equal(env.ASSIMILIS_MAUSBOT_DIR, undefined);
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test('build-runtime.sh bundles Bot Kit GUI, Hermes WebUI, and OpenMausBot, not OpenCode, T3 Code or Open Design', () => {
+test('build-runtime.sh bundles Hermes WebUI only, not retired Bot Kit, OpenMausBot, OpenCode, T3 Code or Open Design', () => {
   const sh = read('scripts/build-runtime.sh');
-  assert.match(sh, /components\/botkit\/build\.sh/);
   assert.match(sh, /deploy\/vps\/build-hermes-web\.sh/);
-  assert.match(sh, /components\/openmausbot\/build\.sh/);
-  assert.match(sh, /\$OUT\/components\/openmausbot\/dist-server/);
+  assert.doesNotMatch(sh, /botkit/i);
+  assert.doesNotMatch(sh, /openmausbot/i);
   assert.doesNotMatch(sh, /build-opencode\.sh|build-t3code\.sh/);
   assert.doesNotMatch(sh, /opendesign/i);
 });
 
-test('localserver.serverEnv never wires OpenCode, T3 Code or Open Design, even when their old folders are present', () => {
+test('localserver.serverEnv never wires retired agents, even when their old folders are present', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'assimilis-v3-s3-'));
   try {
     const ocBin = path.join(tmp, 'components', 'opencode', 'bin', 'opencode.exe');
@@ -82,6 +80,7 @@ test('localserver.serverEnv never wires OpenCode, T3 Code or Open Design, even w
     assert.equal(env.ASSIMILIS_CODE_BIN, undefined);
     assert.equal(env.ASSIMILIS_OPENDESIGN_HOME, undefined);
     assert.equal(env.ASSIMILIS_T3CODE_ENTRY, undefined);
+    assert.equal(env.ASSIMILIS_MAUSBOT_DIR, undefined);
     assert.equal(env.ASSIMILIS_NODE_BIN, 'C:\\Assimilis\\Assimilis.exe');
     assert.equal(env.ASSIMILIS_NODE_IS_ELECTRON, '1');
   } finally {

@@ -137,8 +137,6 @@ def canonical_model_id(entry: dict) -> str:
     if runs.get("studio"):
         sid = str(runs["studio"])
         return sid if sid.startswith(("ogai:", "comfyui:")) else f"higgsfield:{sid}"
-    if runs.get("openmausbot") and not str(runs["openmausbot"]).startswith("openai-compat-assimilis/"):
-        return f"openmausbot:{runs['openmausbot']}"
     return str(entry.get("key") or entry.get("label") or "default")
 
 
@@ -230,7 +228,7 @@ def _has_image(messages) -> bool:
 
 
 def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> dict:
-    """Decide how Assimilis executes a requested model ID: hermes, antigravity, studio, openmausbot, or speech.
+    """Decide how Assimilis executes a requested model ID: hermes, antigravity, studio, or speech.
 
     "auto" asks api.model_router for the model that fits the request; the target then carries "routed"."""
     clean = _strip_provider_prefix(model_id)
@@ -290,9 +288,10 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
         return {"kind": "speech", "model": clean, "type": "audio", "label": clean}
 
     if clean.startswith("openmausbot:"):
+        # A model saved while OpenMausBot was an agent (removed 2026-12-12, Option 2): its "provider/model" runs in Hermes.
         rest = clean[len("openmausbot:"):]
-        omb_ref = rest if "/" in rest else rest.replace(":", "/", 1)
-        return {"kind": "openmausbot", "openmausbot_ref": omb_ref, "type": "text", "label": omb_ref}
+        pid, _, mid = (rest if "/" in rest else rest.replace(":", "/", 1)).partition("/")
+        return {"kind": "hermes", "model": f"@{pid}:{mid}" if mid else rest, "type": "text", "label": mid or rest}
 
     if clean.startswith("opencode:"):
         # A model saved while OpenCode was an agent (removed 2026-12-12): its "provider/model" runs in Hermes.
@@ -307,7 +306,7 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                 return {"kind": "antigravity", "model": f"@antigravity:{parts[2]}", "type": "text", "label": parts[2]}
             return {"kind": "hermes", "model": f"@{parts[1]}:{parts[2]}", "type": "text", "label": parts[2]}
 
-    # Look up in the live shared catalog so bare IDs, studio IDs and OpenMausBot IDs all resolve cleanly.
+    # Look up in the live shared catalog so bare IDs and studio IDs all resolve cleanly.
     try:
         from api import model_catalog
         cat = model_catalog.catalog()
@@ -319,7 +318,6 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                 canonical_model_id(m),
                 str(runs.get("hermes") or ""),
                 str(runs.get("studio") or ""),
-                str(runs.get("openmausbot") or ""),
                 str(runs.get("assimilis") or ""),
             }
             h_raw = str(runs.get("hermes") or "")
@@ -348,11 +346,6 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                                 "label": str(m.get("label") or clean)}
                     return {"kind": "hermes", "model": h_val, "type": mtype,
                             "label": str(m.get("label") or clean)}
-                if runs.get("openmausbot"):
-                    omb_val = str(runs["openmausbot"])
-                    if not omb_val.startswith("openai-compat-assimilis/"):
-                        return {"kind": "openmausbot", "openmausbot_ref": omb_val, "type": mtype,
-                                "label": str(m.get("label") or clean)}
     except Exception:
         pass
 
@@ -751,17 +744,6 @@ def _extract_think_blocks(text: str) -> tuple[str, str]:
     return "\n\n".join(parts), clean
 
 
-def _run_openmausbot(omb_ref: str, prompt: str, system_prompt: str = "") -> dict:
-    from api import openmausbot_proxy
-    if "/" not in omb_ref:
-        raise ProviderError(400, f"Invalid OpenMausBot model reference: {omb_ref}")
-    instance_id, model_id = omb_ref.split("/", 1)
-    try:
-        return openmausbot_proxy.run_model_prompt(instance_id, model_id, prompt, system_prompt=system_prompt)
-    except Exception as exc:
-        raise ProviderError(502, str(exc)[:300], "upstream_error") from None
-
-
 def _antigravity_cli_ready(model_ref: str) -> tuple[str, str | None, Path]:
     try:
         from api import antigravity_stream as ags
@@ -1063,7 +1045,7 @@ def _run_antigravity_inprocess(
     oauth_account: str = "",
 ) -> dict:
     """Execute an Antigravity model turn via the Antigravity CLI (`agy`) so EVERY agent
-    (OpenMausBot, Bot HQ, Bot Kit, Companion, Canvas) can run Antigravity
+    (Bot HQ, Companion, Canvas) can run Antigravity
     — including multiple Antigravity OAuth accounts simultaneously."""
     from api import oauth_pool, provider_health
     formatted = _format_antigravity_prompt(messages, system_prompt=system_prompt)
@@ -1111,8 +1093,6 @@ def _execute_single_target(
     if target["kind"] == "speech":
         from api import model_router
         return _run_speech(target["model"], model_router.spoken_text(user_msg) if target.get("routed") else user_msg)
-    if target["kind"] == "openmausbot":
-        return _run_openmausbot(target["openmausbot_ref"], user_msg, system_prompt=sys_msg)
     if target["kind"] == "antigravity":
         return _run_antigravity_inprocess(
             target["model"], messages, system_prompt=system_prompt, oauth_account=oauth_account

@@ -3,7 +3,7 @@
   Build or rebuild bundled Assimilis agent components on Windows.
 .EXAMPLE
   .\scripts\build_components.ps1
-  .\scripts\build_components.ps1 --only botkit openmausbot
+  .\scripts\build_components.ps1 --only hermes-web
   .\scripts\build_components.ps1 --force
 #>
 param(

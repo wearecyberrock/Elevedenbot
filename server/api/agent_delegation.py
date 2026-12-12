@@ -59,11 +59,6 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
         "Design work comes to you too: visual direction, layout, typography & color tokens, component hierarchy, "
         "and creative briefs ready for Assimilis studios (Open Higgsfield, Carmic, Holo 3D)."
     ),
-    "openmausbot": (
-        "You are OpenMausBot (Personal & Multi-Bot Workspace Agent). Handle personal workflows, "
-        "routines, browser/app tasks, client reply drafts (for Wha Gwan), web research (using Agent Reach), "
-        "and bot coordination concisely and reliably. Never claim an external message was sent without owner approval."
-    ),
     "coder": (
         "You are the Assimilis coding agent (Claude Code, Codex or the Antigravity CLI in the job folder). "
         "Make the change, with exact file paths and edge cases, and verify it with the commands you ran."
@@ -71,10 +66,6 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
     "bothq": (
         "You are Bot HQ (All Agents in One), coordinating a specialist squad (Lead, Coder, Researcher, "
         "Reviewer). Synthesize each specialist's contribution into one clear, verified action plan."
-    ),
-    "botkit": (
-        "You are Bot Kit (Hermes Bot Mode, Email Drafts, Remote Mac CUA & Slack Agent). Produce crisp, "
-        "ready-to-use drafts or workflow actions."
     ),
     "companion": (
         "You are the Assimilis Companion (Roamies). Give a friendly, concise desktop-assistant reply."
@@ -405,10 +396,8 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
         return "coder", "Coding/engineering task routed to the coding CLIs"
     if re.search(r"\b(team\s+of\s+agents|multi[- ]?agent|swarm|squad|bot\s*hq|multiple\s+specialists|review\s+and\s+build)\b", s):
         return "bothq", "Multi-agent specialist task routed to Bot HQ"
-    if re.search(r"\b(email\s+draft|draft\s+email|remote\s+mac|slack|texting[- ]?style|bot\s*kit)\b", s):
-        return "botkit", "Bot Kit workflow routed to Bot Kit"
-    if re.search(r"\b(mausbot|openmausbot|routine|browser\s+bot|personal\s+bot|team\s+bot|whatsapp|wha\s*gwan|client\s+reply|habit|quest|hes|research|reddit)\b", s):
-        return "openmausbot", "Personal/workflow task routed to OpenMausBot"
+    if re.search(r"\b(email\s+draft|draft\s+email|remote\s+mac|slack|texting[- ]?style|routine|whatsapp|wha\s*gwan|client\s+reply|habit|quest|hes|research|reddit)\b", s):
+        return "hermes", "Personal/workflow/comms task routed to Hermes"
     if re.search(r"\b(companion|roamies|desktop\s+sidekick)\b", s):
         return "companion", "Desktop companion task routed to Companion"
     if re.search(r"\b(osint|security\s+audit|vulnerability|threat|orchestrate|system)\b", s):
@@ -446,14 +435,10 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
          f"Create the visual/UX design direction, tokens, or creative studio brief for: {prompt}", "Needs creative & UI direction"),
         ("coder", r"\b(code|implement|build\s+the|react|python|typescript|api|endpoint|refactor|debug|fix\s+bug|unit\s+test|script|claude\s+code|codex)\b",
          f"Implement the engineering/code solution with exact files & tests for: {prompt}", "Needs a coding agent"),
-        ("botkit", r"\b(email\s+draft|draft\s+email|slack\s+message|remote\s+mac|bot\s*kit)\b",
-         f"Prepare the email/Slack/Bot Kit action for: {prompt}", "Needs Bot Kit workflow"),
         ("bothq", r"\b(squad|swarm|multi[- ]?agent\s+review|bot\s*hq)\b",
          f"Run a multi-specialist squad review for: {prompt}", "Needs Bot HQ specialist squad"),
-        ("openmausbot", r"\b(mausbot|openmausbot|browser\s+bot|personal\s+bot|routine|whatsapp|wha\s*gwan|client\s+reply|research|competitor|reddit|habit|quest|hes)\b",
-         f"Execute the personal/research/communication workflow for: {prompt}", "Needs OpenMausBot workspace"),
-        ("hermes", r"\b(open\s+youtube|open\s+chrome|open\s+browser|security|osint|threat\s+model|audit|harden|vulnerability|chappa|memory|system)\b",
-         f"Execute directly using Assimilis native browser/PC & system tools for: {prompt}", "Needs Hermes core orchestration & live Chrome/PC control"),
+        ("hermes", r"\b(open\s+youtube|open\s+chrome|open\s+browser|email\s+draft|draft\s+email|slack\s+message|remote\s+mac|routine|whatsapp|wha\s*gwan|client\s+reply|research|competitor|reddit|habit|quest|hes|security|osint|threat\s+model|audit|harden|vulnerability|chappa|memory|system)\b",
+         f"Execute directly using Assimilis native browser/PC, comms & system tools for: {prompt}", "Needs Hermes core orchestration & tools"),
     ]
     for aid, pattern, subtask_text, reason in domain_rules:
         if len(subtasks) >= 4:
@@ -524,10 +509,9 @@ def _plan_with_manager(
             [{"agent": target_id, "task": prompt, "reason": "Direct conversational greeting"}],
         )
 
-    # Fast-path direct local Chrome/YouTube/PC control tasks straight to Hermes (skips slow planner & avoids misrouting to OpenMausBot)
+    # Fast-path direct local Chrome/YouTube/PC control tasks straight to Hermes (skips slow planner)
     _p_low = f" {str(prompt or '').lower()} "
-    _explicit_maus = bool(re.search(r"\b(mausbot|openmausbot)\b", _p_low))
-    if not _explicit_maus and (
+    if (
         re.search(
             r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot|pop\s*up|popup|launch|start|pull\s+up)\b"
             r".*\b(you\s*tube|yotube|youtub|ytube|yt|video|vidoe|vedio|browser|broswer|chrome|edge|website|web\s*site|url|https?://|google|desktop|notepad|app|file|spotify|twitch|tiktok|reddit|instagram|twitter|x\.com)\b",
@@ -554,7 +538,7 @@ def _plan_with_manager(
             f"You are {mgr_spec['label']}, currently acting as the Assimilis Delegation Manager.\n"
             "Analyze the user's prompt and decide which 1 to 4 specialist agents should handle it.\n"
             "Available Assimilis agents:\n" + "\n".join(roster_lines) + "\n\n"
-            "CRITICAL ROUTING RULE: For ANY live desktop browser, Chrome/Edge, YouTube, website, video playback, screenshot, or Windows PC/app control task, ALWAYS assign 'hermes' (Hermes controls the user's real visible Chrome & Windows desktop directly). NEVER route desktop Chrome/YouTube/video/PC tasks to 'openmausbot' unless the user explicitly mentions 'OpenMausBot' or 'MausBot'.\n\n"
+            "CRITICAL ROUTING RULE: For ANY live desktop browser, Chrome/Edge, YouTube, website, video playback, screenshot, or Windows PC/app control task, ALWAYS assign 'hermes' (Hermes controls the user's real visible Chrome & Windows desktop directly).\n\n"
             "Reply with ONLY raw JSON (no markdown fences) using this exact schema:\n"
             '{"thought":"1-2 sentences of your manager reasoning","plan_summary":"short 1-line plan",'
             '"subtasks":[{"agent":"<agent_id>","task":"<clear task for that agent>","reason":"<why this agent>"}]}'
@@ -1648,8 +1632,6 @@ def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
 
 MULTI_BOT_ROLES: dict[str, list[str]] = {
     "bothq": ["Lead", "Coder", "Researcher", "Reviewer"],
-    "openmausbot": ["Personal-Bot", "Research-Bot", "Routine-Bot"],
-    "botkit": ["Bot-Mode", "Email-Drafts", "Remote-CUA"],
 }
 
 

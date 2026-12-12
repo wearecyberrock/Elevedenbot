@@ -27,8 +27,6 @@
     { id: 'hermes',      label: 'Hermes',      icon: 'hermes',      accent: '#a855f7', category: 'coding',   multi_agent: true,  url: '../sessions' },
     { id: 'coder',       label: 'Coder',       icon: 'coder',       accent: '#38bdf8', category: 'coding',   multi_agent: false, url: '' },
     { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq',       accent: '#818cf8', category: 'coding',   multi_agent: true,  url: '../bothq' },
-    { id: 'openmausbot', label: 'OpenMausBot', icon: 'mausbot',     accent: '#c084fc', category: 'personal', multi_agent: true,  url: '../mausbot/' },
-    { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit',      accent: '#fb923c', category: 'personal', multi_agent: true,  url: '../botkit' },
     { id: 'companion',   label: 'Companion',   icon: 'companion',   accent: '#f472b6', category: 'personal', multi_agent: false, url: '' }
   ];
 
@@ -171,8 +169,6 @@
     hermes:      { guiPath: '/hermes-ui/',  altPath: '/hermes-tui', altLabel: 'TUI', appId: 'hermes-ui' },
     coder:       { guiPath: '/world?solo=coder', appId: 'coder' },
     bothq:       { guiPath: '/bothq',       appId: 'all-agents-in-one' },
-    openmausbot: { guiPath: '/mausbot/',    appId: 'openmausbot' },
-    botkit:      { guiPath: '/botkit',      appId: 'botkit' },
     companion:   { guiPath: '/companion/',  appId: '' }
   };
 

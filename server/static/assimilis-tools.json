@@ -20,28 +20,6 @@
   ],
   "tools": [
     {
-      "id": "openmausbot",
-      "name": "OpenMausBot",
-      "category": "agent",
-      "subcategory": "personal",
-      "icon": "MB",
-      "desc": "Multi-bot personal & team agent workspace · built-in browser, routines, skills & unified Assimilis/Antigravity models",
-      "status": "live",
-      "label": "agent · Apache-2.0",
-      "url": "/mausbot/"
-    },
-    {
-      "id": "botkit",
-      "name": "Bot Kit",
-      "category": "agent",
-      "subcategory": "personal",
-      "icon": "BK",
-      "desc": "Hermes Bot Kit agent · Bot Mode chat, texting style, email drafts, remote Mac & Slack",
-      "status": "live",
-      "label": "agent · Hermes v0.23.3",
-      "url": "/botkit"
-    },
-    {
       "id": "coder",
       "name": "Coder",
       "category": "agent",

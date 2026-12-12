@@ -25,7 +25,7 @@ The owner, Shakir, decided: **Assimilis V2 is `main` and the only Assimilis on t
 
 A JARVIS-style holographic command centre for AI agents. One server program with a web UI:
 
-* **Desktop (first — Source-Folder + Bot/MCP Workspace, owner order 2026-12-08):** runs directly from source files & folders via `start.bat` / `start.ps1` (Windows) or `./start.sh` (Mac/Linux), using a local `.venv`, gitignored `data/` folder, stable local URL (`http://127.0.0.1:8780/world`), and stdio MCP server (`server/mcp_server.py`) usable from Antigravity, Claude Code, Codex, OpenMausBot, or Hermes. Never depends on the VPS. The old Electron `.exe` wrapper in `desktop/` is frozen/deprecated for local desktop use.
+* **Desktop (first — Source-Folder + Bot/MCP Workspace, owner order 2026-12-08):** runs directly from source files & folders via `start.bat` / `start.ps1` (Windows) or `./start.sh` (Mac/Linux), using a local `.venv`, gitignored `data/` folder, stable local URL (`http://127.0.0.1:8780/world`), and stdio MCP server (`server/mcp_server.py`) usable from Antigravity, Claude Code, Codex, or Hermes. Never depends on the VPS. The old Electron `.exe` wrapper in `desktop/` is frozen/deprecated for local desktop use.
 * **VPS:** the same code, deployed via `deploy/vps/deploy.sh`, opened in a browser behind the one Assimilis login.
 
 Desktop and VPS are **separate installs that share nothing**. If they need to talk, they message each other or
@@ -44,15 +44,20 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
    `docs/SOURCES.md` lists what is taken from V1 and from where. Add to that list when you copy something.
 4. **Minimum change to what we import.** Roamies (`wearecyberrock/clean-r-2`) and `jarvis_ai` come in whole;
    only names, icons and colours change to Assimilis. Keep their structure so upstream fixes can be pulled.
-5. **Agents keep their full ability.** Every agent (Hermes, the Coder, OpenMausBot, Bot HQ, Bot Kit,
-   Companion/Roamies) comes in with its full source code in this repo, its own login removed (the Assimilis
-   login covers it), and runs locally on both Desktop and VPS without requiring separate manual installs.
-   **OpenCode and T3 Code were removed (owner decision 2026-12-12).** Coding work goes to the `coder` agent, which
-   runs the coding CLI the owner already has (Claude Code, Codex, else the Antigravity CLI) in the job folder. The old
-   ids `opencode` and `t3code` stay as aliases of `coder` so saved boards, delegations and canvas objects still run.
-   **Open Design was removed too (same decision).** Design work goes to Hermes (on the canvas, a "Designer" AI Brain);
-   `opendesign` / `design` / `designer` are aliases of `hermes`, and saved Open Design cards load as a Designer brain.
-   Do not bring any of the three apps back.
+5. **Agents keep their full ability (Option 2 — Lean Core OS, owner decision 2026-12-12).** Core Assimilis keeps ONLY
+   the lean core agents & centers: **Hermes** (+ WebUI/TUI), **Memory** (Obsidian vault / Graphify / Supermemory),
+   **Coder** (runs local Claude Code, Codex, or Antigravity CLI in the job folder), **Bot HQ** (built-in UI in
+   `server/static/`), **Companion/Roamies**, **HES / Wha Gwan**, and **ICM stage runs** (`icm_runner.py`), behind the
+   one Assimilis login and running locally on both Desktop and VPS without requiring separate manual installs.
+   * **OpenCode and T3 Code were removed (owner decision 2026-12-12).** Coding work goes to `coder`; `opencode` and
+     `t3code` stay as aliases of `coder` so saved boards, delegations and canvas objects still run.
+   * **Open Design was removed too (same decision).** Design work goes to Hermes (on the canvas, a "Designer" AI Brain);
+     `opendesign` / `design` / `designer` are aliases of `hermes`, and saved Open Design cards load as a Designer brain.
+   * **OpenMausBot (`components/openmausbot`), Bot Kit (`components/botkit`), and the vendored `components/all-agents-in-one`
+     tree were removed (owner decision 2026-12-12, Option 2)** so `start.bat` / `start.ps1` boots cleanly in seconds with
+     zero heavy Node builds blocking startup. Lightweight fallback aliases (`openmausbot` / `mausbot` / `botkit` → `hermes`,
+     `/mausbot/*` & `/botkit/*` → `/world?depth=brain`, saved cards → AI Brain) keep old boards and canvases working cleanly.
+   * Do not bring any of those removed bundled apps back.
 6. **Hermes is the engine.** Every agent, panel and canvas action goes through the Hermes engine (from V1), including
    the Antigravity model hookup. One model list, grouped by type, used by every model picker.
 7. **One memory.** Assimilis Memory (facts), the Obsidian vault, Graphify and Supermemory are one system. It lives in
@@ -72,9 +77,9 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
     * **Delegation, Kanban, Model/Profile Routes, & Workbenches:** MUST live inside `/delegation` (`agent_registry.py`, `delegation_routes.py`, `delegation_board.py`, `icm_workbench.py`).
     * **External Apps / Studios:** MUST connect via MCP, Plugins, or External Objects (`world_external.py`), never copied into core.
 13. **Zero-rebuild device export (owner order 2026-12-11).**
-    Exporting or moving Assimilis to another device MUST NOT require rebuilding the bundled agents from scratch (`botkit`, `openmausbot`, `hermes-web`).
-    * Built outputs stay out of git commits (GitHub 100 MB file limit + OS-specific binaries), **but** any export/installer/transfer flow MUST carry or auto-fetch prebuilt agent bundles (portable export archive with prebuilt outputs + build-stamp manifest, and/or GitHub Release `assimilis-prebuilt-<os>-<arch>.zip` auto-extracted before falling back to local compilation).
-    * `scripts/build_components.py` must trust valid prebuilt outputs / manifest stamps across file copies and ZIP extractions rather than forcing unnecessary rebuilds when timestamps shift.
+    Exporting or moving Assimilis to another device MUST NOT require rebuilding bundled frontends from scratch (`hermes-web`).
+    * Built outputs stay out of git commits (GitHub 100 MB file limit + OS-specific binaries), **but** any export/installer/transfer flow MUST carry or auto-fetch prebuilt bundles (portable export archive with prebuilt outputs + build-stamp manifest, and/or GitHub Release `assimilis-prebuilt-<os>-<arch>.zip` auto-extracted before falling back to local compilation).
+    * `scripts/build_components.py` must trust valid prebuilt outputs / manifest stamps across file copies and ZIP extractions rather than forcing unnecessary rebuilds when timestamps shift, and `scripts/bootstrap_local.py` runs any missing `hermes-web` build in the background so startup is never blocked.
 
 ## The look
 

@@ -43,15 +43,6 @@
       "glyph": "video", "color": "#e5534b", "native": "recorder",
       "connect": { "protocol": "page", "url": "", "health": "/", "gui": "/", "desktop_uri": "cap://", "desktop_app": "Cap", "hint": "Desktop app on your PC or built-in Assimilis browser recorder" },
       "licence_note": "The LICENSE file says AGPL-3.0, except the cap-camera* and scap-* crates (MIT). Launches Cap on your PC (cap://) with the built-in Assimilis browser recorder as a fallback."
-    },
-    {
-      "id": "hermes-bot-kit", "software": "Hermes Bot Kit", "name": "Hermes Bot Kit · assimilated", "repo": "https://github.com/thomasbek3/hermes-bot-kit",
-      "licence": "MIT", "comes_in": "code", "replaces": "", "runs": "either",
-      "tagline": "Bot Mode chat, texting style, email draft cards, remote Mac take-over & Slack plugins",
-      "does": ["Texting-style short SMS-register replies in Bot Mode chats", "Email draft cards that never send until you click Send", "Remote Mac computer_use over SSH with human take-over lease", "Slack HTTP Events API transport & connection tester"],
-      "glyph": "chat", "color": "#3d8c6e",
-      "connect": { "protocol": "page", "url": "", "health": "/api/world/botkit", "gui": "../botkit", "hint": "Native Hermes v0.23.3 Bot Kit studio (/botkit)" },
-      "licence_note": "MIT (Copyright Thomas Bekkers). The four Hermes plugins (texting-style, email-drafts, remote-cua, slack-http) are bundled in server/hermes-plugins/ with LICENSE preserved and loaded natively by Hermes v0.23.3."
     }
   ]
 }

@@ -46,7 +46,6 @@ def world(monkeypatch, tmp_path):
     monkeypatch.delenv("ASSIMILIS_LOCAL_TTS_URL", raising=False)
     monkeypatch.delenv("COMFYUI_BASE_URL", raising=False)
     monkeypatch.setattr(mc, "_speech_models", lambda: [])
-    monkeypatch.setattr(mc, "_openmausbot_models", lambda: [])
     monkeypatch.setattr(mc, "_assimilis_models", lambda: (
         [{"provider": p, "providerLabel": pl, "model": m, "label": lab, "hermes": f"@{p}:{m}"} for p, pl, m, lab in LLM],
         {p for p, _, _, _ in LLM}))

@@ -14,44 +14,46 @@ What v4.5 changed (all on `main`, PR wearecyberrock/Elevedenbot#142, merged):
 |---|---|---|
 | OpenCode and T3 Code removed | `server/api/agent_runtimes.py` (`run_coding_cli`), `agent_registry.py` | One `coder` agent runs the coding CLI on the machine: Claude Code, else Codex, else the Antigravity CLI. `opencode` / `t3code` are aliases of `coder`. `/coder`, `/opencode`, `/t3code` redirect to `/world?solo=coder`. |
 | Open Design removed | `agent_registry.py` (aliases), `agent_delegation.py`, `static/assimilis-notes.js` | Design work goes to Hermes. `opendesign`, `design`, `designer` resolve to `hermes`. On the canvas a design task goes to a "Designer" AI Brain (`spawnDesignerBrain`); saved Open Design cards load as one. `/design` redirects to `/world?depth=brain`. |
-| Agent cards send wired context | `static/assimilis-notes.js` (delegate branch for `type === 'app'`) | Objects wired into the Coder / OpenMausBot / Bot Kit cards go with the task as `context`. |
+| Option 2 strip: OpenMausBot, Bot Kit, and vendored `components/all-agents-in-one` removed | `scripts/build_components.py`, `scripts/bootstrap_local.py`, `agent_registry.py`, `agent_runtimes.py`, `routes.py`, `static/assimilis-shell.js`, `static/assimilis-notes.js`, `deploy/vps/deploy.sh` | Removed `components/openmausbot`, `components/botkit`, `components/all-agents-in-one`, their proxies, and startup Node builds (`bootstrap_local.py` also defaults `hermes-web` builds to background so Windows boots in seconds). Fallback aliases (`openmausbot`/`mausbot`/`botkit` → `hermes`, `openmausbot:*` models → Hermes, `/mausbot*` & `/botkit*` → `/world?depth=brain`, saved cards → AI Brain) keep old boards/canvases working cleanly. Bot HQ's native UI (`server/static/bothq*`, `vendor/all-agents-in-one/`, `ALL-AGENTS-IN-ONE-LICENSE`) stays intact. |
+| Agent cards send wired context | `static/assimilis-notes.js` (delegate branch for `type === 'app'`) | Objects wired into the Coder card go with the task as `context`. |
 | ICM stage runs | new `server/api/icm_runner.py`, `delegation_board.py` | From the ICM paper (Van Clief & McDermott, arXiv:2603.16021). Board cards whose folder has `NN_stage/` folders run one stage per run with only the files the stage's `## Inputs` names; passed stages with unchanged inputs are skipped; a failed script check re-runs only that stage once; a person's check moves the card to Review; owner edits to agent output are diffed into `.icm/edits.jsonl`, saved to memory, and counted per stage/agent to pick who runs a stage. `GET /api/workbenches/<id>/stages`. Tests: `server/tests/test_icm_runner.py`. |
 | Name and version | `server/api/routes.py` (`_assimilis_runtime_info`), README, `AGENTS.md`, `docs/PLAN.md` | Badge reads `V4.5 · …`. |
 
-Kept on purpose (owner): Bot Kit, Hermes (+ WebUI/TUI), OpenMausBot, Bot HQ, Roamies/Companion, HES, Wha Gwan, Memory,
-and the small free tools (UWI Academic, Cap, OpenWhispr, Agent Reach, VoiceStudio). Do not remove them.
+Kept on purpose (owner, Option 2 Lean Core OS): Core + World/Canvas + Hermes (+ WebUI/TUI), Memory (Obsidian vault /
+Graphify / Supermemory), Coder (Claude Code / Codex / Antigravity CLI), Bot HQ (native UI), Roamies/Companion, HES,
+Wha Gwan, ICM stage runs, and the small free tools (UWI Academic, Cap, OpenWhispr, Agent Reach, VoiceStudio). External
+studios (Carmic V3, Open Higgsfield, etc.) connect via MCP / External Objects only.
 
 ## 2. Your tasks, in order
 
 ### Task A: set v4.5 up on the owner's Windows desktop (the owner asked for this)
 
 1. Pull: `git fetch origin && git checkout main && git reset --hard origin/main` (save unfinished local work on a branch
-   first). An older clone still has `components/opencode`, `components/t3code`, `components/opendesign` as untracked
-   leftovers (build outputs, `node_modules`): delete those three folders.
-2. Run `start.bat` (or `start.ps1`) from the repo root. It makes `.venv`, installs `server/requirements.txt` and the
-   hermes-agent requirements, builds the bundled agents (`scripts/build_components.py`: botkit, openmausbot,
-   hermes-web; Open Design is no longer built), keeps state in `data/`, and serves `http://127.0.0.1:8780/world`.
+   first). An older clone may still have `components/opencode`, `components/t3code`, `components/opendesign`,
+   `components/openmausbot`, `components/botkit`, `components/all-agents-in-one` as untracked leftovers (build outputs,
+   `node_modules`): delete those folders.
+2. Run `start.bat` (or `start.ps1`) from the repo root. It reuses `.venv`, syncs plugins/skills, launches
+   `controlplane` + `server/server.py` immediately without blocking on Node builds (any missing `hermes-web` build runs
+   in the background), keeps state in `data/`, and serves `http://127.0.0.1:8780/world`.
 3. Check in the browser: the World loads; the badge says `V4.5`; the tab bar is Assimilis, Canvas, Memory, Bot HQ, Coder,
-   Higgsfield, OpenMausBot, Bot Kit, Hermes UI, Carmic (no Open Design); `+ Add object` → Coder makes a card named
+   Higgsfield, Hermes UI, Carmic (no Open Design, OpenMausBot, or Bot Kit); `+ Add object` → Coder makes a card named
    "Coder"; a task sent from it runs Claude Code / Codex / Antigravity CLI (whichever is installed and signed in) or
    says plainly that none could run.
 4. Wire the MCP server into Antigravity (`server/mcp_server.py`, stdio) as `AGENTS.md` describes.
 5. Report what worked and what did not, with the exact error text. Known Windows history: `docs/WINDOWS-DESKTOP-FIX-PLAN.md`
    (model selection P0, boot time, `pm.sync_venv` `EINVAL`). Check those again on v4.5 rather than assuming them fixed.
 
-### Task B: push the release tag (needs the owner's GitHub credentials; the cloud session was refused)
+### Task B: release tag
 
-```
-git fetch origin && git tag -a v4.5.0 origin/main -m "Assimilis v4.5" && git push origin v4.5.0
-```
-Without it the build version still derives from `v4.0.0-milestone` (badge `V4.5 · v4.0.0-milestone-…`).
+`v4.5.0` was created and pushed pointing at `75870c636`. After this Option 2 strip merges to `main`, cut `v4.5.1` (or move `v4.5.0`) on `origin/main` so the build badge reflects the lean Option 2 release.
 
 ### Task C: VPS (owner runs it, or tells the agent on the server to)
 
 Agents never SSH/SCP to the server (`AGENTS.md` rule 10). On the VPS: `bash /opt/assimilis/deploy/vps/deploy.sh`. It
-disables the old `assimilis-code`, `assimilis-t3code` and `assimilis-opendesign` units by itself. After it, if the nginx
-site still has `include` lines for `nginx-opendesign.conf` or `nginx-opencode-8443.conf`, delete them and run
-`nginx -t && systemctl reload nginx` (also under "Waiting on Shakir" in `docs/PLAN.md`).
+disables the old `assimilis-code`, `assimilis-t3code`, `assimilis-opendesign`, `assimilis-openmausbot`, and
+`assimilis-botkit` units by itself. After it, if the nginx site still has `include` lines for `nginx-opendesign.conf`
+or `nginx-opencode-8443.conf`, delete them and run `nginx -t && systemctl reload nginx` (also under "Waiting on Shakir"
+in `docs/PLAN.md`).
 
 ### Task D: code cleanup (the last unticked item of the v4.5 section in `docs/PLAN.md`)
 

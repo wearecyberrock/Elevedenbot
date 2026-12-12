@@ -49,20 +49,20 @@ hermes_tui() {
     (cd hermes-agent && timeout 600 node scripts/build/tui.mjs) || log "note: Assimilis custom TUI (ui-tui) was not built"
   fi
 }
-botkit_real() { [ ! -f deploy/vps/build-botkit.sh ] || timeout 1200 bash deploy/vps/build-botkit.sh || log "note: Bot Kit real GUI was not built (run deploy/vps/build-botkit.sh)"; }
 hermes_web() { [ ! -f deploy/vps/build-hermes-web.sh ] || timeout 1200 bash deploy/vps/build-hermes-web.sh || log "note: Hermes WebUI was not built (run deploy/vps/build-hermes-web.sh)"; }
-openmausbot() { [ ! -f deploy/vps/build-openmausbot.sh ] || timeout 1200 bash deploy/vps/build-openmausbot.sh || log "note: OpenMausBot was not built (run deploy/vps/build-openmausbot.sh)"; }
-# OpenCode, T3 Code and Open Design were removed (owner, 2026-12-12): stop their old units if an earlier deploy installed them.
+# OpenCode, T3 Code, Open Design, OpenMausBot and Bot Kit were removed (owner, 2026-12-12): stop any old units if an earlier deploy installed them.
 retire_removed_agents() {
   local unit
   for unit in assimilis-code.socket assimilis-code.service assimilis-code-proxy.service \
               assimilis-t3code.socket assimilis-t3code.service assimilis-t3code-proxy.service \
-              assimilis-opendesign.socket assimilis-opendesign.service assimilis-opendesign-proxy.service; do
+              assimilis-opendesign.socket assimilis-opendesign.service assimilis-opendesign-proxy.service \
+              assimilis-openmausbot.socket assimilis-openmausbot.service assimilis-mausbot.service \
+              assimilis-botkit.socket assimilis-botkit.service; do
     [ -f "/etc/systemd/system/$unit" ] && systemctl disable --now "$unit" >/dev/null 2>&1 || true
   done
 }
 cli_check() { [ ! -x bin/install-agent-clis.sh ] || bash bin/install-agent-clis.sh --check || true; }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { cli_install || true; } && { sync_plugins || true; } && { retire_removed_agents || true; } && { hermes_tui || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { cli_check || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { cli_install || true; } && { sync_plugins || true; } && { retire_removed_agents || true; } && { hermes_tui || true; } && { hermes_web || true; } && { cli_check || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

@@ -349,45 +349,6 @@ def test_the_loopback_hub_door_needs_the_server_key_and_names_the_calling_agent(
     assert remote.status == 403
 
 
-def test_openmausbot_waits_for_the_new_reply_not_an_old_one_and_gets_the_hub(tmp_path, monkeypatch):
-    from api import openmausbot_proxy
-
-    busy = [True, True, False, False]
-    monkeypatch.setattr(openmausbot_proxy, "ensure_local_server", lambda: (True, ""))
-    monkeypatch.setattr(openmausbot_proxy.time, "sleep", lambda s: None)
-
-    def fake_call(method, path, body=None, *, timeout=15.0):
-        if (method, path) == ("GET", "/api/bots"):
-            return 200, {"bots": [{"id": "b1", "name": "Scout"}]}
-        if path == "/api/bots/b1/tasks":
-            return 201, {"task": {"threadId": "t1"}}
-        if path == "/api/bots/b1/messages":
-            return 202, {"ok": True, "threadId": "t1", "message": {"id": "m2", "role": "user"}}
-        if path == "/api/bots/b1?messages=0":
-            return 200, {"bot": {"id": "b1", "tasks": [{"threadId": "t1", "busy": busy.pop(0) if busy else False}]}}
-        if path.startswith("/api/threads/t1/messages"):
-            return 200, {"messages": [
-                {"id": "m0", "role": "bot", "kind": "text", "text": "an OLD answer"},
-                {"id": "m2", "role": "user", "kind": "text", "text": "research X"},
-                {"id": "m3", "role": "bot", "kind": "activity", "text": "searching…"},
-                {"id": "m4", "role": "bot", "kind": "text", "text": "X is a thing."}]}
-        if path == "/api/bots":
-            return 200, {"bots": []}
-        return 404, {}
-
-    monkeypatch.setattr(openmausbot_proxy, "internal_call", fake_call)
-    monkeypatch.setattr(openmausbot_proxy, "list_bots", lambda: [{"id": "b1", "name": "Scout"}])
-    res = openmausbot_proxy.delegate_to_bot("research X", wait_seconds=60)
-    assert res["text"] == "X is a thing." and res["pending"] is False and res["thread_id"] == "t1"
-
-    monkeypatch.setattr(openmausbot_proxy, "data_dir", lambda: tmp_path)
-    monkeypatch.setattr(openmausbot_proxy, "_read_assimilis_env_keys", lambda: {})
-    openmausbot_proxy._seed_config_before_boot()
-    hub = json.loads((tmp_path / "config.json").read_text())["mcpServers"]["assimilis-hub"]
-    assert hub["enabled"] is True and hub["args"][0].endswith("assimilis_hub_mcp.py")
-    assert hub["env"]["ASSIMILIS_HUB_AGENT"] == "openmausbot"
-
-
 def test_coder_runs_local_ollama_models_through_codex_local_mode(tmp_path, monkeypatch):
     log = tmp_path / "codex.json"
     codex = _fake_cli(tmp_path, "codex", f"""

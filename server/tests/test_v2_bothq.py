@@ -91,11 +91,9 @@ def test_bothq_html_server_side_base_injection():
 
 def test_bothq_full_source_license_and_registry():
     repo_root = Path(__file__).resolve().parents[2]
-    comp = repo_root / "components" / "all-agents-in-one"
-    assert (comp / "LICENSE").is_file()
-    assert (comp / "THIRD_PARTY_NOTICES.md").is_file()
-    assert (comp / "ASSIMILIS.md").is_file()
-    assert (comp / "package.json").is_file()
+    assert (repo_root / "server" / "static" / "third_party" / "ALL-AGENTS-IN-ONE-LICENSE").is_file()
+    assert (repo_root / "server" / "static" / "vendor" / "all-agents-in-one" / "all-agents-in-one.js").is_file()
+    assert (repo_root / "server" / "static" / "vendor" / "all-agents-in-one" / "bothq.css").is_file()
     assert (repo_root / "server" / "static" / "bothq.html").is_file()
     assert (repo_root / "server" / "static" / "bothq-app.js").is_file()
 

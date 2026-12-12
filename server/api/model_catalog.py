@@ -92,7 +92,7 @@ def _canonical_provider_id(raw: str, label: str = "") -> str:
 
 
 def _canonical_model_slug(provider_id: str, model_id: str) -> str:
-    """Canonical dedup key for a model under a provider (prevents Assimilis/OpenMausBot duplicates)."""
+    """Canonical dedup key for a model under a provider."""
     mid = str(model_id or "").strip().lower()
     if mid.startswith("@") and ":" in mid:
         mid = mid.split(":", 1)[1]
@@ -121,13 +121,6 @@ def _assimilis_models() -> tuple[list[dict], set[str]]:
             out.append({"provider": pid, "providerLabel": str(g.get("provider") or pid), "model": bare,
                         "label": str(m.get("label") or bare), "hermes": mid})
     return out, providers
-
-
-def _openmausbot_models() -> list[dict]:
-    from api import openmausbot_proxy
-    if not openmausbot_proxy._port_open():
-        return []
-    return openmausbot_proxy.list_models()
 
 
 def _studio_models() -> tuple[list[dict], list[dict]]:
@@ -177,11 +170,7 @@ def build() -> dict:
                 if s not in have["sources"]:
                     have["sources"].append(s)
             for k, v in entry["runs"].items():
-                # Prefer direct native routes over Assimilis bridge routes when both exist.
-                if k == "openmausbot" and str(have["runs"].get(k) or "").startswith("openai-compat-assimilis/"):
-                    have["runs"][k] = v
-                else:
-                    have["runs"].setdefault(k, v)
+                have["runs"].setdefault(k, v)
             return
         by_key[key] = entry
         models.append(entry)
@@ -203,7 +192,6 @@ def build() -> dict:
             assimilis_id = hermes_id or f"assimilis:{pid_l}:{r['model']}"
             runs: dict[str, str] = {
                 "assimilis": assimilis_id,
-                "openmausbot": f"openai-compat-assimilis/{assimilis_id}",
             }
             if t in ("text", "code"):
                 runs["hermes"] = hermes_id
@@ -226,36 +214,6 @@ def build() -> dict:
         sources["assimilis"] = {"ok": False, "count": 0, "error": type(e).__name__}
 
     try:
-        rows = _openmausbot_models()
-        for r in rows:
-            t = kind_of(r["model"], r["label"])
-            omb_ref = f"{r['instance']}/{r['model']}"
-            assim_ref = f"openmausbot:{omb_ref}"
-            raw_omb_prov = r.get("instance") or r.get("driver") or ""
-            if str(raw_omb_prov).lower() in ("openai-compat", "openai-compatible"):
-                raw_omb_prov = r.get("providerLabel") or raw_omb_prov
-            canon_pid = _canonical_provider_id(raw_omb_prov, r.get("providerLabel") or "")
-            if canon_pid == "assimilis":
-                # Skip bridged loopback copies of Assimilis's own models to prevent duplicates
-                continue
-            runs = {
-                "openmausbot": omb_ref,
-                "assimilis": assim_ref,
-            }
-            if t in ("text", "code") and canon_pid and canon_pid in hermes_providers:
-                bare_m = _canonical_model_slug(canon_pid, r["model"]) if canon_pid != "openrouter" else r["model"]
-                runs["hermes"] = f"@{canon_pid}:{bare_m}"
-                runs["assimilis"] = f"@{canon_pid}:{bare_m}"
-            src_tags = ["OpenMausBot", "Antigravity"] if canon_pid == "antigravity" else ["OpenMausBot"]
-            add(("llm", canon_pid or ("omb:" + r["instance"]), _canonical_model_slug(canon_pid, r["model"])),
-                {"key": f"openmausbot:{r['instance']}:{r['model']}", "label": r["label"], "type": t,
-                 "provider": r["providerLabel"], "provider_id": canon_pid or ("omb:" + r["instance"]),
-                 "sources": src_tags, "runs": runs})
-        sources["openmausbot"] = {"ok": True, "count": len(rows)}
-    except Exception as e:
-        sources["openmausbot"] = {"ok": False, "count": 0, "error": str(e)[:200]}
-
-    try:
         ohf, ogai = _studio_models()
         env_keys_studio = _read_hermes_env_keys()
         muapi_ready = "MUAPI_API_KEY" in env_keys_studio
@@ -265,8 +223,7 @@ def build() -> dict:
             add(("studio", m["type"], lbl_key), {"key": aid, "label": m["label"], "type": m["type"],
                                       "provider": "Open Higgsfield", "provider_id": "higgsfield",
                                       "sources": ["Higgsfield"],
-                                      "runs": {"studio": m["id"], "assimilis": aid,
-                                               "openmausbot": f"openai-compat-assimilis/{aid}"}, "here": m["here"]})
+                                      "runs": {"studio": m["id"], "assimilis": aid}, "here": m["here"]})
         for m in ogai:
             aid = m["id"]
             lbl_key = re.sub(r"[^a-z0-9]+", "", str(m["label"]).lower()) or m["id"]
@@ -274,8 +231,7 @@ def build() -> dict:
                                       "provider": m["provider"] or "Open Generative AI",
                                       "provider_id": "ogai",
                                       "sources": ["Open Generative AI"],
-                                      "runs": {"studio": m["id"], "assimilis": aid,
-                                               "openmausbot": f"openai-compat-assimilis/{aid}"},
+                                      "runs": {"studio": m["id"], "assimilis": aid},
                                       "here": muapi_ready})
         sources["higgsfield"] = {"ok": True, "count": len(ohf)}
         sources["ogai"] = {"ok": bool(ogai), "count": len(ogai)}
@@ -290,8 +246,7 @@ def build() -> dict:
             for m in rows:
                 add(("studio", m["type"], m["id"]), {"key": m["id"], "label": m["label"], "type": m["type"],
                                           "provider": "ComfyUI", "provider_id": "comfyui", "sources": ["ComfyUI"],
-                                          "runs": {"studio": m["id"], "assimilis": m["id"],
-                                                   "openmausbot": f"openai-compat-assimilis/{m['id']}"},
+                                          "runs": {"studio": m["id"], "assimilis": m["id"]},
                                           "here": up["ok"], "local": True, "needs_image": m["needs_image"]})
             sources["comfyui"] = {"ok": up["ok"], "count": len(rows), **({} if up["ok"] else {"error": up["why"][:200]})}
     except Exception as e:
@@ -303,8 +258,7 @@ def build() -> dict:
             add(("speech", m["id"]), {"key": m["id"], "label": m["label"], "type": "audio", "provider": m["provider"],
                                       "provider_id": "speech",
                                       "sources": [m["source"]],
-                                      "runs": {"speech": m["id"], "assimilis": m["id"],
-                                               "openmausbot": f"openai-compat-assimilis/{m['id']}"},
+                                      "runs": {"speech": m["id"], "assimilis": m["id"]},
                                       "here": True, **({"local": True} if m["local"] else {})})
         if rows:
             sources["speech"] = {"ok": True, "count": len(rows)}
@@ -487,7 +441,6 @@ def _ensure_catalog_readiness_and_baselines(
             "runs": {
                 "assimilis": hermes_id,
                 "hermes": hermes_id,
-                "openmausbot": f"openai-compat-assimilis/{hermes_id}",
             },
             "ready": bool(info["ready"]),
             "status": info["status"],

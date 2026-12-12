@@ -2,7 +2,7 @@
 """assimilis-hub: the MCP server that lets any agent hand work to any other Assimilis agent.
 
 Stdio MCP (JSON-RPC 2.0, one message per line), standard library only, so every MCP-capable agent can start it:
-Claude Code (--mcp-config), Codex (mcp_servers), OpenMausBot, Hermes.
+Claude Code (--mcp-config), Codex (mcp_servers), Hermes.
 
 Tools: list_agents, delegate, check_run, post_note, read_notes, recall, remember (one memory for every agent),
 list_keys, get_key (the key vault). They call the Assimilis server's loopback hub door
@@ -74,8 +74,8 @@ TOOLS = [
     {"name": "list_agents", "description": "List the Assimilis agents you can hand work to and what each is for.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "delegate",
-     "description": ("Hand a task to another Assimilis agent (hermes, coder, bothq, botkit, "
-                     "openmausbot, chappa-v2, or 'auto'). It runs as that agent's real runtime. Returns the run; if it "
+     "description": ("Hand a task to another Assimilis agent (hermes, coder, bothq, companion, "
+                     "chappa-v2, or 'auto'). It runs as that agent's real runtime. Returns the run; if it "
                      "has not finished within wait_seconds, call check_run later. Pass parent_run (the run you are "
                      "working on) so the handoff belongs to the same job."),
      "inputSchema": {"type": "object", "properties": {

@@ -22,20 +22,19 @@ ROUTES = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
 
 def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
     ids = re.findall(r"\{ id: '([a-z0-9]+)',", SHELL_JS)
-    # Assimilis V2: clean agent & flagship bar (dead V1 enterprise SaaS tabs removed; Quantgent is separate/external).
+    # Assimilis v4.5 (Option 2): lean agent & flagship bar (OpenMausBot & Bot Kit removed; external apps connect via MCP/External Objects).
     assert ids == [
         "assimilis", "canvas", "memory", "bothq", "coder",
-        "higgsfield", "openmausbot", "botkit", "hermesui",
+        "higgsfield", "hermesui",
         "carmic",
     ]
     assert "hermes" not in ids                     # Hermes is the engine under every tab, not a tab
-    for dead in ("chatwoot", "superset", "erp", "hrms", "appflowy", "projects", "openseo", "booktoskill", "quantgent"):
+    for dead in ("chatwoot", "superset", "erp", "hrms", "appflowy", "projects", "openseo", "booktoskill", "quantgent", "openmausbot", "botkit"):
         assert dead not in ids
 
 
 def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request():
     for tab, first in (("higgsfield", "['/higgsfield']"),
-                       ("openmausbot", "['/mausbot/']"), ("botkit", "['/botkit']"),
                        ("hermesui", "['/hermes-ui/']"),
                        ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
@@ -82,8 +81,8 @@ def test_the_coder_and_the_retired_apps_entry_points_open_the_coders_world():
         h = H()
         routes.handle_get(h, urlparse(path))
         assert h.status == 302 and h.sent["Location"] == "/world?solo=coder", path
-    # Open Design was removed too: its old address opens the World, where design work goes to a Designer brain.
-    for path in ("/design", "/design/"):
+    # Open Design, OpenMausBot and Bot Kit were removed: their old addresses open the World cleanly.
+    for path in ("/design", "/design/", "/mausbot", "/mausbot/", "/botkit", "/botkit/"):
         h = H()
         routes.handle_get(h, urlparse(path))
         assert h.status == 302 and h.sent["Location"] == "/world?depth=brain", path

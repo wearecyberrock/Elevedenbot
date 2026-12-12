@@ -8,7 +8,7 @@ and EdubaWare-style shared AI folders into a first-class, vendor-neutral Assimil
 - Run the bundled `icm-architect` scripts (`index.py`, `links.py`, `quotes.py`, `viz.py`) directly
   from the API/UI for walk-tests, link validation, quote auditing, and stage graphs.
 - Deterministically inject `AGENTS.md` + `CONTEXT.md` + `OPINION.md` into EVERY Assimilis agent
-  (Hermes, Antigravity, Codex, Claude Code, OpenMausBot, Bot HQ, Bot Kit).
+  (Hermes, Antigravity, Codex, Claude Code, Bot HQ).
 - Full Git CLI repo controls (`status`, `branches`, `diff`, isolated per-agent `worktree`, `commit`, `push`).
 - Shareable workbench links (Shared Workbench vs Per-User Clone, read/write, expiry) + 1-click Profile Backup (.zip).
 """

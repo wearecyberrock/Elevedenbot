@@ -143,10 +143,6 @@ def build_desktop_env(repo_root: Path, base_env: dict[str, str] | None = None, *
         "PYTHONIOENCODING": "utf-8",
     })
 
-    # Wire built in-repo agents automatically when present
-    omb_dir = repo_root / "components" / "openmausbot"
-    if (omb_dir / "dist-server" / "index.js").is_file():
-        env.setdefault("ASSIMILIS_MAUSBOT_DIR", str(omb_dir))
     return env
 
 
@@ -513,7 +509,8 @@ def run_desktop(
     ensure_obsidian_mcp_once(repo_root, env)
     reconcile_stale_gateway_state(Path(env["HERMES_HOME"]))
 
-    bg_build = env.get("ASSIMILIS_BACKGROUND_BUILD", "").strip().lower() in ("1", "true", "yes")
+    raw_bg = env.get("ASSIMILIS_BACKGROUND_BUILD", "").strip().lower()
+    bg_build = raw_bg not in ("0", "false", "no", "off")
     if not no_build and not bg_build:
         ensure_components_ready_at_start(repo_root, env)
 
