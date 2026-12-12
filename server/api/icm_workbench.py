@@ -670,6 +670,8 @@ def git_action(wb_id: str, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
         return {"ok": rc == 0, "op": op, "stdout": out, "stderr": err}, 200 if rc == 0 else 400
 
     if not (root / ".git").exists():
+        if op == "status":  # reading status of a plain folder is a normal answer, not a client error
+            return {"ok": True, "is_git": False}, 200
         return {"ok": False, "is_git": False, "error": "This folder is not a Git repository yet. Click 'git init' first."}, 400
 
     if op == "status":

@@ -196,7 +196,8 @@ def _outputs(stage_dir: Path) -> dict[str, str]:
     out_dir = stage_dir / "output"
     if not out_dir.is_dir():
         return {}
-    return {str(p.relative_to(stage_dir)): _file_sha(p) for p in sorted(out_dir.rglob("*"))
+    # Forward slashes on every OS, so a run recorded on Windows compares cleanly with the files on disk.
+    return {p.relative_to(stage_dir).as_posix(): _file_sha(p) for p in sorted(out_dir.rglob("*"))
             if p.is_file() and p.name != "check.md"}
 
 
@@ -313,7 +314,7 @@ def detect_human_edits(root: str | Path) -> list[dict[str, Any]]:
             continue
         stage_dir = root / name
         now = _outputs(stage_dir)
-        before = rec["outputs"]
+        before = {str(k).replace("\\", "/"): v for k, v in rec["outputs"].items()}  # older Windows runs used "\\"
         files = sorted(k for k in set(now) | set(before) if now.get(k) != before.get(k))
         if not files:
             continue

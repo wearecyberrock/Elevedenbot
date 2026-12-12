@@ -1,244 +1,270 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-core-theme="violet">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Assimilis 3 — Mission Control &amp; ICM Workbench</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0b0d14" />
+  <title>Assimilis v4.5 — Mission Control</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="delegation-mission-control.css" />
+  <script>
+    /* Follow the Core colour choice (violet / amber / cyan / graphite) before first paint. */
+    (function () {
+      try {
+        var t = String(localStorage.getItem("assimilis-core-theme") || "");
+        if (/^(violet|amber|cyan|graphite)$/.test(t)) document.documentElement.setAttribute("data-core-theme", t);
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="brand/assimilis-tokens.css" />
+  <link rel="stylesheet" href="brand/assimilis-graphite.css" />
+  <link rel="stylesheet" href="delegation-mission-control.css?v=4.5.1" />
 </head>
 <body class="mc-body">
-  <!-- Top Command Header -->
+  <div class="mc-backdrop" aria-hidden="true"><div class="mc-grid"></div><div class="mc-scan"></div></div>
+
+  <!-- ── Top bar: identity · workbench · engines · quiet actions ─────────────────────── -->
   <header class="mc-header">
-    <div class="mc-brand">
-      <span class="mc-logo-dot"></span>
-      <span class="mc-brand-title">ASSIMILIS 3</span>
-      <span class="mc-brand-sub">Mission Control</span>
-    </div>
+    <a class="mc-brand" href="/world" title="Back to the Assimilis World">
+      <img class="mc-logo" src="brand/assimilis-app-icon-64.png" alt="" width="22" height="22" />
+      <span class="mc-brand-title">Mission Control</span>
+      <span class="mc-brand-sub">v4.5</span>
+    </a>
 
-    <div class="mc-wb-switcher" title="Active ICM Folder / Git Repo Workbench">
-      <span class="mc-wb-label">Workbench</span>
-      <select id="mcWbSelect" class="mc-select"></select>
-      <span id="mcWbBadge" class="mc-pill subtle">local</span>
-    </div>
+    <label class="mc-wb-switcher" title="Active ICM workbench (folder or Git repo)">
+      <i data-ic="folder"></i>
+      <select id="mcWbSelect" class="mc-select bare" aria-label="Active workbench"></select>
+      <span id="mcWbBadge" class="mc-tag">local</span>
+    </label>
 
-    <div id="mcEnginePills" class="mc-engines" aria-label="Agent CLI Engines"></div>
+    <div class="mc-header-spacer"></div>
+
+    <div id="mcEnginePills" class="mc-engines" aria-label="Agent CLI engines"></div>
+
+    <span id="mcRunStatus" class="mc-status idle" role="status">Idle</span>
 
     <div class="mc-header-actions">
-      <button id="mcBtnRelay" class="mc-btn accent" title="Run sequential 1..N multi-agent relay test">⚡ Relay Test</button>
-      <a href="/api/profile/backup.zip" class="mc-btn" title="Export portable Assimilis Profile Backup (.zip, secrets excluded)">⬇ Backup</a>
-      <button id="mcBtnKill" class="mc-btn danger" title="Emergency Freeze All Agents">KILL SWITCH</button>
-      <a href="/world" class="mc-btn ghost" title="Return to Assimilis Object World">← World</a>
+      <button id="mcBtnRefresh" class="mc-icon-btn" title="Refresh live state" aria-label="Refresh"><i data-ic="refresh"></i></button>
+      <div class="mc-menu-wrap">
+        <button id="mcMoreBtn" class="mc-icon-btn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false"><i data-ic="more"></i></button>
+        <div id="mcMoreMenu" class="mc-menu" role="menu" hidden>
+          <button id="mcBtnRelay" class="mc-menu-item" role="menuitem" title="Run the sequential 1..N multi-agent relay test"><i data-ic="relay"></i><span>Relay test</span><kbd>1→N</kbd></button>
+          <button id="mcBtnStandup" class="mc-menu-item" role="menuitem"><i data-ic="mic"></i><span>Manager standup</span></button>
+          <button id="mcBtnWalkQuick" class="mc-menu-item" role="menuitem"><i data-ic="check"></i><span>ICM walk-test</span></button>
+          <div class="mc-menu-sep"></div>
+          <a href="/api/profile/backup.zip" class="mc-menu-item" role="menuitem" title="Export a portable profile backup (.zip, secrets excluded)"><i data-ic="download"></i><span>Profile backup</span><kbd>.zip</kbd></a>
+          <a href="/world" class="mc-menu-item" role="menuitem"><i data-ic="globe"></i><span>Open World</span></a>
+        </div>
+      </div>
+      <button id="mcBtnKill" class="mc-stop" title="Emergency stop: freeze every agent run" aria-pressed="false"><i data-ic="stop"></i><span class="mc-stop-label">Stop all</span></button>
     </div>
   </header>
 
-  <!-- Main 3-Column Full-Viewport Mission Control -->
   <div class="mc-main">
-    <!-- Left Rail: Fleet & Machines -->
-    <aside class="mc-left">
-      <div class="mc-panel-head">
-        <span>AGENT FLEET</span>
-        <span id="mcFleetCount" class="mc-count">0/0</span>
+    <!-- ── Left rail: fleet (each agent once) + brains ─────────────────────────────── -->
+    <aside class="mc-left" aria-label="Agent fleet">
+      <div class="mc-section-head">
+        <span>Fleet</span>
+        <span id="mcFleetCount" class="mc-muted">0/0</span>
       </div>
-      <div class="mc-machine-tabs">
-        <button class="mc-chip active" data-machine="all">All Fleet</button>
+      <div class="mc-seg mc-machine-tabs" role="tablist" aria-label="Machine">
+        <button class="mc-chip active" data-machine="all">All</button>
         <button class="mc-chip" data-machine="local">This PC</button>
-        <button class="mc-chip" data-machine="remote">VPS / Peer</button>
+        <button class="mc-chip" data-machine="remote">VPS / peer</button>
       </div>
       <div id="mcFleetList" class="mc-fleet-list"></div>
 
       <div class="mc-oauth-card">
-        <div class="mc-oauth-head">
-          <span>BRAIN OAUTH POOL</span>
-          <a href="/world" class="mc-link-sm">Manage ↗</a>
+        <div class="mc-section-head">
+          <span>Brains</span>
+          <a href="/world" class="mc-link-sm">Manage</a>
         </div>
         <div id="mcOAuthList" class="mc-oauth-list"></div>
       </div>
     </aside>
 
-    <!-- Center Stage: 4 Clean Operational Views -->
+    <!-- ── Centre: views ───────────────────────────────────────────────────────────── -->
     <section class="mc-center">
-      <nav class="mc-tabs" role="tablist">
-        <button class="mc-tab active" data-tab="flow" role="tab">🔀 Flow &amp; Stage Map</button>
-        <button class="mc-tab" data-tab="kanban" role="tab">📋 Kanban &amp; Routes</button>
-        <button class="mc-tab" data-tab="workbench" role="tab">📁 Workbench, ICM &amp; Git CLI</button>
-        <button class="mc-tab" data-tab="holo" role="tab">🌐 Holo Office</button>
-        <div class="mc-tab-spacer"></div>
-        <span id="mcRunStatus" class="mc-status-badge idle">● IDLE</span>
-        <button id="mcBtnRefresh" class="mc-icon-btn" title="Refresh live state">↻</button>
+      <nav class="mc-tabs" role="tablist" aria-label="Mission Control views">
+        <button class="mc-tab active" data-tab="flow" role="tab"><i data-ic="flow"></i><span>Flow</span></button>
+        <button class="mc-tab" data-tab="kanban" role="tab"><i data-ic="board"></i><span>Board</span></button>
+        <button class="mc-tab" data-tab="workbench" role="tab"><i data-ic="folder"></i><span>Workbench</span></button>
+        <button class="mc-tab" data-tab="holo" role="tab"><i data-ic="orbit"></i><span>Office</span></button>
       </nav>
 
-      <!-- TAB 1: Flow & Stage Map (DAG + ICM Stages, zero overlap) -->
+      <!-- Flow & Stage Map -->
       <div id="mcTabFlow" class="mc-pane active">
-        <div class="mc-flow-toolbar">
-          <div class="mc-flow-meta">
-            <span>Manager: <strong id="mcMgrLabel">Hermes</strong></span>
-            <span class="mc-sep">·</span>
-            <span>Active Run: <code id="mcActiveRunId">none</code></span>
-            <span class="mc-sep">·</span>
-            <span id="mcDoneToday">0 completed</span>
-          </div>
-          <div class="mc-flow-actions">
-            <button id="mcBtnStandup" class="mc-btn sm">🎙 Standup</button>
-            <button id="mcBtnWalkQuick" class="mc-btn sm">✓ ICM Walk-Test</button>
-          </div>
+        <div class="mc-flow-meta">
+          <span>Manager <strong id="mcMgrLabel">Hermes</strong></span>
+          <span class="mc-dot-sep"></span>
+          <span>Run <code id="mcActiveRunId">none</code></span>
+          <span class="mc-dot-sep"></span>
+          <span id="mcDoneToday">0 completed</span>
         </div>
         <div id="mcFlowCanvas" class="mc-flow-canvas">
-          <svg id="mcFlowSvg" class="mc-flow-svg" preserveAspectRatio="none"></svg>
+          <svg id="mcFlowSvg" class="mc-flow-svg" aria-hidden="true"></svg>
           <div id="mcFlowCols" class="mc-flow-cols"></div>
         </div>
       </div>
 
-      <!-- TAB 2: Persistent Kanban + Model/Profile Routes -->
+      <!-- Board: persistent Kanban + model/profile routes -->
       <div id="mcTabKanban" class="mc-pane">
         <div class="mc-routes-bar">
           <div class="mc-routes-head">
-            <span><strong>Hermes Advanced Delegation</strong> · Tiered Model &amp; Profile Routes</span>
-            <div class="mc-route-mode">
-              <button class="mc-chip" data-rmode="model_routes">Model Routes</button>
-              <button class="mc-chip" data-rmode="profile_routes">Profile Routes</button>
-              <button class="mc-chip" data-rmode="kanban">Kanban Mode</button>
+            <div>
+              <div class="mc-h2">Routes</div>
+              <div class="mc-muted">How Hermes picks a model tier or a profile for each delegation.</div>
+            </div>
+            <div class="mc-seg mc-route-mode">
+              <button class="mc-chip" data-rmode="model_routes">Model</button>
+              <button class="mc-chip" data-rmode="profile_routes">Profile</button>
+              <button class="mc-chip" data-rmode="kanban">Kanban</button>
             </div>
           </div>
           <div id="mcRoutesGrid" class="mc-routes-grid"></div>
         </div>
 
         <form id="mcBoardAddForm" class="mc-board-add">
-          <input id="mcCardTitle" class="mc-input" placeholder="Add persistent Kanban task (runs automatically in its own ICM workspace or active workbench)..." required />
-          <select id="mcCardAgent" class="mc-select sm"></select>
-          <select id="mcCardModelRoute" class="mc-select sm">
-            <option value="">Route: Default</option>
-            <option value="fast">Route: Fast</option>
-            <option value="balanced">Route: Balanced</option>
-            <option value="deep">Route: Deep</option>
-            <option value="gemini">Route: Gemini</option>
-            <option value="local">Route: Local</option>
+          <input id="mcCardTitle" class="mc-input grow" placeholder="Queue a task — it runs in its own ICM workspace or the active workbench" required />
+          <select id="mcCardAgent" class="mc-select"></select>
+          <select id="mcCardModelRoute" class="mc-select">
+            <option value="">Route: default</option>
+            <option value="fast">Route: fast</option>
+            <option value="balanced">Route: balanced</option>
+            <option value="deep">Route: deep</option>
+            <option value="gemini">Route: gemini</option>
+            <option value="local">Route: local</option>
           </select>
-          <select id="mcCardProfile" class="mc-select sm">
-            <option value="">Profile: None</option>
-            <option value="coder">Profile: Coder</option>
-            <option value="researcher">Profile: Researcher</option>
-            <option value="reviewer">Profile: Reviewer</option>
-            <option value="designer">Profile: Designer</option>
-            <option value="ops">Profile: Ops</option>
+          <select id="mcCardProfile" class="mc-select">
+            <option value="">Profile: none</option>
+            <option value="coder">Profile: coder</option>
+            <option value="researcher">Profile: researcher</option>
+            <option value="reviewer">Profile: reviewer</option>
+            <option value="designer">Profile: designer</option>
+            <option value="ops">Profile: ops</option>
           </select>
           <label class="mc-check"><input type="checkbox" id="mcCardGoal" /> Goal</label>
-          <button type="submit" class="mc-btn accent sm">+ Queue Card</button>
+          <button type="submit" class="mc-btn primary"><i data-ic="plus"></i>Queue</button>
         </form>
 
         <div id="mcKanbanBoard" class="mc-kanban-board"></div>
       </div>
 
-      <!-- TAB 3: Workbench, ICM Architect & Git CLI Studio -->
+      <!-- Workbench: ICM architect + files + Git -->
       <div id="mcTabWorkbench" class="mc-pane">
         <div class="mc-wb-actions">
-          <button id="mcWbNewBtn" class="mc-btn accent sm">+ New ICM Workspace</button>
-          <button id="mcWbCloneBtn" class="mc-btn sm">⎇ Clone Git Repo</button>
-          <button id="mcWbRegisterBtn" class="mc-btn sm">📂 Open Local Folder</button>
-          <label class="mc-btn sm" style="cursor:pointer">
-            ⬆ Import .zip
-            <input id="mcWbImportZip" type="file" accept=".zip" hidden />
-          </label>
-          <button id="mcWbExportZipBtn" class="mc-btn sm">⬇ Export .zip</button>
-          <button id="mcWbShareBtn" class="mc-btn sm">🔗 Share Link</button>
-          <div class="mc-tab-spacer"></div>
-          <button class="mc-btn sm" data-icm="scaffold">Scaffold ICM</button>
-          <button class="mc-btn sm accent" data-icm="walk_test">✓ Walk-Test</button>
-          <button class="mc-btn sm" data-icm="links">Links</button>
-          <button class="mc-btn sm" data-icm="quotes">Quotes</button>
-          <button class="mc-btn sm" data-icm="viz">Graph</button>
+          <div class="mc-toolbar">
+            <button id="mcWbNewBtn" class="mc-btn primary"><i data-ic="plus"></i>New ICM workspace</button>
+            <button id="mcWbCloneBtn" class="mc-btn"><i data-ic="branch"></i>Clone repo</button>
+            <button id="mcWbRegisterBtn" class="mc-btn"><i data-ic="folder"></i>Open folder</button>
+            <label class="mc-btn" title="Import a .zip as a workbench">
+              <i data-ic="upload"></i>Import
+              <input id="mcWbImportZip" type="file" accept=".zip" hidden />
+            </label>
+            <button id="mcWbExportZipBtn" class="mc-btn" title="Export the workbench as .zip"><i data-ic="download"></i>Export</button>
+            <button id="mcWbShareBtn" class="mc-btn"><i data-ic="link"></i>Share</button>
+          </div>
+          <div class="mc-toolbar quiet" aria-label="icm-architect">
+            <span class="mc-muted">icm-architect</span>
+            <button class="mc-btn ghost" data-icm="scaffold">Scaffold</button>
+            <button class="mc-btn ghost accent" data-icm="walk_test"><i data-ic="check"></i>Walk-test</button>
+            <button class="mc-btn ghost" data-icm="links">Links</button>
+            <button class="mc-btn ghost" data-icm="quotes">Quotes</button>
+            <button class="mc-btn ghost" data-icm="viz">Graph</button>
+          </div>
         </div>
 
         <div id="mcWbModalHost" class="mc-inline-drawer" hidden></div>
-        <div id="mcIcmOutput" class="mc-icm-output" hidden></div>
+        <pre id="mcIcmOutput" class="mc-icm-output" hidden></pre>
 
         <div class="mc-wb-grid">
-          <!-- File Tree -->
-          <div class="mc-wb-tree-pane">
+          <div class="mc-wb-tree-pane mc-surface">
             <div class="mc-subhead">
-              <span>FOLDER FILES</span>
+              <span>Files</span>
               <span id="mcWbPathSmall" class="mc-muted-path"></span>
             </div>
             <div id="mcWbFileTree" class="mc-file-tree"></div>
           </div>
 
-          <!-- Markdown / File Editor -->
-          <div class="mc-wb-editor-pane">
+          <div class="mc-wb-editor-pane mc-surface">
             <div class="mc-subhead">
-              <span id="mcEditPath">Select AGENTS.md, CONTEXT.md, or OPINION.md</span>
-              <button id="mcSaveFileBtn" class="mc-btn sm accent" disabled>Save File</button>
+              <span id="mcEditPath">Select AGENTS.md, CONTEXT.md or OPINION.md</span>
+              <button id="mcSaveFileBtn" class="mc-btn primary sm" disabled>Save</button>
             </div>
-            <textarea id="mcFileEditor" class="mc-code-editor" placeholder="Click any file on the left to inspect or edit it directly on disk..."></textarea>
+            <textarea id="mcFileEditor" class="mc-code-editor" spellcheck="false" placeholder="Pick a file on the left to read or edit it on disk…"></textarea>
           </div>
 
-          <!-- Git CLI Repo Panel -->
-          <div class="mc-wb-git-pane">
+          <div class="mc-wb-git-pane mc-surface">
             <div class="mc-subhead">
-              <span>GIT CLI REPO</span>
-              <span id="mcGitBranch" class="mc-pill subtle">-</span>
+              <span>Git</span>
+              <span id="mcGitBranch" class="mc-tag">-</span>
             </div>
             <div class="mc-git-controls">
-              <button id="mcGitInitBtn" class="mc-btn xs">git init</button>
-              <button id="mcGitDiffBtn" class="mc-btn xs">git diff</button>
-              <button id="mcGitWorktreeBtn" class="mc-btn xs accent">+ Agent Worktree</button>
-              <button id="mcGitPushBtn" class="mc-btn xs">git push</button>
+              <button id="mcGitInitBtn" class="mc-btn sm">init</button>
+              <button id="mcGitDiffBtn" class="mc-btn sm">diff</button>
+              <button id="mcGitWorktreeBtn" class="mc-btn sm accent">+ worktree</button>
+              <button id="mcGitPushBtn" class="mc-btn sm">push</button>
             </div>
             <div class="mc-git-commit-row">
-              <input id="mcGitCommitMsg" class="mc-input xs" placeholder="Commit message..." />
-              <button id="mcGitCommitBtn" class="mc-btn xs accent">Commit</button>
+              <input id="mcGitCommitMsg" class="mc-input sm" placeholder="Commit message…" />
+              <button id="mcGitCommitBtn" class="mc-btn sm primary">Commit</button>
             </div>
-            <div id="mcGitStatusBox" class="mc-git-box">Loading git status…</div>
+            <pre id="mcGitStatusBox" class="mc-git-box">Loading git status…</pre>
           </div>
         </div>
       </div>
 
-      <!-- TAB 4: Clean Non-Overlapping Holo Office -->
+      <!-- Office: spatial overview -->
       <div id="mcTabHolo" class="mc-pane">
         <div class="mc-holo-wrap">
-          <svg id="mcHoloSvg" class="mc-holo-svg" viewBox="0 0 960 520"></svg>
+          <svg id="mcHoloSvg" class="mc-holo-svg" viewBox="0 0 960 520" role="img" aria-label="Agent office overview"></svg>
           <div class="mc-holo-footer">
-            <span>Clean Spatial Overview · Zero-Overlap Orbit · Click any pod to inspect</span>
-            <button id="mcHoloStandupBtn" class="mc-btn sm accent">🎙 Ask Manager for Executive Standup</button>
+            <span class="mc-muted">Hermes at the core, workers on the inner ring, CLI engines outside. Click a node to inspect it.</span>
+            <button id="mcHoloStandupBtn" class="mc-btn"><i data-ic="mic"></i>Ask Hermes for a standup</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- Right Inspector: Live Stream / Multi-Agent Split / Agent Bus / Airlock -->
-    <aside class="mc-right">
-      <div class="mc-right-tabs">
-        <button class="mc-rtab active" data-rtab="stream">Live Stream</button>
-        <button class="mc-rtab" data-rtab="split">Split (<span id="mcSplitCount">0</span>)</button>
-        <button class="mc-rtab" data-rtab="bus">Agent Bus</button>
-        <button class="mc-rtab" data-rtab="airlock">Airlock <span id="mcAirlockBadge" class="mc-badge">0</span></button>
+    <!-- ── Right: activity ─────────────────────────────────────────────────────────── -->
+    <aside class="mc-right" aria-label="Activity">
+      <div class="mc-right-tabs mc-seg" role="tablist">
+        <button class="mc-rtab active" data-rtab="stream">Activity</button>
+        <button class="mc-rtab" data-rtab="split">Split <span id="mcSplitCount" class="mc-num">0</span></button>
+        <button class="mc-rtab" data-rtab="bus">Bus</button>
+        <button class="mc-rtab" data-rtab="airlock">Airlock <span id="mcAirlockBadge" class="mc-num">0</span></button>
       </div>
       <div id="mcInspectorFilter" class="mc-inspector-filter">
-        <span>Filter: <strong id="mcInspectAgentLabel">All Agents</strong></span>
-        <button id="mcClearInspectBtn" class="mc-btn xs ghost">Show All</button>
+        <span>Showing <strong id="mcInspectAgentLabel">all agents</strong></span>
+        <button id="mcClearInspectBtn" class="mc-link-sm">Show all</button>
       </div>
-      <div id="mcRightStream" class="mc-rpane active"></div>
+      <div id="mcRightStream" class="mc-rpane active" aria-live="polite"></div>
       <div id="mcRightSplit" class="mc-rpane"></div>
       <div id="mcRightBus" class="mc-rpane"></div>
       <div id="mcRightAirlock" class="mc-rpane"></div>
     </aside>
   </div>
 
-  <!-- Pinned Bottom Command Dock (always visible, never clipped) -->
+  <!-- ── Composer: the one main action ─────────────────────────────────────────────── -->
   <footer class="mc-dock">
-    <select id="mcDockTarget" class="mc-select dock-sel" title="Target Agent or Profile Route"></select>
-    <select id="mcDockModel" class="mc-select dock-sel" title="Brain Model or Delegation Route"></select>
-    <label class="mc-check dock-wb-chk" title="Deterministically inject active Workbench AGENTS.md + CONTEXT.md + OPINION.md">
-      <input type="checkbox" id="mcDockUseWb" checked />
-      <span>Inject ICM</span>
-    </label>
-    <input id="mcDockPrompt" class="mc-dock-input" placeholder="Command Hermes or any specialist agent (Enter to dispatch)..." autocomplete="off" />
-    <button id="mcDockDispatch" class="mc-btn accent">Dispatch ↵</button>
+    <div class="mc-composer">
+      <textarea id="mcDockPrompt" class="mc-dock-input" rows="1" placeholder="Command Hermes…" autocomplete="off" aria-label="Command"></textarea>
+      <div class="mc-composer-row">
+        <select id="mcDockTarget" class="mc-select pill" title="Who gets it: Hermes decides, a profile route, or one agent" aria-label="Target"></select>
+        <select id="mcDockModel" class="mc-select pill" title="Brain model or route tier" aria-label="Model"></select>
+        <label class="mc-toggle" title="Inject the active workbench's AGENTS.md + CONTEXT.md + OPINION.md">
+          <input type="checkbox" id="mcDockUseWb" checked />
+          <span class="mc-toggle-track"></span>
+          <span>ICM context</span>
+        </label>
+        <span class="mc-composer-hint">Enter to send · Shift+Enter for a new line</span>
+        <button id="mcDockDispatch" class="mc-send" title="Dispatch (Enter)" aria-label="Dispatch"><i data-ic="send"></i></button>
+      </div>
+    </div>
   </footer>
 
-  <!-- Toast notifications -->
-  <div id="mcToast" class="mc-toast" hidden></div>
+  <div id="mcToast" class="mc-toast" role="status" hidden></div>
 
-  <script src="delegation-mission-control.js"></script>
+  <script src="delegation-mission-control.js?v=4.5.1"></script>
   <script src="assimilis-addons-loader.js?v=3.0.0"></script>
 </body>
 </html>
