@@ -616,27 +616,35 @@ def run_coding_cli(task: str, *, run_id: str, workdir: str, model: str = "", not
     if local_model(model)[0]:  # a local model (Ollama / LM Studio): Codex runs it, no plan or key needed
         return run_codex(task, run_id=run_id, workdir=workdir, model=model, note=note)
     order = ["codex", "claude"] if pick.startswith(("codex", "gpt", "openai")) else ["claude", "codex"]
-    sub_model = model.split(":", 1)[1] if ":" in model else ""
+
+    def engine_model(engine: str) -> str:
+        # "claude:sonnet" / "codex:gpt-6-luna" pin a model to that engine only; any other picked model (bare
+        # "gpt-6-luna", "sonnet", "openai:gpt-5") goes to whichever engine understands it, as the raw nodes do.
+        m = str(model or "").strip()
+        if ":" in m and not m.startswith("@"):
+            prefix, rest = m.split(":", 1)
+            if prefix.lower() in ("claude", "codex"):
+                return rest.strip() if prefix.lower() == engine else ""
+            m = rest.strip()
+        return cli_model(m, engine)
+
     reasons = []
     for engine in order:
         try:
             if engine == "claude":
-                return run_claude_code(task, run_id=run_id, workdir=workdir, model=sub_model if order[0] == "claude" else "", note=note)
-            return run_codex(task, run_id=run_id, workdir=workdir, model=sub_model if order[0] == "codex" else "", note=note)
+                return run_claude_code(task, run_id=run_id, workdir=workdir, model=engine_model("claude"), note=note)
+            return run_codex(task, run_id=run_id, workdir=workdir, model=engine_model("codex"), note=note)
         except (AgentUnavailable, RuntimeError) as exc:
             reasons.append(str(exc)[:140])
             note(f"Coding CLI {engine} unavailable ({str(exc)[:80]}); trying next coding engine…")
 
-    # Final live coding CLI engine: Antigravity CLI (`agy`)
+    # Final live coding CLI engine: Antigravity CLI (`agy`), run in the job folder like the raw Antigravity node so
+    # it can edit files there (an Antigravity/Gemini pick is kept; anything else uses Antigravity's default model).
     try:
-        from api import assimilis_provider
-        res = assimilis_provider._run_antigravity_inprocess(
-            model if str(model).startswith("@antigravity") else "@antigravity:gemini-4-hydrogen-low",
-            [{"role": "user", "content": task}],
-            system_prompt="You are the Assimilis coding agent: make the change in the job folder and verify it.",
-        )
+        ag_model = model if str(model).lower().startswith(("@antigravity", "gemini")) else ""
+        res = run_antigravity(task, workdir=workdir, model=ag_model, note=note)
         if res.get("text"):
-            return {"text": str(res["text"]), "via": "coding:antigravity-cli", "model": str(res.get("model") or model)}
+            return {**res, "via": "coding:antigravity-cli"}
     except Exception as exc:
         reasons.append(f"antigravity-cli: {str(exc)[:140]}")
 

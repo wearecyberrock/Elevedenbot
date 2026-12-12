@@ -367,3 +367,38 @@ open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w').write('local an
     assert argv[argv.index("-m") + 1] == "qwen2.5-coder:7b" and seen["oss"] == "http://10.0.0.5:11434/v1"
     assert agent_runtimes.local_model("lmstudio:phi-4") == ("lmstudio", "phi-4")
     assert agent_runtimes.local_model("@openrouter:x") == ("", "")
+
+
+def test_coder_passes_picked_models_to_the_right_engine_and_antigravity_runs_in_the_job_folder(tmp_path):
+    seen = []
+
+    def fail(engine):
+        def run(task, *, run_id="", workdir="", model="", note=None, **_):
+            seen.append((engine, model, workdir))
+            raise agent_runtimes.AgentUnavailable(engine, "usage limit reached")
+        return run
+
+    def agy(task, *, workdir, model="", note=None):
+        seen.append(("antigravity", model, workdir))
+        return {"text": "edited", "via": "antigravity", "model": "Gemini"}
+
+    def coder(model):
+        seen.clear()
+        with mock.patch.object(agent_runtimes, "run_claude_code", side_effect=fail("claude")), \
+                mock.patch.object(agent_runtimes, "run_codex", side_effect=fail("codex")), \
+                mock.patch.object(agent_runtimes, "run_antigravity", side_effect=agy):
+            res = agent_runtimes.run_coding_cli("fix it", run_id="hub_0123456789ab", workdir=str(tmp_path), model=model)
+        return res, [(e, m) for e, m, _ in seen]
+
+    # a bare model reaches the engine that understands it (it used to be dropped)
+    assert coder("gpt-6-luna")[1][:2] == [("codex", "gpt-6-luna"), ("claude", "")]
+    assert coder("sonnet")[1][:2] == [("claude", "sonnet"), ("codex", "")]
+    # engine:model pins the model to that engine only; a provider prefix is stripped
+    assert coder("codex:gpt-6-luna")[1][:2] == [("codex", "gpt-6-luna"), ("claude", "")]
+    assert coder("claude:opus")[1][:2] == [("claude", "opus"), ("codex", "")]
+    assert coder("openai:gpt-5")[1][:2] == [("codex", "gpt-5"), ("claude", "")]
+    # the Antigravity fallback is the folder-based agy run, so it can edit files in the job folder
+    res, calls = coder("@antigravity:gemini-4-neon")
+    assert res["via"] == "coding:antigravity-cli" and res["text"] == "edited"
+    assert calls[-1] == ("antigravity", "@antigravity:gemini-4-neon") and seen[-1][2] == str(tmp_path)
+    assert coder("gpt-6-luna")[1][-1] == ("antigravity", "")
