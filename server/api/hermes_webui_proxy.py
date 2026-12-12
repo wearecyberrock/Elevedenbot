@@ -331,12 +331,14 @@ def _rewrite_html(raw: bytes, csrf_token: str, prefix: str = HERMES_UI_PREFIX) -
         'if(!opts.credentials)opts.credentials="same-origin";'
         'return _f.call(this,i,opts);};'
         'var _ES=window.EventSource;'
-        'if(_ES){window.EventSource=function(u,c){return new _ES(px(String(u)),c);};window.EventSource.prototype=_ES.prototype;}'
+        'if(_ES){window.EventSource=function(u,c){return new _ES(px(String(u)),c);};window.EventSource.prototype=_ES.prototype;["CONNECTING","OPEN","CLOSED"].forEach(function(k){window.EventSource[k]=_ES[k];});}'
         'var _xo=XMLHttpRequest.prototype.open,_xs=XMLHttpRequest.prototype.send;'
         'XMLHttpRequest.prototype.open=function(m,u){this._am=String(m||"GET").toUpperCase();var a=Array.prototype.slice.call(arguments);a[1]=px(String(u));return _xo.apply(this,a);};'
         'XMLHttpRequest.prototype.send=function(){if(T&&this._am&&this._am!=="GET"&&this._am!=="HEAD"){try{this.setRequestHeader("X-Hermes-CSRF-Token",T);}catch(_){}}return _xs.apply(this,arguments);};'
+        # The wrappers keep the static readyState constants: Hermes checks ws.readyState === WebSocket.OPEN, and
+        # without them that compares against undefined, so its chat side panel never saw an open socket.
         'var _WS=window.WebSocket;'
-        'if(_WS){window.WebSocket=function(u,p){var nu=String(u);try{var x=new URL(nu,location.href);if(x.host===location.host&&!x.pathname.startsWith(P+"/")){nu=x.protocol+"//"+x.host+P+x.pathname+x.search;}}catch(_){}return p!==undefined?new _WS(nu,p):new _WS(nu);};window.WebSocket.prototype=_WS.prototype;}'
+        'if(_WS){window.WebSocket=function(u,p){var nu=String(u);try{var x=new URL(nu,location.href);if(x.host===location.host&&!x.pathname.startsWith(P+"/")){nu=x.protocol+"//"+x.host+P+x.pathname+x.search;}}catch(_){}return p!==undefined?new _WS(nu,p):new _WS(nu);};window.WebSocket.prototype=_WS.prototype;["CONNECTING","OPEN","CLOSING","CLOSED"].forEach(function(k){window.WebSocket[k]=_WS[k];});}'
         '})();</script>'
     )
     if "<head>" in text:
@@ -442,18 +444,22 @@ def _proxy_websocket(handler, target: str, prefix: str) -> bool:
         req_bytes = ("\r\n".join(req_lines) + "\r\n\r\n").encode("latin-1", errors="ignore")
         upstream.sendall(req_bytes)
 
-        # Flush any buffered bytes already read by handler.rfile (if any) before raw socket relay.
+        # Flush any bytes handler.rfile already buffered past the request headers before the raw relay. The client
+        # socket goes non-blocking FIRST: on an empty buffer peek() reads the socket, and a blocking read waits for
+        # the browser, which is itself waiting for our 101 reply, so every WebSocket through /hermes-ui hung.
+        client_sock.setblocking(False)
+        upstream.setblocking(False)
         rfile = getattr(handler, "rfile", None)
         if rfile is not None and hasattr(rfile, "peek"):
             try:
-                buffered = rfile.peek(0)
+                buffered = rfile.peek(0) or b""
                 if buffered:
+                    upstream.setblocking(True)
                     upstream.sendall(rfile.read(len(buffered)))
+                    upstream.setblocking(False)
             except Exception:
                 pass
 
-        client_sock.setblocking(False)
-        upstream.setblocking(False)
         sockets = [client_sock, upstream]
         while True:
             readable, _, errored = select.select(sockets, [], sockets, 60.0)

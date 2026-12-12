@@ -7,6 +7,9 @@ block the others or server startup.
 
 Components built:
   - hermes-web:  hermes-agent/web -> hermes-agent/hermes_cli/web_dist/index.html
+  - hermes-tui:  hermes-agent/ui-tui -> hermes-agent/ui-tui/dist/entry.js (the Hermes WebUI Chat tab runs it; built
+                 here because Assimilis runs Hermes with HERMES_DISABLE_LAZY_INSTALLS=1, so Hermes cannot fetch
+                 pnpm to build it at chat time)
 """
 from __future__ import annotations
 
@@ -53,6 +56,7 @@ DEFAULT_MIN_FREE_GB = 4.0
 
 COMPONENT_ORDER: tuple[str, ...] = (
     "hermes-web",
+    "hermes-tui",
 )
 
 
@@ -239,6 +243,9 @@ def component_outputs(repo_root: Path, name: str) -> list[Path]:
         "hermes-web": [
             repo_root / "hermes-agent" / "hermes_cli" / "web_dist" / "index.html",
         ],
+        "hermes-tui": [
+            repo_root / "hermes-agent" / "ui-tui" / "dist" / "entry.js",
+        ],
     }
     return mapping[name]
 
@@ -250,6 +257,11 @@ def component_sources(repo_root: Path, name: str) -> list[Path]:
             repo_root / "hermes-agent" / "web" / "index.html",
             repo_root / "hermes-agent" / "web" / "package.json",
             repo_root / "hermes-agent" / "web" / "vite.config.ts",
+        ],
+        "hermes-tui": [
+            repo_root / "hermes-agent" / "ui-tui" / "src",
+            repo_root / "hermes-agent" / "ui-tui" / "packages",
+            repo_root / "hermes-agent" / "ui-tui" / "package.json",
         ],
     }
     return mapping[name]
@@ -530,12 +542,8 @@ def try_install_prebuilt_pack(
     return []
 
 
-def _build_hermes_web(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
-    agent = repo_root / "hermes-agent"
-    src = agent / "web"
-    if not (src / "package.json").is_file():
-        raise RuntimeError(f"Hermes WebUI source missing at {src}")
-
+def _hermes_pnpm_version(agent: Path) -> str:
+    """The pnpm Hermes pins in pm/lock.json (its preinstall refuses any other)."""
     pnpm_ver = "12.15.0"
     lock_json = agent / "pm" / "lock.json"
     if lock_json.is_file():
@@ -544,6 +552,16 @@ def _build_hermes_web(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
             pnpm_ver = str(((d.get("packages") or {}).get("pnpm") or {}).get("version") or pnpm_ver)
         except Exception:
             pass
+    return pnpm_ver
+
+
+def _build_hermes_web(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
+    agent = repo_root / "hermes-agent"
+    src = agent / "web"
+    if not (src / "package.json").is_file():
+        raise RuntimeError(f"Hermes WebUI source missing at {src}")
+
+    pnpm_ver = _hermes_pnpm_version(agent)
 
     env = _base_node_env()
     env["HERMES_WEB_BUILD_LIGHT"] = "1"
@@ -577,6 +595,58 @@ def _build_hermes_web(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
         shutil.copytree(alt_dist, out_dir)
 
 
+def _hermes_home(repo_root: Path) -> Path:
+    """Assimilis's Hermes home, resolved as scripts/bootstrap_local.py does."""
+    raw = os.environ.get("HERMES_HOME")
+    if raw:
+        return Path(raw)
+    data = os.environ.get("ASSIMILIS_DATA_DIR") or os.environ.get("ASSIMILIS_HOME") or str(repo_root / "data")
+    data_dir = Path(data) if Path(data).is_absolute() else (repo_root / data).resolve()
+    return data_dir / "home"
+
+
+def _hermes_pm_node_dir(repo_root: Path) -> Path | None:
+    """The folder of the Node that Hermes's package manager installed (HERMES_HOME/tools/node-*), or None.
+
+    Hermes only accepts a TUI build whose receipt names the Node it runs the TUI with, so the TUI is built with it.
+    """
+    tools = _hermes_home(repo_root) / "tools"
+    exe = "node.exe" if _is_windows() else "bin/node"
+    found = sorted((p for p in tools.glob("node-*") if (p / exe).is_file()), key=lambda p: p.stat().st_mtime) \
+        if tools.is_dir() else []
+    return ((found[-1] if _is_windows() else found[-1] / "bin") if found else None)
+
+
+def _build_hermes_tui(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
+    """Build Hermes's terminal UI (ui-tui/dist/entry.js), which the Hermes WebUI Chat tab runs in a PTY.
+
+    Hermes's own build (scripts/build/tui.mjs) also writes the freshness receipt Hermes checks before a chat, so a
+    chat starts from this bundle instead of trying to rebuild it (which needs pnpm, and lazy installs are off here).
+    """
+    agent = repo_root / "hermes-agent"
+    if not (agent / "ui-tui" / "package.json").is_file():
+        raise RuntimeError(f"Hermes TUI source missing at {agent / 'ui-tui'}")
+
+    env = _base_node_env()
+    node_dir = _hermes_pm_node_dir(repo_root)
+    if node_dir is not None:
+        env["PATH"] = str(node_dir) + os.pathsep + env.get("PATH", "")
+    elif log_fp:
+        log_fp.write("[hermes-tui] Hermes's own Node was not found; building with the system Node "
+                     "(the chat still runs, but Hermes will report the build as out of date)\n")
+    pnpm = _pnpm_cmd(_hermes_pnpm_version(agent))
+    install = [*pnpm, "install", "--filter", "hermes-tui...", "--config.engine-strict=false"]
+    res = _run([*install, "--frozen-lockfile"], cwd=agent, env=env, log_fp=log_fp)
+    if res.returncode != 0:
+        res = _run(install, cwd=agent, env=env, log_fp=log_fp)
+        if res.returncode != 0:
+            raise RuntimeError(f"Hermes TUI pnpm install failed (exit {res.returncode})")
+
+    res = _run([*pnpm, "--filter", "hermes-tui", "run", "build"], cwd=agent, env=env, log_fp=log_fp)
+    if res.returncode != 0:
+        raise RuntimeError(f"Hermes TUI build failed (exit {res.returncode})")
+
+
 def prune_disposable_caches(repo_root: Path = REPO_ROOT, log_fp: io.TextIOBase | None = None) -> list[str]:
     """Remove disposable build caches that built static targets no longer need at runtime."""
     removed: list[str] = []
@@ -601,6 +671,7 @@ def prune_disposable_caches(repo_root: Path = REPO_ROOT, log_fp: io.TextIOBase |
 
 _BUILDERS = {
     "hermes-web": _build_hermes_web,
+    "hermes-tui": _build_hermes_tui,
 }
 
 

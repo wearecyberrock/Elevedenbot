@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 
@@ -120,6 +121,34 @@ class PinnedPnpmTests(unittest.TestCase):
 
     def test_other_global_pnpm_falls_back_to_the_pinned_one_through_npx(self) -> None:
         self.assertEqual(self._cmd_with_global("12.29.0"), ["/bin/npx", "--yes", "pnpm@12.15.0"])
+
+
+class HermesTuiComponentTests(unittest.TestCase):
+    """The Hermes WebUI Chat tab runs ui-tui/dist/entry.js. Assimilis runs Hermes with lazy installs off, so Hermes
+    cannot fetch pnpm to build it at chat time: build_components builds it, with Hermes's own Node, whose version
+    Hermes's freshness receipt must name or every chat tries (and fails) to rebuild it."""
+
+    def test_hermes_tui_is_a_component_after_the_web_ui(self):
+        self.assertEqual(bc.COMPONENT_ORDER, ("hermes-web", "hermes-tui"))
+        self.assertIn("hermes-tui", bc._BUILDERS)
+        out = bc.component_outputs(Path("/r"), "hermes-tui")
+        self.assertEqual(out, [Path("/r") / "hermes-agent" / "ui-tui" / "dist" / "entry.js"])
+
+    def test_the_tui_is_built_with_hermes_pm_node(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            exe = "node.exe" if bc._is_windows() else "bin/node"
+            for name in ("node-24.1.0-x", "node-26.12.1-x"):
+                (home / "tools" / name / exe).parent.mkdir(parents=True, exist_ok=True)
+                (home / "tools" / name / exe).write_text("")
+                time.sleep(0.02)
+            with unittest.mock.patch.dict(os.environ, {"HERMES_HOME": str(home)}):
+                found = bc._hermes_pm_node_dir(Path(tmp))
+            expected = home / "tools" / "node-26.12.1-x"
+            self.assertEqual(found, expected if bc._is_windows() else expected / "bin")
+
+            with unittest.mock.patch.dict(os.environ, {"HERMES_HOME": str(Path(tmp) / "nowhere")}):
+                self.assertIsNone(bc._hermes_pm_node_dir(Path(tmp)))
 
 
 if __name__ == "__main__":
