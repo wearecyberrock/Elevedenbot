@@ -23,7 +23,7 @@ def test_any_canvas_can_be_deleted_and_never_comes_back():
 def test_chats_show_the_agents_thinking():
     i = JS.index("source.addEventListener('reasoning'")
     assert "assistantMsg.reasoning = (assistantMsg.reasoning || '') + d.text;" in JS[i:i + 600]
-    assert 'class="ai-reason"' in JS and "escHtml(m.reasoning)" in JS
+    assert '<details class="ai-reason${m.streaming && !m.content ? \' is-live\' : \'\'}"' in JS and "escHtml(m.reasoning)" in JS
 
 
 def test_objects_open_beside_the_canvas():
