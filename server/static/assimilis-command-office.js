@@ -25,8 +25,7 @@
 
   const FALLBACK_AGENTS = [
     { id: 'hermes',      label: 'Hermes',      icon: 'hermes',      accent: '#a855f7', category: 'coding',   multi_agent: true,  url: '../sessions' },
-    { id: 'opencode',    label: 'OpenCode',    icon: 'opencode',    accent: '#38bdf8', category: 'coding',   multi_agent: false, url: '../opencode/' },
-    { id: 't3code',      label: 'T3 Code',     icon: 't3code',      accent: '#22d3ee', category: 'coding',   multi_agent: true,  url: '../t3code/' },
+    { id: 'coder',       label: 'Coder',       icon: 'coder',       accent: '#38bdf8', category: 'coding',   multi_agent: false, url: '' },
     { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq',       accent: '#818cf8', category: 'coding',   multi_agent: true,  url: '../bothq' },
     { id: 'openmausbot', label: 'OpenMausBot', icon: 'mausbot',     accent: '#c084fc', category: 'personal', multi_agent: true,  url: '../mausbot/' },
     { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit',      accent: '#fb923c', category: 'personal', multi_agent: true,  url: '../botkit' },
@@ -171,8 +170,7 @@
   // Real Agent Live GUI URLs & Canvas Object `spawnApp` IDs (1-to-1 with APP_SPECS)
   const AGENT_GUI_META = {
     hermes:      { guiPath: '/hermes-ui/',  altPath: '/hermes-tui', altLabel: 'TUI', appId: 'hermes-ui' },
-    opencode:    { guiPath: '/opencode/',   appId: 'opencode' },
-    t3code:      { guiPath: '/t3code/',     appId: 't3code' },
+    coder:       { guiPath: '/world?solo=coder', appId: 'coder' },
     bothq:       { guiPath: '/bothq',       appId: 'all-agents-in-one' },
     openmausbot: { guiPath: '/mausbot/',    appId: 'openmausbot' },
     botkit:      { guiPath: '/botkit',      appId: 'botkit' },
@@ -2612,7 +2610,7 @@
       } else if (act === 'test-airlock') {
         await apiFetch('/api/agents/delegation/airlock', {
           op: 'request',
-          agent: 'opencode',
+          agent: 'coder',
           action: 'git push origin main --force',
           reason: 'Destructive git push intercepted by HITL Approval Airlock',
           risk: 'critical'
@@ -2625,7 +2623,7 @@
         const fromSel = root.querySelector('[data-hco-ho-from]');
         const toSel = root.querySelector('[data-hco-ho-to]');
         const taskEl = root.querySelector('[data-hco-ho-task]');
-        const fromA = (fromSel && fromSel.value) || 'opencode';
+        const fromA = (fromSel && fromSel.value) || 'coder';
         const toA = (toSel && toSel.value) || 'opendesign';
         const task = (taskEl && taskEl.value.trim()) || `Direct peer handoff ${fromA} → ${toA}`;
         await apiFetch('/api/agents/delegation/handoff', {

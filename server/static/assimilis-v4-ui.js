@@ -182,7 +182,7 @@
         </div>`
       : `<div class="av4-card" style="border-color:rgba(74,222,128,.35)">
           <h4><span>All Agent CLIs Installed</span><span class="av4-badge" style="color:#86efac">Ready (${clis.length}/${clis.length})</span></h4>
-          <p class="o-muted" style="margin:0">Claude Code, OpenAI Codex CLI, Antigravity CLI, OpenCode, and Hermes are all detected on this machine. On any fresh Desktop or VPS install, Assimilis automatically detects missing CLIs and offers to download them here (or via <code>bash bin/install-agent-clis.sh --all</code>).</p>
+          <p class="o-muted" style="margin:0">Claude Code, OpenAI Codex CLI, Antigravity CLI, and Hermes are all detected on this machine. On any fresh Desktop or VPS install, Assimilis automatically detects missing CLIs and offers to download them here (or via <code>bash bin/install-agent-clis.sh --all</code>).</p>
         </div>`;
 
     const rows = clis.map((c) => {

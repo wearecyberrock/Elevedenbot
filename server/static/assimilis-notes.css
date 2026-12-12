@@ -4221,19 +4221,7 @@ a.o-btn { text-decoration: none; color: var(--text); }
   pointer-events: none; transform-origin: 100% 50%; will-change: transform, opacity;
 }
 @media (prefers-reduced-motion: reduce) { .aw-pet-wind { display: none; } }
-/* Assimilis Code (OpenCode) inside the World */
-.oc-shell { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.oc-bar select { max-width: 220px; }
-.oc-bar .aw-model-btn { border-color: var(--line2); color: var(--text); max-width: 220px; }
-.oc-bar .o-btn.on { border-color: var(--accent); color: var(--accent2); }
-.oc-models { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin: 6px 8px; border: 1px solid var(--line2); border-radius: var(--radius-sm); font-size: 0.88em; background: var(--panel2); }
-.oc-models-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.oc-log { flex: 1; min-height: 120px; overflow: auto; }
-.oc-connect { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; margin: 6px 8px; border: 1px dashed var(--line2); border-radius: var(--radius-sm); font-size: 0.88em; color: var(--muted); }
-.oc-connect input, .oc-connect select { padding: 5px 8px; border-radius: var(--radius-sm); border: 1px solid var(--line2); background: var(--panel2); color: var(--text); font: inherit; }
-.oc-tool { margin: 4px 0; border-left: 0; padding-left: 0; }
-.oc-files { font-size: 0.82em; color: var(--muted); display: flex; gap: 5px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
-.oc-meta { font-size: 0.75em; margin-top: 4px; }
+/* Error line shared by the World's tool objects */
 .oc-err { color: var(--danger); font-size: 0.85em; }
 
 /* Quantgent, Agent Reach, Carmic & Vault native inside World */
@@ -5984,7 +5972,7 @@ body.core-on .aw-roamie-dock {
 
 /* ==========================================================================
    Transparent-OLED JARVIS x Agentsar Unified Look for ALL Canvas Objects
-   (AI Brain, Delegation, OpenCode, Bot HQ, Higgsfield, Code/ASCI, Notes, Media)
+   (AI Brain, Delegation, Coder, Bot HQ, Higgsfield, Code/ASCI, Notes, Media)
    ========================================================================== */
 :root:not([data-core-theme="graphite"]) .aw-sidebar {
   background: rgba(7, 11, 20, 0.82);

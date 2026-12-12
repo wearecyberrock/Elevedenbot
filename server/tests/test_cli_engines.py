@@ -26,9 +26,9 @@ def _ids(reg):
     return [a["id"] for a in reg["agents"]]
 
 
-def test_a_machine_without_coding_clis_keeps_the_eight_agents(machine):
+def test_a_machine_without_coding_clis_keeps_the_seven_agents(machine):
     reg = agent_registry.list_registry(include_live=False)
-    assert reg["total"] == 8 and not {"claude", "codex", "antigravity"} & set(_ids(reg))
+    assert reg["total"] == 7 and not {"claude", "codex", "antigravity"} & set(_ids(reg))
     assert {e["id"]: e["state"] for e in cli_engines.status()}["claude"] == "missing"
     assert not agent_registry.is_delegatable("claude")
 
@@ -45,17 +45,17 @@ def test_detected_and_signed_in_clis_join_the_roster_the_office_and_the_manager(
     state = {e["id"]: e["state"] for e in cli_engines.status()}
     assert state == {**state, "claude": "ready", "codex": "ready", "antigravity": "sign-in", "hermes": "ready"}
     roster = [a["id"] for a in agent_registry.delegatable_agents()]
-    assert roster[-2:] == ["claude", "codex"] and len(roster) == 10
+    assert roster[-2:] == ["claude", "codex"] and len(roster) == 9
     assert [a["id"] for a in agent_hub.agents()][-2:] == ["claude", "codex"]
     assert agent_registry.resolve_agent_id("Claude Code") == "claude" and agent_registry.resolve_agent_id("agy") == "antigravity"
     assert agent_registry.is_delegatable("codex") and not agent_registry.is_delegatable("antigravity")
 
 
-def test_a_task_that_names_a_detected_cli_goes_to_it_and_otherwise_to_t3_code(machine):
+def test_a_task_that_names_a_detected_cli_goes_to_it_and_otherwise_to_the_coder(machine):
     machine.update(codex="ready")
     cli_engines.forget()
     assert agent_delegation.choose_agent_for_task("have codex write the tests")[0] == "codex"
-    assert agent_delegation.choose_agent_for_task("ask claude code to fix it")[0] == "t3code"   # not on this machine
+    assert agent_delegation.choose_agent_for_task("ask claude code to fix it")[0] == "coder"   # not on this machine
     assert agent_delegation.choose_agent_for_task("use antigravity for this")[0] != "antigravity"
 
 

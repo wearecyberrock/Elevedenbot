@@ -10,16 +10,15 @@ Exposes a loopback-only OpenAI-compatible API inside Assimilis WebUI:
 Security:
 * Protected by a server-local Bearer key stored in <STATE_DIR>/assimilis-provider-key.json (mode 0600),
   created automatically on first use (the same pattern as open_higgsfield/platform.py).
-* Only loopback services on this host (OpenCode, Open Higgsfield, AppFlowy gaps, Open Design, etc.)
+* Only loopback services on this host (Open Higgsfield, AppFlowy gaps, Open Design, etc.)
   call it; nginx never publishes /api/public/assimilis/.
 
 Routing:
 * Any model in GET /api/models/all is accepted by its canonical ID (e.g. "@antigravity:claude-sonnet-4-6",
   "@openai-codex:gpt-5.3-codex", "assimilis:anthropic:claude-sonnet-4-6", "higgsfield:flux-2",
-  "ogai:kling-3", "comfyui:flux-dev", "opencode:deepseek:deepseek-coder", or a typed OpenCode prefix like
-  "assimilis-code/@openai-codex:gpt-5.3-codex").
+  "ogai:kling-3", "comfyui:flux-dev", or a typed prefix like "assimilis-code/@openai-codex:gpt-5.3-codex".
+  An old "opencode:<provider>/<model>" id runs in Hermes as "@<provider>:<model>".
 * Studio image/video models run via api.world_studio (make_image / make_video) and return Markdown media.
-* OpenCode-only models run via api.opencode_proxy when OpenCode is running on loopback.
 * The speech engine ("speech:local", "speech:edge") says the words it is given and returns a link to the sound.
 * All Assimilis / Hermes models (including subscription/OAuth/ACP providers like Antigravity and Codex)
   run per-request through the Hermes Gateway (when enabled) or the in-process AIAgent runtime bundle.
@@ -140,8 +139,6 @@ def canonical_model_id(entry: dict) -> str:
         return sid if sid.startswith(("ogai:", "comfyui:")) else f"higgsfield:{sid}"
     if runs.get("openmausbot") and not str(runs["openmausbot"]).startswith("openai-compat-assimilis/"):
         return f"openmausbot:{runs['openmausbot']}"
-    if runs.get("opencode"):
-        return f"opencode:{runs['opencode']}"
     return str(entry.get("key") or entry.get("label") or "default")
 
 
@@ -233,7 +230,7 @@ def _has_image(messages) -> bool:
 
 
 def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> dict:
-    """Decide how Assimilis executes a requested model ID: hermes, antigravity, studio, opencode, openmausbot, or speech.
+    """Decide how Assimilis executes a requested model ID: hermes, antigravity, studio, openmausbot, or speech.
 
     "auto" asks api.model_router for the model that fits the request; the target then carries "routed"."""
     clean = _strip_provider_prefix(model_id)
@@ -298,9 +295,10 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
         return {"kind": "openmausbot", "openmausbot_ref": omb_ref, "type": "text", "label": omb_ref}
 
     if clean.startswith("opencode:"):
+        # A model saved while OpenCode was an agent (removed 2026-12-12): its "provider/model" runs in Hermes.
         rest = clean[len("opencode:"):]
-        oc_ref = rest if "/" in rest else rest.replace(":", "/", 1)
-        return {"kind": "opencode", "opencode_ref": oc_ref, "type": "code", "label": oc_ref}
+        pid, _, mid = (rest if "/" in rest else rest.replace(":", "/", 1)).partition("/")
+        return {"kind": "hermes", "model": f"@{pid}:{mid}" if mid else rest, "type": "code", "label": mid or rest}
 
     if clean.startswith("assimilis:"):
         parts = clean.split(":", 2)
@@ -309,7 +307,7 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                 return {"kind": "antigravity", "model": f"@antigravity:{parts[2]}", "type": "text", "label": parts[2]}
             return {"kind": "hermes", "model": f"@{parts[1]}:{parts[2]}", "type": "text", "label": parts[2]}
 
-    # Look up in the live shared catalog so bare IDs, studio IDs, OpenMausBot IDs, and OpenCode IDs all resolve cleanly.
+    # Look up in the live shared catalog so bare IDs, studio IDs and OpenMausBot IDs all resolve cleanly.
     try:
         from api import model_catalog
         cat = model_catalog.catalog()
@@ -321,7 +319,6 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                 canonical_model_id(m),
                 str(runs.get("hermes") or ""),
                 str(runs.get("studio") or ""),
-                str(runs.get("opencode") or ""),
                 str(runs.get("openmausbot") or ""),
                 str(runs.get("assimilis") or ""),
             }
@@ -355,11 +352,6 @@ def resolve_target(model_id: str, prompt: str = "", has_image: bool = False) -> 
                     omb_val = str(runs["openmausbot"])
                     if not omb_val.startswith("openai-compat-assimilis/"):
                         return {"kind": "openmausbot", "openmausbot_ref": omb_val, "type": mtype,
-                                "label": str(m.get("label") or clean)}
-                if runs.get("opencode"):
-                    oc_val = str(runs["opencode"])
-                    if not oc_val.startswith("assimilis"):
-                        return {"kind": "opencode", "opencode_ref": oc_val, "type": mtype,
                                 "label": str(m.get("label") or clean)}
     except Exception:
         pass
@@ -467,35 +459,6 @@ def _run_speech(model_id: str, prompt: str, speak=None) -> dict:
     engine = "the local speech engine" if model_id == "speech:local" else "the Edge voices"
     return {"text": f"Spoken with **{engine}**:\n\n[Listen]({url})\n\nURL: `{url}`", "model": model_id,
             "media_url": url, "media_kind": "audio"}
-
-
-def _run_opencode(oc_ref: str, prompt: str, system_prompt: str = "") -> dict:
-    from api import opencode_proxy
-    if "/" not in oc_ref:
-        raise ProviderError(400, f"Invalid OpenCode model reference: {oc_ref}")
-    provider_id, model_id = oc_ref.split("/", 1)
-    st, sess = opencode_proxy.call("POST", "/session", {"title": "Assimilis cross-agent run"})
-    if st >= 300 or not isinstance(sess, dict) or not sess.get("id"):
-        err = (sess.get("error") if isinstance(sess, dict) else "") or f"OpenCode answered {st}"
-        raise ProviderError(503 if st == 503 else 502, str(err), "upstream_error")
-    sid = str(sess["id"])
-    full_prompt = f"{system_prompt}\n\n{prompt}".strip() if system_prompt else prompt
-    body = {
-        "model": {"providerID": provider_id, "modelID": model_id},
-        "parts": [{"type": "text", "text": full_prompt}],
-    }
-    st2, res = opencode_proxy.call("POST", f"/session/{sid}/message", body)
-    if st2 >= 300:
-        err = (res.get("error") if isinstance(res, dict) else "") or f"OpenCode answered {st2}"
-        raise ProviderError(502, str(err), "upstream_error")
-    texts = []
-    if isinstance(res, dict):
-        for part in res.get("parts") or []:
-            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
-                texts.append(part["text"])
-        if not texts and isinstance(res.get("text"), str):
-            texts.append(res["text"])
-    return {"text": "\n".join(texts).strip() or "(No text returned by OpenCode)", "model": oc_ref}
 
 
 def probe_gateway_per_request_model(test_model: str | None = None) -> dict:
@@ -742,7 +705,7 @@ def _run_hermes_inprocess(
                 session_id=sid,
                 **agent_kwargs,
             )
-        # OpenAI-compatible provider requests (from OpenCode, Open Design, Bot HQ, etc.) must fail
+        # OpenAI-compatible provider requests (from Open Design, Bot HQ, etc.) must fail
         # fast on upstream 5xx/503/429 instead of hanging for minutes in Hermes's retry/auto-recovery ladder.
         agent._auto_recovery_cycles = 0
         agent._api_max_retries = 1
@@ -849,11 +812,17 @@ def _run_antigravity_cli_turn(
             pass
 
     cwd_path = None
-    try:
-        from api import opencode_proxy
-        cwd_path = opencode_proxy.default_workspace_dir()
-    except Exception:
-        cwd_path = None
+    for env_key in ("ASSIMILIS_CODE_WORKDIR", "HERMES_WEBUI_DEFAULT_WORKSPACE"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw and os.path.isdir(raw):
+            cwd_path = os.path.abspath(raw)
+            break
+    else:
+        try:
+            from api.config import DEFAULT_WORKSPACE
+            cwd_path = str(DEFAULT_WORKSPACE) if DEFAULT_WORKSPACE else None
+        except Exception:
+            cwd_path = None
 
     proc_env = None
     if env_overrides:
@@ -1094,7 +1063,7 @@ def _run_antigravity_inprocess(
     oauth_account: str = "",
 ) -> dict:
     """Execute an Antigravity model turn via the Antigravity CLI (`agy`) so EVERY agent
-    (OpenMausBot, OpenCode, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity
+    (OpenMausBot, Bot HQ, Bot Kit, Open Design, Companion, Canvas) can run Antigravity
     — including multiple Antigravity OAuth accounts simultaneously."""
     from api import oauth_pool, provider_health
     formatted = _format_antigravity_prompt(messages, system_prompt=system_prompt)
@@ -1142,8 +1111,6 @@ def _execute_single_target(
     if target["kind"] == "speech":
         from api import model_router
         return _run_speech(target["model"], model_router.spoken_text(user_msg) if target.get("routed") else user_msg)
-    if target["kind"] == "opencode":
-        return _run_opencode(target["opencode_ref"], user_msg, system_prompt=sys_msg)
     if target["kind"] == "openmausbot":
         return _run_openmausbot(target["openmausbot_ref"], user_msg, system_prompt=sys_msg)
     if target["kind"] == "antigravity":
@@ -1436,7 +1403,7 @@ def _stream_antigravity_sse(
 
     # Because `agy --output-format stream-json` flushes step thoughts at step completion rather than
     # mid-step deltas, emit one crisp Thinking status line after 1.5s of silence + SSE keepalives
-    # so OpenCode opens its live Thinking indicator immediately during long reasoning steps.
+    # so a client opens its live Thinking indicator immediately during long reasoning steps.
     def _thinking_heartbeat() -> None:
         started = time.monotonic()
         milestones = [20, 45, 90]

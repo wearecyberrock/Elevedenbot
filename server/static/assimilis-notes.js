@@ -12,7 +12,7 @@
   const IDB_NAME = 'AssimilisWorldDB_v0_10';
   const LEGACY_IDB = 'AssimilisNotesVaultDB';
   // DAOP2 step 1 (owner, 2026-11-20): a navbar tab opens one agent of the World on its own, full size
-  // ("world?solo=opencode"). A solo World is its own instance: its own canvas ("solo-<agent>") and its own keys, so
+  // ("world?solo=coder"). A solo World is its own instance: its own canvas ("solo-<agent>") and its own keys, so
   // it never reads or writes the main canvas, and the main canvas switcher never lists it.
   const SOLO_SPECS = {
     core:        { app: 'sysmap' },
@@ -22,7 +22,7 @@
     'hermes-ui': { app: 'hermes-ui' },
     'hermes-tui': { app: 'hermes-tui' },
     botkit:      { app: 'botkit' },
-    opencode:    { app: 'opencode' }
+    coder:       { app: 'coder' }
   };
   const RETIRED_PLUGINS = new Set([
     'open-seo', 'appflowy', 'openproject', 'calcom', 'chatwoot', 'superset',
@@ -1293,7 +1293,7 @@
 
 
   // Canonical 4-pillar sidebar group mapping for every object, app, and plugin.
-  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);
+  const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'coder', 'opendesign']);
   const SYSTEM_APP_IDS = new Set(['wahgwan', 'hes', 'uwi', 'hermes-ui', 'hermes-tui']);
   const TOOL_APP_IDS = new Set(['carmic', 'agent-reach']);
   const AGENT_PLUGIN_IDS = new Set(['roamies', 'hermes-bot-kit']);
@@ -2216,7 +2216,12 @@
     s.objects.forEach((obj, idx) => {
       if (!obj) return;
       // Assimilated, not renamed (owner, 2026-11-14): objects saved under the old names take the new ones.
-      if (obj.type === 'app' && obj.appId === 'opencode' && obj.title === 'Assimilis Code') obj.title = 'OpenCode · assimilated';
+      // OpenCode and T3 Code were removed (owner, 2026-12-12): their saved objects become the Coder agent.
+      if (obj.type === 'app' && (obj.appId === 'opencode' || obj.appId === 't3code')) {
+        obj.appId = 'coder';
+        if (/open ?code|t3 ?code|assimilis code/i.test(String(obj.title || ''))) obj.title = 'Coder';
+        Object.keys(obj).forEach((k) => { if (/^oc[A-Z]/.test(k)) delete obj[k]; });
+      }
       if (obj.type === 'app' && obj.appId === 'opendesign' && obj.title === 'Assimilis Design') obj.title = 'Open Design · assimilated';
       // Keep Agents, Tools, System, and External objects in their canonical pillar group on the left sidebar.
       if (!obj.isConversation && (obj.type === 'app' || obj.type === 'plugin' || ['agents', 'sysmap', 'memory', 'comms', 'main', 'bizhub', 'external'].includes(obj.type))) {
@@ -4009,7 +4014,7 @@
     if (/\b(?:object\s+world|on\s+(?:the\s+)?canvas|in\s+(?:the\s+)?canvas|to\s+(?:the\s+)?canvas|from\s+(?:the\s+)?canvas|canvas\s+object|subcanvas|blueprint|business\s+kit)\b/i.test(t)) return true;
     if (/\b(?:what(?:'s| is| are)\s+(?:on|in)\s+(?:the\s+|my\s+)?(?:canvas|world|workspace|notes?)|list\s+(?:all\s+|the\s+)?objects|how\s+many\s+objects|(?:inspect|summarize|explain|read|check|show)\s+(?:the\s+|my\s+)?(?:canvas|object|objects|wire|wires|workflow|pipeline))\b/i.test(t)) return true;
     if (/\b(?:build|create|spawn|make|set\s*up|wire|connect|disconnect|edit|update|modify|delete|remove|run|trigger|execute|automate|open|show|focus|preview|delegate|interact)\b[\s\S]{0,60}\b(?:object|objects|node|nodes|wire|wires|workflow|pipeline|note|notes|table|code|arci|graph|math|circuit|ppu|fanout|fan-out|api|mcp|record|records|quiz|doc|document|report|automation|website|office|bizhub|crm|erp|erpnext|hrms|chatwoot|superset|openproject|openseo|opencode|opendesign|all-agents-in-one|bot\s*hq|bothq|book-to-skill|book\s+to\s+skill|wahgwan|sysmap|mpu|tpu|crew|plugin|plugins|app|apps|tool|tools|subcanvas|frame|tracker|system|invoice|stock|inventory)\b/i.test(t)) return true;
-    if (/\b(?:use|with|via|about|in|from)\s+(?:the\s+|my\s+)?(?:opencode|opendesign|all-agents-in-one|bot\s*hq|bothq|chatwoot|erpnext|hrms|superset|openproject|openseo|book-to-skill|book\s+to\s+skill|wahgwan|bizsuite|cal\.com|open\s+notebook)\b/i.test(t)) return true;
+    if (/\b(?:use|with|via|about|in|from)\s+(?:the\s+|my\s+)?(?:coder|opencode|opendesign|all-agents-in-one|bot\s*hq|bothq|chatwoot|erpnext|hrms|superset|openproject|openseo|book-to-skill|book\s+to\s+skill|wahgwan|bizsuite|cal\.com|open\s+notebook)\b/i.test(t)) return true;
     const low = t.toLowerCase();
     const objs = (state.objects || []).filter((o) => o && !o.isConversation);
     for (let i = 0; i < objs.length; i += 1) {
@@ -4125,7 +4130,7 @@
     }
     const specialists = (state.objects || []).filter((o) =>
       o.id !== aiObj.id && !o.isConversation && (
-        (o.type === 'app' && ['opencode', 'all-agents-in-one', 'opendesign'].includes(o.appId)) ||
+        (o.type === 'app' && ['coder', 'all-agents-in-one', 'opendesign'].includes(o.appId)) ||
         o.type === 'ai' || o.type === 'crew'
       )
     ).slice(0, 24);
@@ -4148,10 +4153,10 @@
       if (exact) return exact;
     }
     const t = String(rawTarget || '').toLowerCase().trim();
-    const isCode = /^(opencode|open[- ]?code|coding[- ]?agent|coder)$/.test(t);
+    const isCode = /^(opencode|open[- ]?code|t3[- ]?code|coding[- ]?agent|coder|code)$/.test(t);
     const isTeam = /^(all[- ]?agents([- ]?in[- ]?one)?|bot[- ]?hq|team|agent[- ]?team|squad|multi[- ]?agent)$/.test(t);
     const isDesign = /^(opendesign|open[- ]?design|design|designer)$/.test(t);
-    const wantedAppId = isCode ? 'opencode' : (isTeam ? 'all-agents-in-one' : (isDesign ? 'opendesign' : ''));
+    const wantedAppId = isCode ? 'coder' : (isTeam ? 'all-agents-in-one' : (isDesign ? 'opendesign' : ''));
     if (wantedAppId) {
       if (sourceAiObj) {
         const wiredDown = getDownstreamObjects(sourceAiObj.id).find((o) => o.type === 'app' && o.appId === wantedAppId);
@@ -5244,7 +5249,7 @@
       case 'interact_object':
       case 'run_object':
       case 'trigger_object': {
-        const defaultTarget = action === 'delegate_opencode' ? 'opencode'
+        const defaultTarget = action === 'delegate_opencode' ? 'coder'
           : (action === 'delegate_team' ? 'all-agents-in-one'
             : (action === 'delegate_design' ? 'opendesign' : (rawMut.target || rawMut.agent || rawMut.app || '')));
         const tObj = resolveDelegationTarget(defaultTarget, targetId, sourceAiObj);
@@ -5254,26 +5259,7 @@
         const task = String(rawMut.task || rawMut.prompt || rawMut.message || rawMut.goal || rawMut.input || '').trim();
         const delegator = sourceAiObj ? String(sourceAiObj.title || 'Assimilis') : 'Assimilis';
 
-        if (tObj.type === 'app' && tObj.appId === 'opencode') {
-          if (task) {
-            if (window.AssimilisDelegation && window.AssimilisDelegation.reportEvent) {
-              window.AssimilisDelegation.reportEvent({
-                agent: 'opencode',
-                manager: delegator,
-                task,
-                status: 'working',
-                thought: `Canvas AI handed coding task to OpenCode ("${tObj.title}")`,
-                source: 'canvas-ai'
-              });
-            }
-            setTimeout(() => { try { API.ocSend(tObj.id, task); } catch (_) {} }, 0);
-            description = `Delegated coding task to OpenCode ("${tObj.title}")`;
-          } else {
-            ocLoad(tObj, true);
-            description = `Refreshed OpenCode ("${tObj.title}")`;
-          }
-          if (rawMut.focus !== false) flyToObject(tObj.id);
-        } else if (tObj.type === 'app' && tObj.appId === 'all-agents-in-one') {
+        if (tObj.type === 'app' && tObj.appId === 'all-agents-in-one') {
           const teamTask = task || getUpstreamObjects(tObj.id).map((u) => getObjectOutputData(u, 'out')).filter(Boolean).join('\n\n');
           if (teamTask) {
             if (window.AssimilisDelegation && window.AssimilisDelegation.reportEvent) {
@@ -5324,7 +5310,7 @@
             description = `Focused Open Design ("${tObj.title}")`;
           }
           if (rawMut.focus !== false) flyToObject(tObj.id);
-        } else if (tObj.type === 'app' && (tObj.appId === 'openmausbot' || tObj.appId === 'botkit' || tObj.appId === 'wahgwan' || tObj.appId === 'hes' || tObj.appId === 'agent-reach' || tObj.appId === 'quantgent' || tObj.appId === 'chappa' || tObj.appId === 'carmic')) {
+        } else if (tObj.type === 'app' && (tObj.appId === 'coder' || tObj.appId === 'openmausbot' || tObj.appId === 'botkit' || tObj.appId === 'wahgwan' || tObj.appId === 'hes' || tObj.appId === 'agent-reach' || tObj.appId === 'quantgent' || tObj.appId === 'chappa' || tObj.appId === 'carmic')) {
           if (task) {
             tObj.appStatus = 'active';
             tObj.appDoing = 'Running: ' + task.slice(0, 120);
@@ -5969,7 +5955,7 @@
                                  [CALL(id, { op: 'hunt', conversation_id: 'ID', on: true }), 'hunt mode: follow up to win the customer']] },
     tpu:       { what: 'a context selector (TPU)', gives: 'only the parts of the canvas that matter to your message', takes: 'nothing', calls: () => [] },
     mpu:       { what: 'a memory store', gives: 'the memories that match your message', takes: 'things to remember', calls: () => [] },
-    'app:opencode':          { what: 'OpenCode, a coding agent (its own sessions)', gives: 'its last answer and the files it changed', takes: 'a coding task',
+    'app:coder':             { what: 'the Coder, a coding agent (Claude Code, Codex or the Antigravity CLI)', gives: 'its last answer', takes: 'a coding task',
                                calls: (id) => [[CALL(id, { prompt: 'the coding task' }), 'give it a coding task; its result comes back to you']] },
     'app:all-agents-in-one': { what: 'Bot HQ, a team of bots (Manager, Coder, Researcher, System Check, Correction)', gives: 'the team\'s last result', takes: 'a goal for the team',
                                calls: (id) => [[CALL(id, { prompt: 'the goal', mode: 'swarm' }), 'give the team a goal; its verified result comes back to you']] },
@@ -6044,7 +6030,7 @@
     const rs = runStates.get(o.id);
     if (rs && rs.state === 'running') return true;
     if (o.busy) return true;
-    if (o.type === 'app' && o.appId === 'opencode') { const rt = ocRt(o); return Boolean(rt && rt.busy); }
+    if (o.type === 'app' && o.appId === 'coder') return o.appStatus === 'active';
     if (o.type === 'app' && o.appId === 'all-agents-in-one') { const rt = aaioRt(o); return Boolean(rt && rt.busy); }
     return false;
   }
@@ -6335,7 +6321,7 @@
     `You are Assimilis Core, the highest-privilege orchestrator (above Companion & Object World).\n` +
     `Emit <CANVAS_MUTATE>{...}</CANVAS_MUTATE> or <desktop_actions>{...}</desktop_actions> to automate directly:\n` +
     `• Multi-step batch: {"action":"batch","steps":[...]}\n` +
-    `• Open/Close ANY part of Assimilis: {"action":"open_part","part":"sidebar|settings|chat|memory|vault|search|object-maker|run-history|models|ink|3d|system|account|companion|core|canvas|deck|room|opencode|t3code|opendesign|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|sysmap|<objId or title>","fullscreen":false,"beside":false}, {"action":"close_part","part":"..."}, {"action":"switch_view","view":"world|core|deck|room|companion"}, {"action":"switch_canvas","name":"..."}, {"action":"enter_subcanvas","query":"..."}, {"action":"exit_subcanvas"}\n` +
+    `• Open/Close ANY part of Assimilis: {"action":"open_part","part":"sidebar|settings|chat|memory|vault|search|object-maker|run-history|models|ink|3d|system|account|companion|core|canvas|deck|room|coder|opendesign|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|sysmap|<objId or title>","fullscreen":false,"beside":false}, {"action":"close_part","part":"..."}, {"action":"switch_view","view":"world|core|deck|room|companion"}, {"action":"switch_canvas","name":"..."}, {"action":"enter_subcanvas","query":"..."}, {"action":"exit_subcanvas"}\n` +
     `• Move, Resize, Arrange & Camera: {"action":"move_part","id":"<objId>"|"part":"core-thread|core-card|cmd-panel|reminders|read:load|companion|holo|<title>","x":200,"y":120,"dx":0,"dy":0,"w":460,"h":360,"relative_to":"<other id or title>","placement":"right|left|above|below"}, {"action":"arrange","mode":"grid|row|column|circle","fit":true}, {"action":"pan_zoom","fit":true|"reset":true|"zoom":1.0|"dx":100,"dy":0}, {"action":"maximize|minimize|collapse|bring_to_front","id":"<objId>"}\n` +
     `• Canvas & Server Automations: {"action":"run_all_automations","query":"..."}, {"action":"run_subcanvas","id":"..."}, {"action":"create_cron","name":"...","schedule":"daily 08:00","prompt":"..."}, {"action":"run_cron|pause_cron|resume_cron","job_id":"..."}\n` +
     `• Fleet/Promises/Auto: {"action":"device_control","kind":"ask|shell|open_url|open_path|notify","task":"..."}, {"action":"create_promise|complete_promise",...}, {"action":"full_auto","enabled":true|false}\n` +
@@ -6388,10 +6374,10 @@
       `4. Wire data from where it is entered to where it is used; give every system a "How to use" note and sensible example fields.\n` +
       `5. After a build you receive a check. If it lists problems, fix those objects with mutations; do not rebuild everything.\n` +
       `6. Finish with two or three plain sentences: what was built, where to start, and what to try first.\n` +
-      `• Delegate to ANY specialist agent by type (Personal: openmausbot, botkit; Coding: opencode, t3code, all-agents-in-one; Design: opendesign; Systems: wahgwan, hes, uwi, hermes-ui, agent-reach) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"openmausbot"|"opencode"|"t3code"|"all-agents-in-one"|"opendesign"|"botkit"|"wahgwan"|"hes"|"agent-reach"|"<objId>", "task":"clear actionable prompt", "bot_name":"optional bot name inside OpenMausBot/BotKit", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
-      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenMausBot, OpenCode, T3 Code, All Agents in One, Open Design, Bot Kit, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
-      `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. Delegate coding/debugging/refactoring to OpenCode ({"action":"delegate","target":"opencode","task":"..."}), UI/brand/design briefs to Open Design ({"action":"delegate","target":"opendesign","task":"..."}), personal/multi-bot browser & routine work to OpenMausBot ({"action":"delegate","target":"openmausbot","task":"..."}), and multi-specialist team jobs to All Agents in One / Bot HQ ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
-      `• Open or close ANY part of Assimilis (views, sidebar, settings, chat, memory, vault, search, models, object-maker, run-history, ink, 3d, system, account, companion, any app/agent, any canvas object, subcanvas, or holo panel): <CANVAS_MUTATE>{"action":"open_part", "part":"sidebar|settings|chat|memory|vault|search|models|opencode|t3code|opendesign|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|core|canvas|deck|room|companion|<objId or title>", "fullscreen":false, "beside":false}</CANVAS_MUTATE> or {"action":"close_part", "part":"..."} or {"action":"switch_canvas", "name":"..."} or {"action":"enter_subcanvas", "query":"..."} or {"action":"exit_subcanvas"}.\n` +
+      `• Delegate to ANY specialist agent by type (Personal: openmausbot, botkit; Coding: coder, all-agents-in-one; Design: opendesign; Systems: wahgwan, hes, uwi, hermes-ui, agent-reach) — automatically reuses a wired/existing object or spawns & wires one: <CANVAS_MUTATE>{"action":"delegate", "target":"openmausbot"|"opencode"|"t3code"|"all-agents-in-one"|"opendesign"|"botkit"|"wahgwan"|"hes"|"agent-reach"|"<objId>", "task":"clear actionable prompt", "bot_name":"optional bot name inside OpenMausBot/BotKit", "bots":["Lead","Coder","Researcher","Reviewer"], "mode":"handoff"|"parallel", "wire":true}</CANVAS_MUTATE>\n` +
+      `• Interact with or trigger ANY object on the canvas (AI Brains, OpenMausBot, Coder, All Agents in One, Open Design, Bot Kit, Code/ARCI, PPU, API, MCP, Doc, Image, Audio, Fan-Out, Note, Automation): <CANVAS_MUTATE>{"action":"interact_object", "id":"<objId>", "prompt":"optional task or input", "run":true}</CANVAS_MUTATE>\n` +
+      `• Delegation & Wire Inference Rule: Always inspect the wired connections and specialist agents listed above. Delegate coding/debugging/refactoring to Coder ({"action":"delegate","target":"coder","task":"..."}), UI/brand/design briefs to Open Design ({"action":"delegate","target":"opendesign","task":"..."}), personal/multi-bot browser & routine work to OpenMausBot ({"action":"delegate","target":"openmausbot","task":"..."}), and multi-specialist team jobs to All Agents in One / Bot HQ ({"action":"delegate","target":"all-agents-in-one","task":"..."}). If an object is wired downstream from you, infer that you should feed results into or delegate to it.\n` +
+      `• Open or close ANY part of Assimilis (views, sidebar, settings, chat, memory, vault, search, models, object-maker, run-history, ink, 3d, system, account, companion, any app/agent, any canvas object, subcanvas, or holo panel): <CANVAS_MUTATE>{"action":"open_part", "part":"sidebar|settings|chat|memory|vault|search|models|coder|opendesign|openmausbot|botkit|bothq|wahgwan|hes|uwi|hermes-ui|core|canvas|deck|room|companion|<objId or title>", "fullscreen":false, "beside":false}</CANVAS_MUTATE> or {"action":"close_part", "part":"..."} or {"action":"switch_canvas", "name":"..."} or {"action":"enter_subcanvas", "query":"..."} or {"action":"exit_subcanvas"}.\n` +
       `• Move, resize, maximize, minimize, collapse, arrange, or pan/zoom ANY part or canvas object: <CANVAS_MUTATE>{"action":"move_part", "id":"<objId>"|"part":"core-thread|core-card|cmd-panel|reminders|companion|holo|<title>", "x":240, "y":120, "dx":0, "dy":0, "w":460, "h":340, "relative_to":"<other id or title>", "placement":"right|left|above|below"}</CANVAS_MUTATE>, {"action":"arrange", "mode":"grid|row|column|circle", "fit":true}, {"action":"pan_zoom", "fit":true|"reset":true|"zoom":1.0|"dx":0,"dy":0}, {"action":"maximize|minimize|collapse|bring_to_front", "id":"<objId>"}.\n` +
       `• Control Core HUD popups (move, resize, scale, morph, fullscreen, open/close): <CANVAS_MUTATE>{"action":"hud_control", "hud":"core-thread"|"core-card"|"read:load"|"read:agents"|"read:spend"|"read:memory"|"read:promises"|"companion"|"system"|"account"|"panel", "left":40, "top":90, "width":360, "height":320, "scale":1, "morph":"chamfer"|"stepped"|"glass"|"pill"|"chart"|"minimal", "fullscreen":false, "open":true}</CANVAS_MUTATE>\n` +
       `• Draw live vector ink cards/flowcharts/charts/tables/timelines/formulas over the screen when explaining concepts or answering questions: <CANVAS_MUTATE>{"action":"draw_visual", "kind":"flow"|"card"|"bars"|"table"|"timeline"|"math"|"graph"|"list", "title":"...", "nodes":[{"id":"n1","text":"Step 1"},{"id":"n2","text":"Step 2"}], "links":[{"from":"n1","to":"n2","flow":true}], "items":["..."], "bars":[{"label":"...","value":42}], "text":"..."}</CANVAS_MUTATE> (clear with {"action":"clear_visuals"}).\n` +
@@ -6418,7 +6404,7 @@
 
   const WORLD_SLASH_COMMANDS = [
     { name: 'bug',          arg: '<what broke>',  desc: 'Log a bug straight into the Assimilis V4 Evolution Engine', kind: 'cmd' },
-    { name: 'bugs',         arg: '',              desc: 'Open Assimilis V4 Evolution & Bugs tracker (fix with OpenCode)', kind: 'cmd' },
+    { name: 'bugs',         arg: '',              desc: 'Open Assimilis V4 Evolution & Bugs tracker (fix with Coder)', kind: 'cmd' },
     { name: 'hermes-ui',    arg: '',              desc: 'Open native Hermes GUI dashboard (/hermes-ui/)', kind: 'cmd' },
     { name: 'hermes-tui',   arg: '',              desc: 'Open direct interactive Hermes TUI terminal (/hermes-tui)', kind: 'cmd' },
     { name: 'help',         arg: '',              desc: 'Show all slash commands and Hermes skills', kind: 'cmd' },
@@ -6676,7 +6662,7 @@
           appendLocalSlashReply(
             aiObj,
             trimmed,
-            `Logged **${res.bug_id}** in Assimilis V4 Evolution Engine:\n> ${arg}\n\nStored in \`~/.assimilis/evolution/journal.jsonl\` and Vault \`Assimilation/Bugs.md\`. Type \`/bugs\` to track or send straight to OpenCode.`
+            `Logged **${res.bug_id}** in Assimilis V4 Evolution Engine:\n> ${arg}\n\nStored in \`~/.assimilis/evolution/journal.jsonl\` and Vault \`Assimilation/Bugs.md\`. Type \`/bugs\` to track or send straight to the Coder.`
           );
         } else {
           appendLocalSlashReply(aiObj, trimmed, `Could not save bug: ${(res && res.error) || 'unknown error'}`);
@@ -10508,9 +10494,9 @@
         return 'Toggled zero-key Speak-to-Type';
       }
     }
-    const delCode = /^(?:delegate\s+to\s+open ?code|ask\s+open ?code(?:\s+to)?|send\s+to\s+open ?code)[:\s]+(.{3,2000})$/i.exec(t);
+    const delCode = /^(?:delegate\s+to\s+(?:open ?code|coder)|ask\s+(?:open ?code|coder)(?:\s+to)?|send\s+to\s+(?:open ?code|coder))[:\s]+(.{3,2000})$/i.exec(t);
     if (delCode) {
-      return applyCanvasMutation({ action: 'delegate', target: 'opencode', task: delCode[1].trim() }) || 'Delegated to OpenCode';
+      return applyCanvasMutation({ action: 'delegate', target: 'coder', task: delCode[1].trim() }) || 'Delegated to Coder';
     }
     const delTeam = /^(?:delegate\s+to\s+(?:the\s+)?(?:agent\s+)?team|delegate\s+to\s+all\s+agents(?:\s+in\s+one)?|ask\s+(?:the\s+)?(?:agent\s+)?team(?:\s+to)?|run\s+(?:the\s+)?(?:agent\s+)?team(?:\s+on)?)[:\s]+(.{3,2000})$/i.exec(t);
     if (delTeam) {
@@ -10649,8 +10635,8 @@
   }
 
   // ---- One model list for every agent (DAOP2 step 3, owner 2026-11-20): "every agent sees every model, but every
-  // model is grouped by type". /api/models/all merges Assimilis's, OpenCode's and the studio's models; each says how
-  // each kind of agent runs it (runs.hermes, runs.opencode, runs.studio). A picker opens on its agent's own type and
+  // model is grouped by type". /api/models/all merges Assimilis's and the studio's models; each says how
+  // each kind of agent runs it (runs.hermes, runs.studio). A picker opens on its agent's own type and
   // lists every other type below; a model this agent cannot run is listed, greyed, with where it runs instead.
   let sharedModels = null;
   let sharedModelsPending = null;
@@ -10666,15 +10652,13 @@
       .finally(() => { sharedModelsPending = null; });
     return sharedModelsPending;
   }
-  const AGENT_WORDS = { hermes: 'chats, AI Brains and Bot HQ', opencode: 'OpenCode', studio: 'the Higgsfield studio' };
+  const AGENT_WORDS = { hermes: 'chats, AI Brains and Bot HQ', studio: 'the Higgsfield studio' };
   function sharedModelWhy(agent, m) {
     if (m.type === 'image' || m.type === 'video') return m.runs.studio ? 'Runs in the Higgsfield studio' : 'An ' + m.type + ' model';
-    if (agent === 'studio') return 'A ' + m.type + ' model: runs in ' + (m.runs.opencode && !m.runs.hermes ? 'OpenCode' : 'chats, AI Brains and OpenCode');
-    if (agent === 'hermes' && m.runs.opencode) return 'Runs in OpenCode; Assimilis has no key for ' + m.provider + ' (Settings, Providers)';
-    if (agent === 'opencode' && m.runs.hermes) return 'OpenCode has no provider for ' + m.provider;
-    return 'Runs in ' + (m.runs.hermes ? AGENT_WORDS.hermes : m.runs.opencode ? 'OpenCode' : 'another agent');
+    if (agent === 'studio') return 'A ' + m.type + ' model: runs in chats and AI Brains';
+    return 'Runs in ' + (m.runs.hermes ? AGENT_WORDS.hermes : 'another agent');
   }
-  // agent: 'hermes' | 'opencode' | 'studio'; kind: the agent's own type, listed first.
+  // agent: 'hermes' | 'studio'; kind: the agent's own type, listed first.
   function sharedPicker(agent, kind, base) {
     const data = sharedModels || { types: [], models: [] };
     const types = data.types || [];
@@ -10781,7 +10765,7 @@
       });
       const runs = (id) => (sharedModels.models || []).some((m) => t.types.includes(m.type) && m.runs
         && (m.runs.hermes === id || m.runs.assimilis === id)
-        && (m.runs.hermes || m.runs.studio || m.runs.speech || (m.runs.opencode && !String(m.runs.opencode).startsWith('assimilis'))));
+        && (m.runs.hermes || m.runs.studio || m.runs.speech));
       base.list = base.list.filter((m) => runs(m.id));
       const state = t.override_missing ? `<span class="aw-routing-warn">${escHtml(t.override.model)} is not in the list now, so the automatic pick is used.</span>`
         : (t.override ? 'Your choice.' : escHtml(t.auto.why) + '.');
@@ -10811,7 +10795,7 @@
   }
 
   // ---- Themed model picker: a button, then a searchable menu grouped by provider (owner: the native list was
-  // white with light text and hard to search). Used by conversations and Assimilis Code (OpenCode).
+  // white with light text and hard to search). Used by conversations.
   const modelPickers = {};          // key -> { list: [{id,label,group}], current, extras: [{id,label,sub}], onPick }
   function modelLabelFor(picker) {
     const cur = picker.current || '';
@@ -12727,7 +12711,7 @@
     const otherRows = [...otherGroups.entries()].map(([t, list]) => {
       const gHead = `<div class="studio-picker-group">${escHtml(typeLabel(t))} models (${list.length}) · via Assimilis</div>`;
       return gHead + list.slice(0, 80).map((m) => {
-        const rid = (m.runs && (m.runs.assimilis || m.runs.hermes || (m.runs.opencode ? 'opencode:' + m.runs.opencode : ''))) || m.key;
+        const rid = (m.runs && (m.runs.assimilis || m.runs.hermes)) || m.key;
         const desc = `${m.provider} · ${(m.sources || []).join(', ')} · ${m.type === 'audio' && m.runs && m.runs.speech ? 'says the words you type' : 'answers in text'}`;
         return row(rid, m.label, desc, '');
       }).join('');
@@ -12935,7 +12919,7 @@
     if (studioModel(obj, 'image') || studioModel(obj, 'video')) return null;
     const hit = sharedModels && (sharedModels.models || []).find((m) => {
       const r = m.runs || {};
-      return r.assimilis === id || r.hermes === id || ('opencode:' + r.opencode) === id || m.key === id;
+      return r.assimilis === id || r.hermes === id || m.key === id;
     });
     if (hit) return { id, label: hit.label || id, provider: hit.provider || 'Assimilis', type: hit.type || 'text' };
     if (id.startsWith('@') || id.startsWith('assimilis:') || id.startsWith('opencode:') || id.startsWith('openmausbot:')) {
@@ -16285,10 +16269,8 @@ Combine it into one answer for the owner: what the team found, the one decision 
                     does: ['GitHub, YouTube, Reddit, X', 'Bilibili and V2EX', 'Jobs and stocks'], url: '', embed: null, native: true, category: 'tool' },
     opendesign:   { name: 'Open Design · assimilated', tagline: 'Design agent workspace (Open Design, Apache-2.0)', glyph: 'brush', color: '#b98aa2',
                     does: ['Briefs', 'Design systems', 'Templates', 'Runs your local agent CLIs'], url: '/design', embed: null, category: 'agent', agentType: 'design' },
-    opencode:     { name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)', glyph: 'code', color: '#7fb8a4',
-                    does: ['Code sessions on your projects', 'Diffs before edits', 'Shell commands ask first'], url: '', embed: null, native: true, category: 'agent', agentType: 'coding' },
-    t3code:       { name: 'T3 Code · assimilated', tagline: 'Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)', glyph: 'code', color: '#22d3ee',
-                    does: ['Unified threads for Claude Code, Codex, OpenCode & Cursor', 'Live diffs, approvals & terminals from desktop or phone', 'Proxied behind Assimilis login (/t3code/) with zero second sign-in'], url: '../t3code/', embed: '../t3code/', category: 'agent', agentType: 'coding' },
+    coder:        { name: 'Coder', tagline: 'Coding in the job folder: Claude Code, Codex or the Antigravity CLI', glyph: 'code', color: '#7fb8a4',
+                    does: ['Reads, fixes and builds code in a job folder', 'Uses whichever coding CLI is signed in here', 'Wired inputs and the run go with the task'], url: '', embed: null, native: true, category: 'agent', agentType: 'coding' },
     'all-agents-in-one': { name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room & specialist bot squad (Bot HQ, MIT)', glyph: 'users', color: '#14C16F',
                     does: ['Team of specialist bots (Manager, Coder, Researcher, System Check, Correction)', 'Staged handoff or parallel runs with live Bot HQ status & timers', 'Wired canvas inputs in, synthesized team output out'], url: '../bothq', embed: '../bothq', native: true, category: 'agent', agentType: 'coding' },
     'hermes-ui':  { name: 'Hermes WebUI', tagline: 'Hermes native web dashboard, sessions, skills & plugins (System Object)', glyph: 'terminal', color: '#00e5ff',
@@ -16298,18 +16280,18 @@ Combine it into one answer for the owner: what the team found, the one decision 
     botkit:       { name: 'Bot Kit', tagline: 'Bot Mode chat, Email Drafts, Remote Mac & Slack agent (hermes-bot-kit, MIT)', glyph: 'plug', color: '#38bdf8',
                     does: ['Bot Mode chat & texting-style plugin', 'Draft-only email cards (never sends without approval)', 'Remote Mac CUA lease & Slack HTTP adapter'], url: '../botkit', embed: '../botkit', category: 'agent', agentType: 'personal' },
     openmausbot:  { name: 'OpenMausBot · assimilated', tagline: 'Multi-bot personal & team agent workspace with browser & shared models (Apache-2.0)', glyph: 'users', color: '#a78bfa',
-                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity, OpenCode & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
+                    does: ['Multi-bot personal & team workspace behind Assimilis login (no second sign-in)', 'Shares Assimilis, Antigravity & OpenMausBot models bidirectionally', 'Built-in browser, routines, skills & direct task delegation'], url: '../mausbot/', embed: '../mausbot/', category: 'agent', agentType: 'personal' }
   };
-  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign'];
+  const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'coder', 'opendesign'];
   const TOOL_APP_ORDER = ['agent-reach'];
   const SYSTEM_APP_ORDER = ['wahgwan', 'hes', 'uwi', 'hermes-ui', 'hermes-tui'];
   const APP_ORDER = [...AGENT_APP_ORDER, ...TOOL_APP_ORDER, ...SYSTEM_APP_ORDER];
-  // Words for the prompt bar: "open opencode", "show the system".
+  // Words for the prompt bar: "open coder", "show the system".
   const APP_WORDS = [
     [/^(open ?maus ?bot|maus ?bot|open ?maus|maus)$/, 'openmausbot'],
     [/^(wha ?gwan|whatsapp|business whatsapp|inbox|messages|communication|comms)$/, 'wahgwan'], [/^(hes|human efficiency( system)?|my stats|quests)$/, 'hes'],
     [/^(uwi|uwi academic|academics?|school|courses|study desk)$/, 'uwi'],
-    [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'], [/^(code|coding|assimilis code|open ?code)$/, 'opencode'],
+    [/^(agent reach|reach|web reader)$/, 'agent-reach'], [/^(design|assimilis design|open ?design)$/, 'opendesign'], [/^(code|coding|coder|assimilis code|open ?code|t3 ?code)$/, 'coder'],
     [/^(all agents( in one)?|bot ?hq|agent team|team of agents|multi[- ]?agent( team)?|squad)$/, 'all-agents-in-one'],
     [/^(hermes ?(web ?ui|gui|ui|dashboard|plugins?))$/, 'hermes-ui'], [/^(hermes ?(tui|cli|terminal)|tui)$/, 'hermes-tui'], [/^(bot ?kit|grok ?bot|email drafts|remote mac|remote cua)$/, 'botkit'],
     [/^(memory|assimilis memory|system|system view|system map|live map|the system|galaxy)$/, 'sysmap'],
@@ -16369,7 +16351,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     const spec = APP_SPECS[obj.appId];
     if (!spec) return '<div class="o-pad">This tool is not available here.</div>';
     if (obj.appId === 'all-agents-in-one') return buildAllAgentsHtml(obj);
-    if (obj.appId === 'opencode') return buildCodeAgentHtml(obj);
+    if (obj.appId === 'coder') return buildCoderHtml(obj);
     if (obj.appId === 'quantgent') return buildQuantgentHtml(obj);
     if (obj.appId === 'agent-reach') return buildAgentReachHtml(obj);
     if (obj.appId === 'carmic') return buildCarmicHtml(obj);
@@ -16397,218 +16379,26 @@ Combine it into one answer for the owner: what the team found, the one decision 
       </div>`;
   }
 
-  // ---- Assimilis Code: OpenCode as a World object, over the Assimilis server (no subdomain, no DNS) ----
-  // The World calls /api/opencode/call (an allow-listed bridge to the loopback OpenCode service) and
-  // /api/opencode/events (its live events, for permission requests). Edits and shell commands ask first.
-  async function oc(method, path, body) {
-    const r = await assimilisApi('/api/opencode/call', { method, path, body });
-    const data = r && r.data;
-    if (!r || r.status >= 400) {
-      const msg = (data && (data.error || (data.data && data.data.message) || data.message || data.name)) || ('HTTP ' + (r && r.status));
-      const e = new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
-      e.status = r && r.status;
-      throw e;
-    }
-    return data;
-  }
-
-  const ocRuntime = new Map();     // objId -> { messages, sessions, providers, busy, perm, error, poll }
-  function ocRt(obj) {
-    if (!ocRuntime.has(obj.id)) ocRuntime.set(obj.id, { messages: [], sessions: null, providers: null, busy: false, perm: null, error: '', poll: 0 });
-    return ocRuntime.get(obj.id);
-  }
-
-  function ocPartHtml(part, ctx) {
-    if (!part || part.synthetic || part.ignored) return '';
-    if (part.type === 'text') return renderChatMarkdown(part.text || '', ctx);
-    if (part.type === 'reasoning' && part.text) return `<details class="ai-reason"><summary>${svgIcon('spark', 12)}Thinking</summary><div class="ai-reason-text">${escHtml(part.text)}</div></details>`;
-    if (part.type === 'tool') {
-      const st = part.state || {};
-      const input = st.input || {};
-      const arg = String(input.filePath || input.path || input.command || input.pattern || input.url || input.description || '').slice(0, 160);
-      const status = st.status === 'completed' ? 'done' : (st.status === 'error' ? 'err' : 'run');
-      const result = st.status === 'completed' ? st.output : (st.status === 'error' ? st.error : '');
-      return `<ol class="ai-steps-list oc-tool"><li class="ai-step ${status}"><span class="ai-step-dot"></span><span class="ai-step-main">
-          <span class="ai-step-name">${escHtml(st.title || toolLabel(part.tool))}<span class="ai-step-tool">${escHtml(part.tool || '')}</span></span>
-          ${arg ? `<span class="ai-step-arg">${escHtml(arg)}</span>` : ''}
-          ${result ? `<details class="ai-step-res"><summary>${st.status === 'error' ? 'Error' : 'Result'}</summary><pre>${escHtml(String(result).slice(0, 4000))}</pre></details>` : ''}
-        </span></li></ol>`;
-    }
-    if (part.type === 'patch' && Array.isArray(part.files) && part.files.length) {
-      return `<div class="oc-files">${svgIcon('edit', 12)}Changed ${part.files.length} file${part.files.length === 1 ? '' : 's'}: ${part.files.slice(0, 8).map((f) => `<code>${escHtml(String(f).split('/').pop())}</code>`).join(' ')}</div>`;
-    }
-    return '';
-  }
-
-  function ocLogHtml(obj) {
-    const rt = ocRt(obj);
-    if (rt.error) return `<div class="ai-msg assistant error">${escHtml(rt.error)}</div>`;
-    if (!obj.ocSession) return '<div class="cmd-empty"><strong>Start a coding session.</strong><span>Ask it to read, explain, fix or build code on this server. Edits and commands ask you first.</span></div>';
-    const html = rt.messages.map((m, idx) => {
-      const info = m.info || {};
-      const parts = Array.isArray(m.parts) ? m.parts : [];
-      if (info.role === 'user') {
-        const text = parts.filter((p) => p.type === 'text' && !p.synthetic).map((p) => p.text).join('\n');
-        return text ? `<div class="ai-msg user">${escHtml(text)}</div>` : '';
-      }
-      const ctx = { objId: obj.id, msgIdx: idx, sessionId: '', n: 0 };
-      const body = parts.map((p) => ocPartHtml(p, ctx)).join('');
-      const err = info.error ? `<div class="o-muted oc-err">${escHtml((info.error.data && info.error.data.message) || info.error.name || 'Error')}</div>` : '';
-      const pending = !info.time || !info.time.completed;
-      return `<div class="ai-msg assistant${pending ? ' ai-typing' : ''}">${body || (pending ? '<span class="o-muted">Working…</span>' : '')}${err}
-        ${info.modelID ? `<div class="o-muted oc-meta">${escHtml(info.modelID)}${info.cost ? ' · $' + Number(info.cost).toFixed(4) : ''}</div>` : ''}</div>`;
-    }).join('');
-    const perm = rt.perm ? `<div class="ai-approval" role="group" aria-label="OpenCode asks first">
-        <strong>${svgIcon('shield', 14)}${escHtml(rt.perm.title || 'Allow this?')}</strong>
-        ${rt.perm.pattern ? `<pre>${escHtml([].concat(rt.perm.pattern).join('\n'))}</pre>` : ''}
-        <div class="row">
-          <button class="o-btn go" onclick="AssimilisWorld.ocPermission('${jsStr(obj.id)}','once')">Allow once</button>
-          <button class="o-btn" onclick="AssimilisWorld.ocPermission('${jsStr(obj.id)}','always')">Always for this</button>
-          <button class="o-btn danger" onclick="AssimilisWorld.ocPermission('${jsStr(obj.id)}','reject')">Deny</button>
-        </div></div>` : '';
-    return (html || '<div class="cmd-empty"><span>Ask something to begin.</span></div>') + perm;
-  }
-
-  function buildCodeAgentHtml(obj) {
-    const rt = ocRt(obj);
-    if (!rt.loaded) { rt.loaded = true; setTimeout(() => ocLoad(obj, true), 0); }   // first time it is drawn
-    // Every OpenCode object is its own instance (DAOP2): it lists only the sessions it started or opened.
-    const own = new Set(ocOwnSessions(obj));
-    const sessions = (rt.sessions || []).filter((x) => own.has(x.id));
-    const providers = rt.providers;
-    const models = [];
-    (providers && providers.providers || []).forEach((p) => Object.values(p.models || {}).forEach((m) => models.push({ id: p.id + '/' + m.id, label: m.name || m.id, group: p.name || p.id })));
-    const noModel = providers && !models.length;
-    const am = rt.assimilisModel;
-    // Every agent's models (DAOP2 step 3): OpenCode's own, and Assimilis's (their key is shared with OpenCode on pick).
-    if (!sharedModels) loadSharedModels().then(() => ocRender(obj));
-    const connected = new Set(models.map((m) => m.id));
-    const picker = sharedPicker('opencode', 'code', {
-      current: obj.ocModel || '',
-      extras: [{ id: '', label: 'OpenCode default', sub: "OpenCode's own default model" },
-               { id: '@assimilis', label: 'Same as Assimilis chat', sub: am ? (am.opencode || am.model || 'Follows Assimilis chat') : 'Follows the model Assimilis chat uses' },
-               { id: 'assimilis-text/auto', label: 'Auto', sub: 'Assimilis picks the model for each task' }],
-      routing: true,
-      onPick: (v) => (v && v !== '@assimilis' && !connected.has(v) ? API.ocShareKeys(obj.id) : Promise.resolve()).then(() => API.ocSetModel(obj.id, v))
-    });
-    if (!picker.list.length) picker.list = models;
-    const modelsPanel = rt.showModels ? `<div class="oc-models">
-        <div><strong>Models for OpenCode</strong><span class="o-muted"> · assimilated: it can use the providers and model Assimilis uses.</span></div>
-        <div class="oc-models-row">
-          <button class="o-btn" onclick="AssimilisWorld.ocShareKeys('${jsStr(obj.id)}')" title="Give OpenCode the provider keys already saved in Assimilis (server to server; keys never reach the browser)">${svgIcon('lock', 13)}Use my Assimilis keys</button>
-          <button class="o-btn" ${obj.ocModel && obj.ocModel !== '@assimilis' ? '' : 'disabled'} onclick="AssimilisWorld.ocMakeDefault('${jsStr(obj.id)}')" title="Save the chosen model as OpenCode's default (also in the full OpenCode app)">${svgIcon('check', 13)}Make the chosen model my default</button>
+  // ---- Coder: a coding job on the coding CLIs (Claude Code, Codex, Antigravity CLI) through the agent hub ----
+  // The task goes to POST /api/agents/delegate (agent "coder"); the server runs it in the job's folder.
+  function buildCoderHtml(obj) {
+    const spec = APP_SPECS.coder;
+    const st = obj.appStatus || '';
+    const busy = st === 'active';
+    const out = String(obj.lastOutput || '');
+    return `<div class="app-card" style="--app:${spec.color}">
+        <div class="app-hero">
+          <span class="app-tile">${svgIcon(spec.glyph, 28)}</span>
+          <div class="app-names"><div class="app-name">${escHtml(obj.title || spec.name)}</div><div class="app-tag">${escHtml(spec.tagline)}</div></div>
+          ${st ? `<span class="app-state" style="--st:${STATE_COLORS[st] || STATE_COLORS.unknown}"><i></i>${escHtml(STATE_WORDS[st] || st)}</span>` : ''}
         </div>
-        ${rt.modelsNote ? `<div class="o-muted">${escHtml(rt.modelsNote)}</div>` : ''}
-      </div>` : '';
-    return `<div class="oc-shell">
-        <div class="o-toolbar oc-bar">
-          <select aria-label="Coding session" onchange="AssimilisWorld.ocOpenSession('${jsStr(obj.id)}', this.value)">
-            <option value="">${sessions.length ? 'Choose a session…' : 'No sessions yet'}</option>
-            ${sessions.slice(0, 60).map((x) => `<option value="${escHtml(x.id)}"${x.id === obj.ocSession ? ' selected' : ''}>${escHtml(x.title || x.id)}</option>`).join('')}
-          </select>
-          <button class="o-btn" onclick="AssimilisWorld.ocNewSession('${jsStr(obj.id)}')">${svgIcon('plus', 13)}New</button>
-          ${picker.list.length ? modelButtonHtml('oc-' + obj.id, picker, 'oc-model') : ''}
-          <button class="o-btn${rt.showModels ? ' on' : ''}" onclick="AssimilisWorld.ocToggleModels('${jsStr(obj.id)}')" title="Assimilis keys, default model">Models</button>
-          <span class="aw-spacer"></span>
-          <button class="o-btn" onclick="AssimilisWorld.ocOpenFull()" title="Open OpenCode's full app (sessions, terminal, everything) in a new tab, owner only">Full OpenCode ↗</button>
-          <button class="o-btn" title="Check again" aria-label="Check again" onclick="AssimilisWorld.ocRefresh('${jsStr(obj.id)}')">${svgIcon('redo', 13)}</button>
+        ${obj.appDoing ? `<div class="app-doing">${escHtml(obj.appDoing)}</div>` : ''}
+        ${out ? `<pre class="app-doing" style="white-space:pre-wrap;max-height:220px;overflow:auto">${escHtml(out.slice(0, 6000))}</pre>` : ''}
+        <textarea id="coder-input-${escHtml(obj.id)}" class="o-in" rows="3" placeholder="Ask the Coder to read, fix or build something…" ${busy ? 'disabled' : ''}></textarea>
+        <div class="app-actions">
+          <button class="o-btn go" ${busy ? 'disabled' : ''} onclick="AssimilisWorld.coderSend('${jsStr(obj.id)}')">${svgIcon('right', 13)}${busy ? 'Working…' : 'Send'}</button>
         </div>
-        ${modelsPanel}
-        ${noModel ? `<form class="oc-connect" onsubmit="event.preventDefault();AssimilisWorld.ocConnect('${jsStr(obj.id)}', this)">
-            <span>Connect a model for OpenCode (the key is kept by OpenCode on this server), or use the keys Assimilis already has:</span>
-            <select name="provider">${['anthropic', 'openai', 'google', 'openrouter', 'deepseek', 'groq'].map((p) => `<option value="${p}">${p}</option>`).join('')}</select>
-            <input name="key" type="password" autocomplete="off" placeholder="API key" required minlength="8">
-            <button class="o-btn go" type="submit">Connect</button>
-            <button class="o-btn" type="button" onclick="AssimilisWorld.ocShareKeys('${jsStr(obj.id)}')">Use my Assimilis keys</button></form>` : ''}
-        <div class="ai-log oc-log" id="oc-log-${obj.id}">${ocLogHtml(obj)}</div>
-        <form class="ai-compose" onsubmit="event.preventDefault();AssimilisWorld.ocSend('${jsStr(obj.id)}')">
-          <textarea id="oc-input-${obj.id}" rows="2" placeholder="Ask OpenCode to read, fix or build something…"
-            onkeydown="if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();AssimilisWorld.ocSend('${jsStr(obj.id)}');}"></textarea>
-          ${rt.busy ? `<button type="button" class="stop" onclick="AssimilisWorld.ocStop('${jsStr(obj.id)}')" title="Stop">⏹</button>` : `<button type="submit" title="Send (Ctrl+Enter)">Send</button>`}
-        </form>
       </div>`;
-  }
-
-  function ocRender(obj) {
-    const body = document.getElementById('body-' + obj.id);
-    if (!body) return;
-    const input = document.getElementById('oc-input-' + obj.id);
-    const draft = input ? input.value : '';
-    const focused = input && document.activeElement === input;
-    body.innerHTML = buildCodeAgentHtml(obj);
-    const again = document.getElementById('oc-input-' + obj.id);
-    if (again) { again.value = draft; if (focused) again.focus(); }
-    const log = document.getElementById('oc-log-' + obj.id);
-    if (log) { renderChatDiagrams(log); log.scrollTop = log.scrollHeight; }
-  }
-
-  // "Same as Assimilis chat": the model Assimilis uses now, as an OpenCode reference.
-  async function ocAssimilisModel(obj, fresh) {
-    const rt = ocRt(obj);
-    if (rt.assimilisModel && !fresh) return rt.assimilisModel;
-    try { rt.assimilisModel = await assimilisApi('/api/opencode/assimilis-model', {}); } catch (_) { rt.assimilisModel = null; }
-    return rt.assimilisModel;
-  }
-
-  function ocOwnSessions(obj) {
-    if (!Array.isArray(obj.ocSessions)) obj.ocSessions = obj.ocSession ? [obj.ocSession] : [];
-    return obj.ocSessions;
-  }
-  function ocAdopt(obj, sid) {
-    if (!sid) return;
-    const list = ocOwnSessions(obj);
-    if (!list.includes(sid)) list.unshift(sid);
-    if (list.length > 200) list.length = 200;
-  }
-
-  async function ocLoad(obj, withLists) {
-    const rt = ocRt(obj);
-    rt.error = '';
-    try {
-      if (withLists || !rt.sessions) rt.sessions = await oc('GET', '/session') || [];
-      if (withLists || !rt.providers) rt.providers = await oc('GET', '/config/providers') || { providers: [] };
-      if (obj.ocSession) rt.messages = await oc('GET', '/session/' + obj.ocSession + '/message') || [];
-    } catch (e) {
-      rt.error = e.status === 503 ? 'OpenCode is not running on this server yet. Install it with webui/deployment/assimilis-code/install.sh.' : ('OpenCode: ' + (e.message || String(e)));
-    }
-    ocRender(obj);
-  }
-
-  let ocEvents = null;
-  function ocListen() {
-    if (ocEvents || typeof EventSource === 'undefined') return;
-    ocEvents = new EventSource(apiRoot() + 'api/opencode/events', { withCredentials: true });
-    ocEvents.onmessage = (e) => {
-      let ev;
-      try { ev = JSON.parse(e.data); } catch (_) { return; }
-      const props = (ev && ev.properties) || {};
-      const sid = props.sessionID || (props.info && props.info.sessionID) || (props.part && props.part.sessionID);
-      state.objects.filter((o) => o.type === 'app' && o.appId === 'opencode' && o.ocSession && o.ocSession === sid).forEach((o) => {
-        const rt = ocRt(o);
-        if (ev.type === 'permission.updated') { rt.perm = props; ocRender(o); }
-        else if (ev.type === 'permission.replied') { rt.perm = null; ocRender(o); }
-        else if (ev.type === 'session.idle') { rt.busy = false; ocLoad(o, false).then(() => propagateDownstreamFrom(o.id)); }
-      });
-    };
-    ocEvents.addEventListener('unavailable', () => { if (ocEvents) { ocEvents.close(); ocEvents = null; } });
-    ocEvents.onerror = () => { if (ocEvents) { ocEvents.close(); ocEvents = null; } };
-  }
-
-  async function ocPollWhileBusy(obj) {
-    const rt = ocRt(obj);
-    const ticket = ++rt.poll;
-    while (rt.busy && ticket === rt.poll) {
-      await new Promise((r) => setTimeout(r, 1500));
-      if (ticket !== rt.poll) return;
-      try {
-        rt.messages = await oc('GET', '/session/' + obj.ocSession + '/message') || [];
-        const status = await oc('GET', '/session/status') || {};
-        const mine = status[obj.ocSession];
-        if (!mine || mine.type === 'idle') rt.busy = false;
-      } catch (_) { rt.busy = false; }
-      ocRender(obj);
-    }
-    if (!rt.busy) propagateDownstreamFrom(obj.id);
   }
 
   // ---- All Agents in One (Bot HQ, MIT) — Full 3-pane Bot HQ GUI + Swarm Intelligence ----
@@ -16714,7 +16504,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       id: 'bot-coder',
       kind: 'bot',
       name: 'Coder',
-      role: 'Software Engineer (OpenCode Linked)',
+      role: 'Software Engineer',
       color: 'green',
       avatarColor: 'green',
       avatarShape: 'square',
@@ -16724,7 +16514,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       model: 'assimilis-hermes',
       voice: { voice: 'rex', speed: 1.0, language: 'en' },
       computer: { status: 'on', mode: 'agent-desk', vncUrl: '', width: 1280, height: 800 },
-      skills: ['full-stack-coding', 'debugging', 'refactoring', 'opencode-bridge'],
+      skills: ['full-stack-coding', 'debugging', 'refactoring'],
       memories: ['Writes clean, complete, production-ready code without placeholders.'],
       routines: [
         { id: 'rt-lint', title: 'Verify syntax & edge cases on generated code', schedule: 'After code generation', enabled: true }
@@ -17263,7 +17053,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
               ${m.sender === 'bot' && m.taskId ? `<div class="bubble__cites">
                 <button type="button" class="cite-chip" onclick="AssimilisWorld.aaioCopyMessage('${jsStr(obj.id)}','${jsStr(selBot.id)}','${jsStr(m.id)}')">Copy</button>
                 <button type="button" class="cite-chip" onclick="AssimilisWorld.aaioDropNote('${jsStr(obj.id)}','${jsStr(m.taskId)}')">On canvas</button>
-                <button type="button" class="cite-chip" onclick="AssimilisWorld.aaioSendToOpenCode('${jsStr(obj.id)}','${jsStr(m.taskId)}')">OpenCode</button>
+                <button type="button" class="cite-chip" onclick="AssimilisWorld.aaioSendToCoder('${jsStr(obj.id)}','${jsStr(m.taskId)}')">Coder</button>
               </div>` : ''}
             </div>
             ${tStr ? `<span class="bubble__time">${escHtml(tStr)}</span>` : ''}
@@ -17908,7 +17698,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
       const apps = [
         { id: 'wahgwan', name: 'Wha Gwan · Assimilis Comms', desc: 'Bridge Swarm bots to WhatsApp, Email, and client threads', color: '#14C16F' },
         { id: 'orgo', name: 'Orgo Remote Computer VNC', desc: 'Live remote desktop &amp; browser driving inside ComputerViewer', color: '#13B7A2' },
-        { id: 'github', name: 'GitHub &amp; OpenCode', desc: 'Delegate repository PRs, commits, and code diffs', color: '#1E86FC' },
+        { id: 'github', name: 'GitHub &amp; Coder', desc: 'Delegate repository PRs, commits, and code diffs', color: '#1E86FC' },
         { id: 'telegram', name: 'Telegram Bot Bridge', desc: 'Talk to your primary Manager bot from Telegram', color: '#2AABEE' },
         { id: 'slack', name: 'Slack Workspace', desc: 'Mention @Manager or @Swarm in Slack channels', color: '#8F59F9' },
         { id: 'discord', name: 'Discord Server', desc: 'Stream Swarm HQ updates to Discord', color: '#5865F2' }
@@ -18269,7 +18059,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
                 ${rt.plusMenuOpen ? `<div class="menu is-above is-left">
                   <button type="button" class="menu__item" onclick="AssimilisWorld.aaioRunSwarmVerification('${jsStr(obj.id)}')"><span>Run Swarm Verification (Manager → Check → Fix)</span></button>
                   ${upstream.length ? `<button type="button" class="menu__item" onclick="AssimilisWorld.aaioRunWired('${jsStr(obj.id)}')"><span>Process wired canvas inputs (${upstream.length})</span></button>` : ''}
-                  <button type="button" class="menu__item" onclick="AssimilisWorld.aaioSendToOpenCode('${jsStr(obj.id)}')"><span>Hand off latest result to OpenCode</span></button>
+                  <button type="button" class="menu__item" onclick="AssimilisWorld.aaioSendToCoder('${jsStr(obj.id)}')"><span>Hand off latest result to the Coder</span></button>
                   <button type="button" class="menu__item" onclick="AssimilisWorld.aaioDropNote('${jsStr(obj.id)}')"><span>Drop latest result as Note on canvas</span></button>
                 </div>` : ''}
               </div>
@@ -18487,7 +18277,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
     aaioRender(obj);
 
     try {
-      // "Auto" asks the server which model fits the goal; a studio or OpenCode model runs through Assimilis itself.
+      // "Auto" asks the server which model fits the goal; a studio model runs through Assimilis itself.
       const route = await routeModel(bot.model, goalText || prompt, []);
       if (rt.runId !== runId) return '';
       if (route.routed) { stepRow.label = `${bot.name} (${bot.role || 'Specialist'}) · Auto: ${route.routed.taskLabel || route.routed.task} · ${route.routed.label}`; aaioRender(obj); }
@@ -20383,7 +20173,6 @@ Combine it into one answer for the owner: what the team found, the one decision 
 
   function updateAppDom(obj) {
     if (obj.appId === 'all-agents-in-one') { aaioRender(obj); return; }
-    if (obj.appId === 'opencode') { if (!ocRuntime.has(obj.id)) ocLoad(obj, true); else ocRender(obj); return; }
     if (obj.appId === 'quantgent') { if (!qgRuntime.has(obj.id)) qgRefresh(obj); else qgRender(obj); return; }
     if (obj.appId === 'agent-reach') { if (!arRuntime.has(obj.id)) arLoadOverview(obj); else arRender(obj); return; }
     if (obj.appId === 'carmic' && obj.id === maximizedObjId) return;
@@ -20411,18 +20200,9 @@ Combine it into one answer for the owner: what the team found, the one decision 
       }
       return parts.join('\n');
     }
-    if (obj.appId === 'opencode') {
-      const rt = ocRuntime.get(obj.id);
-      const parts = [`${spec.name} (${spec.tagline}): ${rt && rt.busy ? 'Working' : 'Ready'}${obj.ocSession ? ' | Session: ' + obj.ocSession : ''}`];
-      if (rt && Array.isArray(rt.messages) && rt.messages.length) {
-        const lastAssistant = [...rt.messages].reverse().find((m) => (m.info || {}).role === 'assistant');
-        if (lastAssistant && Array.isArray(lastAssistant.parts)) {
-          const txt = lastAssistant.parts.filter((p) => p.type === 'text' && p.text).map((p) => p.text).join('\n').trim();
-          const files = lastAssistant.parts.filter((p) => p.type === 'patch' && Array.isArray(p.files)).flatMap((p) => p.files);
-          if (files.length) parts.push(`Changed files: ${files.slice(0, 12).join(', ')}`);
-          if (txt) parts.push(`Latest OpenCode Reply:\n${txt.slice(0, 2000)}`);
-        }
-      }
+    if (obj.appId === 'coder') {
+      const parts = [`${spec.name} (${spec.tagline}): ${obj.appStatus === 'active' ? 'Working' : 'Ready'}`];
+      if (obj.lastOutput) parts.push(`Latest Coder reply:\n${String(obj.lastOutput).slice(0, 2000)}`);
       return parts.join('\n');
     }
     if (obj.appId === 'opendesign' && obj.designBrief) {
@@ -21812,7 +21592,7 @@ Combine it into one answer for the owner: what the team found, the one decision 
         <button type="button" class="core-pill on" id="awCorePersonaBtn" title="Switch voice (JARVIS / Ultron / Roamie)" onclick="AssimilisWorld.vsJarvisPersona('', AssimilisWorld.jarvisPersonaNext())"><span>Persona: JARVIS</span></button>
         <button type="button" class="core-pill" id="awCoreTalkBtn" title="Hold or click to talk" onclick="AssimilisWorld.toggleJustTalk()">${svgIcon('mic', 13)}<span>Just Talk</span></button>
         <button type="button" class="core-pill" id="awCoreLoopBtn" title="Hands-free continuous conversation loop" onclick="AssimilisWorld.toggleHandsFreeLoop()"><span>Loop: Off</span></button>
-        <button type="button" class="core-pill" id="awCoreAppsBtn" title="Quick-open Bot Kit, Bot HQ, OpenCode, Carmic & all Assimilis apps" onclick="AssimilisWorld.coreAppsMenu(this)"><span>Apps ▾</span></button>
+        <button type="button" class="core-pill" id="awCoreAppsBtn" title="Quick-open Bot Kit, Bot HQ, Coder, Carmic & all Assimilis apps" onclick="AssimilisWorld.coreAppsMenu(this)"><span>Apps ▾</span></button>
         <button type="button" class="core-pill" title="Show System telemetry inside the Core" onclick="AssimilisWorld.coreCard('__system__')">System</button>
         <button type="button" class="core-pill" title="Show Account & spend inside the Core" onclick="AssimilisWorld.coreCard('__account__')">Account</button>
         <button type="button" class="core-pill" title="Shrink to floating Companion (Ctrl+H)" onclick="AssimilisWorld.companionMode(true)">Companion</button>
@@ -29564,7 +29344,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     host.innerHTML = `<div class="aw-modal-back" onclick="if(event.target===this)AssimilisWorld.closeModal()"><div class="aw-modal aw-history" role="dialog" aria-label="Assimilis V4 Evolution & Bugs" style="max-width:780px">
       <div class="aw-modal-head"><strong>Assimilis V4 · Evolution &amp; Bugs</strong><span class="o-muted">Type /bug anywhere (chat or WhatsApp) to log instantly</span><button class="obj-head-btn" onclick="AssimilisWorld.closeModal()" aria-label="Close">${svgIcon('close', 15)}</button></div>
       <div style="display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--border)">
-        <input id="awQuickBugInput" class="o-in" style="flex:1" placeholder="Log a new bug… (e.g. OpenCode panel clipped on mobile)" onkeydown="if(event.key==='Enter')AssimilisWorld.logBugFromModal()" />
+        <input id="awQuickBugInput" class="o-in" style="flex:1" placeholder="Log a new bug… (e.g. Coder panel clipped on mobile)" onkeydown="if(event.key==='Enter')AssimilisWorld.logBugFromModal()" />
         <button class="o-btn primary" onclick="AssimilisWorld.logBugFromModal()">Log /bug</button>
       </div>
       <div class="aw-bugs-body" style="max-height:62vh;overflow:auto;padding:12px 14px">${loadingHtml('Loading bugs…', 'div', 'o-muted')}</div>
@@ -29592,7 +29372,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
             <div><strong>${escHtml(b.bug_id)}</strong> <span class="aw-kind">${escHtml(b.status)}</span>${b.area ? ` <span class="o-muted">[${escHtml(b.area)}]</span>` : ''} <span class="o-muted" style="font-size:11px">${escHtml(b.when || '')}${b.source ? ' · via ' + escHtml(b.source) : ''}</span></div>
             <div style="display:flex;gap:6px">
-              ${!isClosed ? `<button class="o-btn" onclick="AssimilisWorld.fixBugWithOpenCode('${jsStr(b.bug_id)}', '${jsStr(b.what)}')">Fix with OpenCode</button>` : ''}
+              ${!isClosed ? `<button class="o-btn" onclick="AssimilisWorld.fixBugWithCoder('${jsStr(b.bug_id)}', '${jsStr(b.what)}')">Fix with Coder</button>` : ''}
               ${!isClosed ? `<button class="o-btn primary" onclick="AssimilisWorld.setBugStatus('${jsStr(b.bug_id)}', 'fixed')">Mark Fixed</button>` : `<button class="o-btn" onclick="AssimilisWorld.setBugStatus('${jsStr(b.bug_id)}', 'open')">Reopen</button>`}
             </div>
           </div>
@@ -30260,13 +30040,10 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     let u;
     try { u = new URL(rawHref, window.location.href); } catch (_) { return ''; }
     if (u.hostname !== window.location.hostname) return '';
-    if (u.port === '8443') return 'opencode';
     if (u.port === '8444') return u.pathname.startsWith('/app/hr') ? 'hrms' : 'erp';
     if (u.port === '8445') return 'chatwoot';
     if (u.port === '8446') return 'superset';
     const p = u.pathname.replace(/\/+$/, '') || '/';
-    if (p === '/opencode' || p.startsWith('/opencode/') || p === '/assimilis/opencode' || p.startsWith('/assimilis/opencode/')) return 'opencode';
-    if (p === '/t3code' || p.startsWith('/t3code/') || p === '/assimilis/t3code' || p.startsWith('/assimilis/t3code/')) return 't3code';
     if (p === '/design' || p.startsWith('/design/')) return 'opendesign';
     if (p === '/higgsfield' || p.startsWith('/higgsfield/')) return 'higgsfield';
     if (p === '/openproject' || p.startsWith('/openproject/')) return 'projects';
@@ -34172,87 +33949,12 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     stopAi(objId) { return stopAiBrainStream(objId); },
     approveAi(objId, choice) { return respondAiBrainApproval(objId, choice); },
     answerClarify(objId, answer) { return answerAiClarify(objId, answer); },
-    async ocNewSession(objId) {
+    coderSend(objId) {
       const o = getObject(objId); if (!o) return;
-      try {
-        const sess = await oc('POST', '/session', { title: 'Assimilis ' + new Date().toLocaleString() });
-        o.ocSession = sess && sess.id; ocAdopt(o, o.ocSession); saveWorld();
-        await ocLoad(o, true);
-      } catch (e) { toast('Could not start a session: ' + (e.message || e)); }
-    },
-    ocOpenSession(objId, sid) { const o = getObject(objId); if (!o) return; o.ocSession = sid || null; ocAdopt(o, o.ocSession); saveWorld(); ocLoad(o, false); },
-    ocSetModel(objId, value) {
-      const o = getObject(objId); if (!o) return;
-      o.ocModel = value || ''; saveWorld();
-      if (o.ocModel === '@assimilis') ocAssimilisModel(o, true).then(() => ocRender(o));
-      else ocRender(o);
-    },
-    ocToggleModels(objId) { const o = getObject(objId); if (!o) return; const rt = ocRt(o); rt.showModels = !rt.showModels; if (rt.showModels) ocAssimilisModel(o, false).then(() => ocRender(o)); ocRender(o); },
-    // Assimilis V2: OpenCode's full web app is served at /opencode/ behind the one Assimilis login.
-    ocOpenFull() {
-      const solo = (() => { try { return new URLSearchParams(location.search).get('solo'); } catch (_) { return ''; } })();
-      if (solo === 'opencode') { window.open('/opencode/', '_blank', 'noopener'); return; }
-      openShellTabOrWindow('opencode', '/opencode/');
-    },
-    async ocShareKeys(objId) {
-      const o = getObject(objId); if (!o) return;
-      const rt = ocRt(o);
-      try {
-        const r = await assimilisApi('/api/opencode/share-keys', {});
-        rt.modelsNote = r.shared && r.shared.length ? 'OpenCode can now use: ' + r.shared.join(', ') + (r.failed && r.failed.length ? ' (not: ' + r.failed.join(', ') + ')' : '') : (r.message || 'Nothing shared.');
-        toast(rt.modelsNote);
-        rt.providers = null; await ocLoad(o, true);
-      } catch (e) { rt.modelsNote = 'Not shared: ' + (e.message || e); ocRender(o); }
-    },
-    async ocMakeDefault(objId) {
-      const o = getObject(objId); if (!o || !o.ocModel || o.ocModel === '@assimilis') return;
-      const rt = ocRt(o);
-      try { await oc('PATCH', '/config', { model: o.ocModel }); rt.modelsNote = 'Default model: ' + o.ocModel; toast(rt.modelsNote); }
-      catch (e) { rt.modelsNote = 'Not saved: ' + (e.message || e); }
-      ocRender(o);
-    },
-    ocRefresh(objId) { const o = getObject(objId); if (o) ocLoad(o, true); },
-    async ocConnect(objId, form) {
-      const o = getObject(objId); if (!o) return;
-      const provider = form.elements.provider.value, key = form.elements.key.value.trim();
-      form.elements.key.value = '';
-      try { await oc('PUT', '/auth/' + provider, { type: 'api', key }); toast('Model connected'); ocRt(o).providers = null; await ocLoad(o, true); }
-      catch (e) { toast('Not connected: ' + (e.message || e)); }
-    },
-    async ocSend(objId, explicitText) {
-      const o = getObject(objId); if (!o) return;
-      const input = document.getElementById('oc-input-' + objId);
-      const text = (explicitText !== undefined ? String(explicitText) : (input ? input.value : '')).trim();
-      if (!text) return;
-      if (input && explicitText === undefined) input.value = '';           // clear now: a new session redraws the panel
-      if (!o.ocSession) { await this.ocNewSession(objId); if (!o.ocSession) { const again = document.getElementById('oc-input-' + objId); if (again && explicitText === undefined) again.value = text; return; } }
-      const rt = ocRt(o);
-      // Real wiring (DAOP2 step 4): what is wired into this OpenCode, and its data, go with the task.
-      const ups = getUpstreamObjects(o.id);
-      const wired = ups.length ? [wiredToolsBlock(o, { calls: false })].concat(ups.map(summarizeObjectForAi)).filter(Boolean).join('\n\n').slice(0, 8000) : '';
-      const body = { parts: [{ type: 'text', text: wired ? `${wired}\n\nTask:\n${text}` : text }] };
-      let modelRef = o.ocModel;
-      if (modelRef === '@assimilis') { const am = await ocAssimilisModel(o, true); modelRef = am && am.opencode; }
-      if (modelRef && modelRef.includes('/')) { const [providerID, ...rest] = modelRef.split('/'); body.model = { providerID, modelID: rest.join('/') }; }
-      rt.messages.push({ info: { role: 'user' }, parts: [{ type: 'text', text }] }, { info: { role: 'assistant' }, parts: [] });
-      rt.busy = true;
-      ocRender(o);
-      ocListen();
-      try { await oc('POST', '/session/' + o.ocSession + '/prompt_async', body); }
-      catch (e) { rt.busy = false; rt.error = 'Not sent: ' + (e.message || e); ocRender(o); return; }
-      ocPollWhileBusy(o);
-    },
-    async ocStop(objId) {
-      const o = getObject(objId); if (!o || !o.ocSession) return;
-      try { await oc('POST', '/session/' + o.ocSession + '/abort', {}); } catch (_) {}
-      ocRt(o).busy = false; ocLoad(o, false);
-    },
-    async ocPermission(objId, response) {
-      const o = getObject(objId); if (!o) return;
-      const rt = ocRt(o);
-      if (!rt.perm) return;
-      try { await oc('POST', '/session/' + o.ocSession + '/permissions/' + rt.perm.id, { response }); rt.perm = null; ocRender(o); }
-      catch (e) { toast('Could not answer: ' + (e.message || e)); }
+      const el = document.getElementById('coder-input-' + objId);
+      const task = String((el && el.value) || '').trim();
+      if (!task) { toast('Type what the Coder should do first.'); return; }
+      applyCanvasMutation({ action: 'delegate', target: objId, task, focus: false });
     },
     aaioSelectBot(objId, botId) {
       const o = getObject(objId); if (!o) return;
@@ -34939,18 +34641,18 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
       flyToObject(note.id);
       toast(`Dropped "${note.title}" onto canvas`);
     },
-    aaioSendToOpenCode(objId, taskId) {
+    aaioSendToCoder(objId, taskId) {
       const o = getObject(objId); if (!o) return;
       const tasks = aaioTeamState(o).tasks || [];
       const t = taskId ? tasks.find((x) => x.id === taskId) : tasks[0];
-      if (!t || !t.final) { toast('Run a swarm task first before handing off to OpenCode.'); return; }
-      const ocObj = resolveDelegationTarget('opencode', null, o);
+      if (!t || !t.final) { toast('Run a swarm task first before handing off to the Coder.'); return; }
+      const ocObj = resolveDelegationTarget('coder', null, o);
       if (!ocObj) return;
       wireDelegationIfNeeded(o, ocObj, { wire: true });
       aaioRt(o).plusMenuOpen = false;
-      this.ocSend(ocObj.id, `Implement based on the Swarm HQ verified plan for "${t.goal}":\n\n${t.final.slice(0, 3000)}`);
+      applyCanvasMutation({ action: 'delegate', target: ocObj.id, task: `Implement based on the Swarm HQ verified plan for "${t.goal}":\n\n${t.final.slice(0, 3000)}`, focus: false });
       flyToObject(ocObj.id);
-      toast('Handed off verified Swarm result to OpenCode');
+      toast('Handed off verified Swarm result to the Coder');
     },
     copyChatOutput(key) {
       const out = chatOutputs.get(key);
@@ -36207,14 +35909,14 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
         else toast((res && res.error) || 'Could not update bug');
       } catch (e) { toast(e.message || String(e)); }
     },
-    fixBugWithOpenCode(bugId, what) {
+    fixBugWithCoder(bugId, what) {
       this.closeModal();
       applyCanvasMutation({
         action: 'delegate',
-        target: 'opencode',
+        target: 'coder',
         task: `Investigate and fix Assimilis V4 ${bugId}: ${what}. After verifying tests pass, report the root cause and fix summary so ${bugId} can be marked fixed.`,
       });
-      toast(`Dispatched ${bugId} to OpenCode`);
+      toast(`Dispatched ${bugId} to the Coder`);
     },
     listParts() {
       return {
@@ -36267,7 +35969,7 @@ parent.postMessage({__assimilis:'ready'},'*')})();`;
     // For the agent navbar's status dot: is anything working here, and does anything wait for the owner?
     status() {
       const working = state.objects.some((o) => o && (o.busy || (runStates.get(o.id) || {}).state === 'running'
-        || (o.type === 'app' && o.appId === 'opencode' && ocRuntime.has(o.id) && ocRuntime.get(o.id).busy)
+        || (o.type === 'app' && o.appId === 'coder' && o.appStatus === 'active')
         || (o.type === 'app' && o.appId === 'all-agents-in-one' && aaioRuntime.has(o.id) && aaioRuntime.get(o.id).busy)));
       const attention = state.objects.filter((o) => o && (o.pendingApproval || o.pendingClarify || o.pendingAiRun)).length;
       return { working, attention };

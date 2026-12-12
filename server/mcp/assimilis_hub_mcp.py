@@ -2,7 +2,7 @@
 """assimilis-hub: the MCP server that lets any agent hand work to any other Assimilis agent.
 
 Stdio MCP (JSON-RPC 2.0, one message per line), standard library only, so every MCP-capable agent can start it:
-OpenCode (its opencode.json), Claude Code (--mcp-config), Codex (mcp_servers), OpenMausBot, Hermes.
+Claude Code (--mcp-config), Codex (mcp_servers), OpenMausBot, Hermes.
 
 Tools: list_agents, delegate, check_run, post_note, read_notes, recall, remember (one memory for every agent),
 list_keys, get_key (the key vault). They call the Assimilis server's loopback hub door
@@ -11,7 +11,7 @@ list_keys, get_key (the key vault). They call the Assimilis server's loopback hu
 Environment:
   ASSIMILIS_HUB_URL          the door (default http://127.0.0.1:$HERMES_WEBUI_PORT/api/public/agents/hub)
   ASSIMILIS_PROVIDER_KEY     the server-local key (or ASSIMILIS_PROVIDER_KEY_FILE)
-  ASSIMILIS_HUB_AGENT        which agent this server speaks for (opencode, t3code, ...)
+  ASSIMILIS_HUB_AGENT        which agent this server speaks for (claude, codex, coder, ...)
   ASSIMILIS_HUB_PARENT_RUN   the run this agent is working on (set per run for the CLI agents), used when a call
                              gives no parent_run, so handoffs stay inside the job and its limits
 """
@@ -74,7 +74,7 @@ TOOLS = [
     {"name": "list_agents", "description": "List the Assimilis agents you can hand work to and what each is for.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "delegate",
-     "description": ("Hand a task to another Assimilis agent (hermes, opencode, t3code, opendesign, bothq, botkit, "
+     "description": ("Hand a task to another Assimilis agent (hermes, coder, opendesign, bothq, botkit, "
                      "openmausbot, chappa-v2, or 'auto'). It runs as that agent's real runtime. Returns the run; if it "
                      "has not finished within wait_seconds, call check_run later. Pass parent_run (the run you are "
                      "working on) so the handoff belongs to the same job."),

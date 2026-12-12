@@ -4,7 +4,7 @@
 What was missing: audio. The shared list's audio rows were provider names nothing here could run. This server's
 speech engine (the owner's local engine, else the Edge voices) is now an audio model that every agent can run
 through Assimilis: it says the words and answers with a link to the sound. And the two pickers that were not on the
-shared list (a TPU's model, typed by hand; OpenCode's card, with no Auto) now are.
+shared list (a TPU's model, typed by hand; OpenCode's card, since removed) now are.
 """
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from api import assimilis_provider as ap
 from api import local_tts
 from api import model_catalog as mc
 from api import model_router as mr
-from api import opencode_proxy as oc
 
 REPO = Path(__file__).resolve().parents[1]
 JS = (REPO / "static" / "assimilis-notes.js").read_text(encoding="utf-8")
@@ -57,7 +56,6 @@ def lists(monkeypatch, tmp_path):
          "hermes": "@openai-codex:gpt-5.3-codex"},
         {"provider": "openai", "providerLabel": "OpenAI", "model": "tts-1", "label": "TTS 1", "hermes": "@openai:tts-1"},
     ], {"anthropic", "openai-codex", "openai"}))
-    monkeypatch.setattr(mc, "_opencode_models", lambda: [])
     monkeypatch.setattr(mc, "_studio_models", lambda: (
         [{"id": "soul-2", "label": "Soul 2", "type": "image", "here": True}],
         [{"id": "ogai:kling-3", "label": "Kling 3", "type": "video", "provider": "Kling"}]))
@@ -109,7 +107,6 @@ def test_the_owners_local_engine_is_listed_and_named(engine):
     assert row["runs"] == {
         "speech": "speech:local",
         "assimilis": "speech:local",
-        "opencode": "assimilis-audio/speech:local",
         "openmausbot": "openai-compat-assimilis/speech:local",
     }
     assert row["local"] is True and row["here"] is True and cat["sources"]["speech"] == {"ok": True, "count": 1}
@@ -123,9 +120,6 @@ def test_every_agent_is_offered_it_through_assimilis(engine):
     mine = next(m for m in data if m["id"] == "speech:local")
     assert mine["assimilis_type"] == "audio" and mine["owned_by"] == "Local speech engine"
     assert {m["assimilis_type"] for m in data} >= {"text", "code", "image", "video", "audio"}
-    provs = oc.build_assimilis_providers(base_url="http://127.0.0.1:1/api/public/assimilis/v1", api_key="k")
-    assert "speech:local" in provs["assimilis-audio"]["models"]
-    assert set(provs) >= {"assimilis-text", "assimilis-code", "assimilis-image", "assimilis-video", "assimilis-audio"}
 
 
 def test_it_says_the_words_and_answers_with_a_link_to_the_sound(engine):
@@ -136,7 +130,7 @@ def test_it_says_the_words_and_answers_with_a_link_to_the_sound(engine):
     assert f"[Listen]({res['media_url']})" in res["text"]
     kept = Path(unquote(res["media_url"][len("api/media?path="):]))
     assert kept.read_bytes() == MP3 and kept.parent.parent == engine / "assimilis-speech"
-    assert ap.resolve_target("assimilis-audio/speech:local")["kind"] == "speech"   # OpenCode's own name for it
+    assert ap.resolve_target("assimilis-audio/speech:local")["kind"] == "speech"   # a typed name for it
     with pytest.raises(ap.ProviderError, match="Words to say are needed"):
         ap.complete_text("speech:local", [{"role": "user", "content": "   "}])
 
@@ -197,7 +191,6 @@ def test_every_picker_is_on_the_shared_list():
     for call in ("registerModelPicker('conv', sharedPicker('hermes', 'text', {",          # the chat bar
                  "return modelButtonHtml('ai-' + obj.id, sharedPicker('hermes', 'text', {",  # every AI Brain
                  "return modelButtonHtml('aaio-' + obj.id + '-' + bot.id, sharedPicker('hermes', 'text', {",  # the Bot HQ card
-                 "const picker = sharedPicker('opencode', 'code', {",                      # every OpenCode card
                  "return modelButtonHtml('tpu-' + obj.id, sharedPicker('hermes', 'text', {",  # a TPU
                  "const base = sharedPicker('hermes', t.types[0], {"):                     # the routing panel's rows
         assert call in JS, call
@@ -205,8 +198,6 @@ def test_every_picker_is_on_the_shared_list():
     assert "models (${list.length}) · via Assimilis" in JS                                # the studio card: the other types
     # A TPU's model was a box to type a name into.
     assert 'placeholder="default model" onchange="AssimilisWorld.tpuSet(' not in JS
-    # OpenCode's card offers Auto as Assimilis's own model for it.
-    assert "{ id: 'assimilis-text/auto', label: 'Auto'" in JS
     # Nothing is greyed: a model another agent owns runs through Assimilis.
     assert "disabled: false" in JS and "<option disabled>" not in BOTHQ
 

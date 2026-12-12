@@ -18,7 +18,6 @@ import pytest
 from api import assimilis_provider as ap
 from api import model_catalog as mc
 from api import model_router as mr
-from api import opencode_proxy as oc
 
 REPO = Path(__file__).resolve().parents[1]
 ROUTES = (REPO / "api" / "routes.py").read_text(encoding="utf-8")
@@ -51,8 +50,6 @@ def world(monkeypatch, tmp_path):
     monkeypatch.setattr(mc, "_assimilis_models", lambda: (
         [{"provider": p, "providerLabel": pl, "model": m, "label": lab, "hermes": f"@{p}:{m}"} for p, pl, m, lab in LLM],
         {p for p, _, _, _ in LLM}))
-    monkeypatch.setattr(mc, "_opencode_models", lambda: [
-        {"oc": "opencode", "ocLabel": "OpenCode Zen", "model": "big-pickle", "label": "Big Pickle", "hint": None}])
     monkeypatch.setattr(mc, "_studio_models", lambda: (
         [{"id": "soul-2", "label": "Soul 2", "type": "image", "here": True},
          {"id": "far-away", "label": "Far Away", "type": "image", "here": False},
@@ -237,7 +234,7 @@ def test_a_named_task_skips_the_guess(world):
 def test_the_provider_runs_auto_through_the_router(world, monkeypatch):
     ran = []
     monkeypatch.setattr(ap, "_run_hermes_inprocess",
-                        lambda model, messages, system_prompt="": ran.append(("hermes", model)) or {"text": "ok", "model": model})
+                        lambda model, messages, system_prompt="", **_kw: ran.append(("hermes", model)) or {"text": "ok", "model": model})
     monkeypatch.setattr(ap, "_run_studio",
                         lambda model, kind, prompt: ran.append(("studio", model, kind)) or {"text": "![x](u)", "model": model})
 
@@ -268,7 +265,7 @@ def test_auto_with_no_default_in_the_list_runs_the_settings_model(world, monkeyp
     monkeypatch.setattr(cfg, "get_effective_default_model", lambda *a, **k: "not-listed")
     ran = []
     monkeypatch.setattr(ap, "_run_hermes_inprocess",
-                        lambda model, messages, system_prompt="": ran.append(model) or {"text": "ok", "model": model})
+                        lambda model, messages, system_prompt="", **_kw: ran.append(model) or {"text": "ok", "model": model})
     res = ap.complete_text("auto", [{"role": "user", "content": "what is for dinner?"}])
     assert ran == [""] and res["routed"]["task"] == "general"
 
@@ -290,7 +287,7 @@ class _Handler:
 def test_the_openai_endpoint_lists_auto_and_says_which_model_answered(world, monkeypatch, tmp_path):
     monkeypatch.setattr(ap, "_state_dir", lambda: tmp_path)
     monkeypatch.delenv("ASSIMILIS_PROVIDER_KEY", raising=False)
-    monkeypatch.setattr(ap, "_run_hermes_inprocess", lambda model, messages, system_prompt="": {"text": "done", "model": model})
+    monkeypatch.setattr(ap, "_run_hermes_inprocess", lambda model, messages, system_prompt="", **_kw: {"text": "done", "model": model})
     ids = [m["id"] for m in ap.list_openai_models(force=True)["data"]]
     assert ids[0] == "auto" and ids.count("auto") == 1 and "@anthropic:claude-opus-4-6" in ids
 
@@ -303,14 +300,6 @@ def test_the_openai_endpoint_lists_auto_and_says_which_model_answered(world, mon
     h = _Handler({"Authorization": "Bearer " + ap.key()})
     ap.handle_http("POST", "chat/completions", h, {"model": "@anthropic:claude-opus-4-6", "messages": [{"role": "user", "content": "hi"}]})
     assert "assimilis_routed" not in json.loads(h.wfile.getvalue())
-
-
-def test_opencode_is_offered_auto_in_its_text_block(world, monkeypatch, tmp_path):
-    monkeypatch.setattr(ap, "_state_dir", lambda: tmp_path)
-    provs = oc.build_assimilis_providers(base_url="http://127.0.0.1:1/api/public/assimilis/v1", api_key="k")
-    assert list(provs["assimilis-text"]["models"])[0] == "auto"
-    assert "@anthropic:claude-sonnet-4-6" in provs["assimilis-text"]["models"]
-    assert "auto" not in provs["assimilis-image"]["models"]
 
 
 def test_the_routes_use_the_router_and_nothing_else_decides():

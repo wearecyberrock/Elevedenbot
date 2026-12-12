@@ -15510,101 +15510,6 @@ def _assimilis_home(parsed) -> str:
     return "world" if header == "x-assimilis-owner" else "classic"
 
 
-_OPENCODE_HOST_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
-
-
-# The real apps that live on their own port of this host (owner, 2026-11-21: "use the actual GUI"; no Docker):
-# Assimilis V2: only active loopback-bridged apps stay here (heavy V1 enterprise apps were retired).
-REAL_APP_PORTS = {
-    "opencode": 8443,
-}
-
-
-def _real_app_url(handler, app: str) -> str:
-    """Where a real app's own GUI answers: ASSIMILIS_<APP>_FULL_URL, else https://<this host>:<its port>/."""
-    configured = os.getenv(f"ASSIMILIS_{app.upper()}_FULL_URL", "").strip()
-    if configured:
-        return configured if re.fullmatch(r"https?://[A-Za-z0-9.-]+(?::\d{1,5})?/?", configured) else ""
-    host = str((handler.headers.get("Host") if getattr(handler, "headers", None) else "") or "").split(":")[0]
-    if not _OPENCODE_HOST_RE.fullmatch(host) or host in ("localhost", "127.0.0.1"):
-        return ""
-    return "https://" + host + ":" + str(REAL_APP_PORTS[app]) + "/"
-
-
-def _real_app_urls(handler) -> dict:
-    return {app: _real_app_url(handler, app) for app in REAL_APP_PORTS}
-
-
-# Where each real app answers on this machine (its own front door: a socket that starts it on demand, or its server).
-REAL_APP_LOCAL = {
-    "opencode": 7458,
-}
-
-
-def _real_app_up(app: str) -> bool:
-    """Is the real app installed and answering here? A loopback connect, so a browser's own rules never decide it."""
-    import socket
-    try:
-        port = int(os.getenv(f"ASSIMILIS_{app.upper()}_LOCAL_PORT", REAL_APP_LOCAL[app]))
-    except ValueError:
-        return False
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.4):
-            pass
-    except OSError:
-        return False
-    # For apps served on their own nginx TLS port (8443-8458), verify that port is also listening so an unrelated
-    # local service (e.g. another app on :3000 when Chatwoot :8445 is not installed) never produces a broken tab.
-    pub_port = REAL_APP_PORTS.get(app)
-    if pub_port and not os.getenv(f"ASSIMILIS_{app.upper()}_FULL_URL", "").strip():
-        try:
-            with socket.create_connection(("127.0.0.1", pub_port), timeout=0.4):
-                pass
-        except OSError:
-            return False
-    return True
-
-
-_OC_KEYS_SHARED_AT = [0.0]
-
-
-def _share_keys_with_opencode_soon() -> None:
-    """Every agent sees every model (DAOP2 step 3), in OpenCode's own GUI too: while OpenCode runs, it is given the
-    provider keys Assimilis has, so its own model picker lists those providers (grouped by provider, as OpenCode
-    does). At most every 10 minutes, in the background; keys added later in Settings reach it the same way."""
-    import threading
-    import time as _time
-    if _time.time() - _OC_KEYS_SHARED_AT[0] < 600:
-        return
-    _OC_KEYS_SHARED_AT[0] = _time.time()
-
-    def run():
-        try:
-            from api import opencode_proxy
-            opencode_proxy.share_keys()
-        except Exception:
-            _OC_KEYS_SHARED_AT[0] = 0.0                    # try again on the next check
-    threading.Thread(target=run, name="opencode-share-keys", daemon=True).start()
-
-
-def _real_apps_status(handler) -> dict:
-    urls = _real_app_urls(handler)
-    out = {app: {"url": urls[app], "up": bool(urls[app]) and _real_app_up(app)} for app in REAL_APP_PORTS}
-    if not out.get("opencode", {}).get("up"):
-        from api import opencode_proxy
-        if opencode_proxy._tcp_listening(opencode_proxy.HOST, opencode_proxy.PORT, timeout=0.4):
-            out["opencode"] = {"url": "/opencode/", "up": True}
-    out["openproject"] = {"url": "/openproject/", "up": _real_app_up("openproject")}
-    if out.get("opencode", {}).get("up"):
-        _share_keys_with_opencode_soon()
-    return out
-
-
-def _opencode_full_url(handler) -> str:
-    """Where OpenCode's full web app answers: ASSIMILIS_OPENCODE_FULL_URL, else https://<this host>:8443/."""
-    return _real_app_url(handler, "opencode")
-
-
 _WORLD_STATIC_VER_RE = re.compile(r"\?v=0\.50\.\d+")
 
 
@@ -15668,16 +15573,6 @@ def _serve_world_home(handler, page: str = "notes.html"):
                 json.dumps(runtime_info).replace("<", "\\u003c"),
             )
         )
-        # The real apps on their own ports (OpenCode, ERPNext + HRMS, Chatwoot, Superset): the bar's tabs and the
-        # World's objects open their actual GUI, so these two pages may frame exactly those origins.
-        apps = _real_app_urls(handler)
-        origins = [u.rstrip("/") for u in apps.values() if u]
-        if origins:
-            handler._csp_extra_frame_src_preset = origins
-        config += ("<script>window.__ASSIMILIS_APPS__=%s;</script>" % json.dumps(apps).replace("<", "\\u003c"))
-        if page == "shell":
-            config += ("<script>window.__ASSIMILIS_SHELL__={opencodeUrl:%s};</script>"
-                       % json.dumps(apps["opencode"]).replace("<", "\\u003c"))
         # A real <base> before any asset, so the browser's preloader fetches static/... (behind nginx
         # /assimilis/static/) instead of guessing from "/" first; the page's own base script then agrees.
         html = html.replace("<head>", '<head>\n  <base href="static/">\n  ' + config, 1)
@@ -16529,17 +16424,6 @@ def handle_get(handler, parsed) -> bool:
         from api.open_higgsfield import proxy as ohf_proxy
         if ohf_proxy.enabled():
             return ohf_proxy.handle(handler, handler.command, parsed=parsed)
-    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
-        # Assimilis V2 Stage 2.1: full OpenCode web app behind Assimilis's one login (VPS & Desktop).
-        from api import opencode_proxy
-        return opencode_proxy.proxy_http(handler, handler.command, parsed)
-    if parsed.path == "/api/t3code/status":
-        from api import t3code_proxy
-        return j(handler, t3code_proxy.status())
-    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
-        # Assimilis V2: full T3 Code workspace behind Assimilis's one login (VPS & Desktop).
-        from api import t3code_proxy
-        return t3code_proxy.proxy_http(handler, handler.command, parsed)
     if parsed.path == "/api/openmausbot/status":
         from api import openmausbot_proxy
         return j(handler, openmausbot_proxy.status())
@@ -16868,7 +16752,7 @@ def handle_get(handler, parsed) -> bool:
     if parsed.path in ("/session/manifest.json", "/session/manifest.webmanifest"):
         return _serve_manifest(handler)
 
-    # The home page is the agent navbar (DAOP2, owner 2026-11-20): Assimilis, Canvas, Bot HQ, OpenCode, ... each in
+    # The home page is the agent navbar (DAOP2, owner 2026-11-20): Assimilis, Canvas, Bot HQ, ... each in
     # its own tab. The Canvas tab frames /world, the Assimilis World as it was (and /classic points there).
     if parsed.path in ("/world", "/classic"):
         return _serve_world_home(handler)
@@ -17691,8 +17575,8 @@ def handle_get(handler, parsed) -> bool:
                 left -= len(chunk)
         return True
     if parsed.path == "/api/world/real-apps":
-        # Which real apps (their actual GUI) are installed and answering, and where (Actual GUI rule, 2026-11-21).
-        return j(handler, {"apps": _real_apps_status(handler)})
+        # No app runs on its own port any more (OpenCode, the last one, was removed 2026-12-12); older pages still ask.
+        return j(handler, {"apps": {}})
 
     if parsed.path == "/api/world/bridge/status":
         # Unified Backend Control Bridge status across all real apps (health, provider wiring, auto-auth readiness).
@@ -18500,21 +18384,6 @@ def handle_get(handler, parsed) -> bool:
         from api import quantgent_proxy
         view = parse_qs(parsed.query).get("view", [""])[0]
         return j(handler, quantgent_proxy.get_status("card" if view == "card" else ""))
-
-    if parsed.path == "/api/opencode/events":
-        # Assimilis Code: OpenCode's live events (permission requests, message parts) for the World's code object.
-        from api import opencode_proxy
-        handler.send_response(200)
-        handler.send_header("Content-Type", "text/event-stream; charset=utf-8")
-        handler.send_header("Cache-Control", "no-cache")
-        handler.send_header("X-Accel-Buffering", "no")
-        handler.send_header("Connection", "close")
-        end_sse_headers(handler)
-        try:
-            opencode_proxy.stream_events(handler.wfile.write, flush=handler.wfile.flush)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
-        return True
 
     if parsed.path == "/api/assimilis/agent-reach/overview":
         from api import agent_reach_api
@@ -19385,24 +19254,6 @@ def handle_post(handler, parsed) -> bool:
             diag.finish()
         return proxy_result
 
-    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
-        # Assimilis V2 Stage 2.1: full OpenCode web app POSTs behind Assimilis's one login + CSRF.
-        from api import opencode_proxy
-        try:
-            return opencode_proxy.proxy_http(handler, "POST", parsed)
-        finally:
-            if diag:
-                diag.finish()
-
-    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
-        # Assimilis V2: full T3 Code workspace POSTs behind Assimilis's one login + CSRF.
-        from api import t3code_proxy
-        try:
-            return t3code_proxy.proxy_http(handler, "POST", parsed)
-        finally:
-            if diag:
-                diag.finish()
-
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         # Assimilis V2: full OpenMausBot web app POSTs behind Assimilis's one login + CSRF.
         from api import openmausbot_proxy
@@ -19759,16 +19610,7 @@ def handle_post(handler, parsed) -> bool:
         payload, status = agent_models.handle(body)
         if status == 200 and isinstance(body, dict):
             ag = str(body.get("agent") or "")
-            if ag == "opencode":
-                try:
-                    from api import opencode_proxy
-                    payload["opencode_applied"] = opencode_proxy.apply_core_model(
-                        model=str(body.get("model") or ""),
-                        provider=str(body.get("provider") or ""),
-                    )
-                except Exception as exc:
-                    payload["opencode_applied"] = {"live_patched": False, "error": str(exc)[:200]}
-            elif ag == "openmausbot":
+            if ag == "openmausbot":
                 try:
                     from api import openmausbot_proxy
                     payload["openmausbot_applied"] = openmausbot_proxy.apply_core_model(
@@ -19790,7 +19632,7 @@ def handle_post(handler, parsed) -> bool:
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegate":
-        # Assimilis V2: universal task delegation to any agent (OpenMausBot, OpenCode, Open Design, Bot HQ, etc.).
+        # Assimilis V2: universal task delegation to any agent (OpenMausBot, the coding CLIs, Open Design, Bot HQ, etc.).
         from api import agent_delegation
 
         b = body if isinstance(body, dict) else {}
@@ -19972,7 +19814,7 @@ def handle_post(handler, parsed) -> bool:
         return j(handler, payload, status=status)
 
     if parsed.path == "/api/agents/delegation/event":
-        # Assimilis V2: live delegation telemetry bridge for any Assimilis chat (Canvas AI, OpenCode, Bot HQ, etc.).
+        # Assimilis V2: live delegation telemetry bridge for any Assimilis chat (Canvas AI, the coding CLIs, Bot HQ, etc.).
         from api import agent_delegation
 
         b = body if isinstance(body, dict) else {}
@@ -22266,7 +22108,7 @@ def handle_post(handler, parsed) -> bool:
             has_audio=body.get("has_audio") is True))
 
     if parsed.path == "/api/world/models/complete":
-        # Run any model from GET /api/models/all (including studio image/video or OpenCode-only models) via Assimilis.
+        # Run any model from GET /api/models/all (including studio image/video models) via Assimilis.
         from api import assimilis_provider
         model_id = str(body.get("model") or "").strip()
         messages = body.get("messages")
@@ -22282,25 +22124,6 @@ def handle_post(handler, parsed) -> bool:
             return j(handler, {"ok": False, "error": exc.message}, status=exc.status)
         except Exception as exc:
             return j(handler, {"ok": False, "error": str(exc)[:300]}, status=500)
-
-    if parsed.path == "/api/opencode/share-keys":
-        # Assimilis Code: hand OpenCode the provider keys Assimilis already has (server to server).
-        from api import opencode_proxy
-        status, data = opencode_proxy.share_keys()
-        return j(handler, data, status=status)
-
-    if parsed.path == "/api/opencode/assimilis-model":
-        from api import opencode_proxy
-        return j(handler, opencode_proxy.assimilis_model())
-
-    if parsed.path == "/api/opencode/call":
-        # Assimilis Code: one allow-listed OpenCode request from the World (no subdomain, no second sign-in).
-        from api import opencode_proxy
-        try:
-            status, data = opencode_proxy.call(body.get("method", "GET"), body.get("path", ""), body.get("body"), body.get("query"))
-        except opencode_proxy.OpenCodeError as exc:
-            return bad(handler, str(exc), 400)
-        return j(handler, {"status": status, "data": data}, status=200 if status < 500 else 502)
 
     if parsed.path in tuple("/api/assimilis/quantgent/control/" + act for act in ("start", "stop", "kill")):
         from api import quantgent_proxy
@@ -23928,12 +23751,6 @@ def handle_patch(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
-    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
-        from api import opencode_proxy
-        return opencode_proxy.proxy_http(handler, "PATCH", parsed)
-    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
-        from api import t3code_proxy
-        return t3code_proxy.proxy_http(handler, "PATCH", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "PATCH", parsed)
@@ -23983,12 +23800,6 @@ def handle_delete(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
-    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
-        from api import opencode_proxy
-        return opencode_proxy.proxy_http(handler, "DELETE", parsed)
-    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
-        from api import t3code_proxy
-        return t3code_proxy.proxy_http(handler, "DELETE", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "DELETE", parsed)
@@ -24046,12 +23857,6 @@ def handle_put(handler, parsed) -> bool:
     )
     if proxy_result is not False:
         return proxy_result
-    if parsed.path == "/opencode" or parsed.path.startswith("/opencode/"):
-        from api import opencode_proxy
-        return opencode_proxy.proxy_http(handler, "PUT", parsed)
-    if parsed.path == "/t3code" or parsed.path.startswith("/t3code/"):
-        from api import t3code_proxy
-        return t3code_proxy.proxy_http(handler, "PUT", parsed)
     if parsed.path == "/mausbot" or parsed.path.startswith("/mausbot/"):
         from api import openmausbot_proxy
         return openmausbot_proxy.proxy_http(handler, "PUT", parsed)

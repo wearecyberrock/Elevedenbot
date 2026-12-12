@@ -3,7 +3,7 @@
 What it holds:
 * **Keys:** API keys, tokens and passwords, by name (OPENAI_API_KEY, ELEVENLABS_API_KEY, GITHUB_TOKEN, ...).
 * **MCP servers:** the owner adds a server once and every agent gets it: Hermes (config.yaml ``mcp_servers``),
-  OpenCode (opencode.json ``mcp``), OpenMausBot (config.json ``mcpServers``), and every Claude Code / Codex run.
+  OpenMausBot (config.json ``mcpServers``), and every Claude Code / Codex run.
 
 Encryption and storage:
 * The vault file (<STATE_DIR>/key_vault/vault.enc) is encrypted with Fernet (AES-128-CBC + HMAC-SHA256,
@@ -273,11 +273,6 @@ def remove_mcp_server(name: str, *, caller: str = "owner") -> bool:
 def apply_mcp_everywhere() -> dict[str, str]:
     """Give the owner's MCP servers to every agent that keeps its own config (best effort; reports what happened)."""
     done: dict[str, str] = {}
-    try:
-        from api import opencode_proxy
-        done["opencode"] = "ok" if opencode_proxy.write_runtime_opencode_config() else "no config path"
-    except Exception as exc:
-        done["opencode"] = f"skipped: {type(exc).__name__}"
     try:
         from api import openmausbot_proxy
         openmausbot_proxy._seed_config_before_boot()

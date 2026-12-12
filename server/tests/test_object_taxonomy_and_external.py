@@ -28,7 +28,7 @@ def test_four_pillar_taxonomy_strictly_separates_agents_tools_systems_and_extern
     system_ids = {s["id"] for s in reg["systems"]}
 
     # Exactly 8 real autonomous agents (Chappa moved out as a separate external product)
-    assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
+    assert agent_ids == {"hermes", "coder", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
     # Tools are built-in utilities, NEVER agents (Carmic & Open Higgsfield retired to external repos)
     assert {"voicestudio", "openwhispr", "cap", "agent-reach"} == tool_ids
     # Systems are OS centers/modes (Wha Gwan, Memory, HES, UWI, Hermes WebUI, Hermes TUI), NEVER agents
@@ -123,8 +123,8 @@ def test_frontend_four_pillar_wiring_and_tools_json():
     assert by_id["wahgwan"]["category"] == "system"
     assert by_id["carmic"]["category"] == "tool"
     assert by_id["higgsfield"]["category"] == "tool"
-    assert by_id["opencode"]["category"] == "agent"
-    assert by_id["t3code"]["category"] == "agent"
+    assert by_id["coder"]["category"] == "agent"
+    assert "opencode" not in by_id and "t3code" not in by_id                   # removed (owner decision 2026-12-12)
 
     assert "id: 'external', label: 'External'" in core_js
     assert "['external', 'External']" in cmd_js
@@ -136,7 +136,7 @@ def test_frontend_four_pillar_wiring_and_tools_json():
     assert "case 'external':    return buildExternalBodyHtml(obj);" in notes_js
     assert "chappa" not in deleg_js.split("FALLBACK_AGENTS", 1)[1].split("];", 1)[0]
     # Sidebar groups separate spawned Agent, Tool, System, and External objects cleanly
-    assert "const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'opencode', 't3code', 'opendesign']);" in notes_js
+    assert "const AGENT_APP_IDS = new Set(['openmausbot', 'botkit', 'all-agents-in-one', 'coder', 'opendesign']);" in notes_js
     assert "groupId: (extra && extra.groupId) || canonicalGroupForObject(type, extra)," in notes_js
     assert "{ id: 'grp-ai',           name: 'Agents'," in notes_js
     assert "{ id: 'grp-os',           name: 'System'," in notes_js

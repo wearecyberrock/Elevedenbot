@@ -2,7 +2,7 @@
  *
  * One bar across the top; each tab is one agent or app in its own full GUI, in its own frame. A frame loads the first
  * time its tab opens and then stays alive, so switching tabs never resets what you were doing. The Canvas tab is the
- * Assimilis World as it was; the agents the World draws itself (the Assimilis Core, OpenCode, Higgsfield's studio,
+ * Assimilis World as it was; the agents the World draws itself (the Assimilis Core, the Coder, Higgsfield's studio,
  * Quantgent) open as a "solo" World: their own instance on their own canvas, never the one on your main canvas.
  * Hermes is the engine under all of it and has no tab.
  */
@@ -48,8 +48,6 @@
   //   solo: the World draws this one itself (the Assimilis Core): a solo World, its own instance (SOLO_SPECS).
   //   builtIn / builtInPage: if no full app answers, the tab says so and offers this built-in version (a solo World, or
   //   an Assimilis page), never by itself (AGENTS.md, Actual GUI rule, 2026-11-21).
-  const CFG = window.__ASSIMILIS_SHELL__ || {};
-  const OPENCODE_FULL = (typeof CFG.opencodeUrl === 'string' && CFG.opencodeUrl && !/:8443\/?$/.test(CFG.opencodeUrl)) ? CFG.opencodeUrl : '/opencode/';
   // The real apps on their own ports of this host (deployment/assimilis-real-apps), as the server worked them out.
   const APPS = window.__ASSIMILIS_APPS__ || {};
   const real = (app, path) => (typeof APPS[app] === 'string' && APPS[app] ? [APPS[app].replace(/\/$/, '') + path] : []);
@@ -58,8 +56,7 @@
     { id: 'canvas',      label: 'Canvas',       icon: 'grid',    world: true },
     { id: 'memory',      label: 'Memory',       icon: 'memory',  solo: 'memory' },
     { id: 'bothq',       label: 'Bot HQ',       icon: 'users',   full: [ROOT + 'bothq'] },
-    { id: 'opencode',    label: 'OpenCode',     icon: 'code',    full: [OPENCODE_FULL], builtIn: 'opencode' },
-    { id: 't3code',      label: 'T3 Code',      icon: 'code',    full: ['/t3code/'] },
+    { id: 'coder',       label: 'Coder',        icon: 'code',    solo: 'coder' },
     { id: 'opendesign',  label: 'Open Design',  icon: 'brush',   full: ['/design/'] },
     { id: 'higgsfield',  label: 'Higgsfield',   icon: 'film',    full: ['/higgsfield'] },   // external app: no built-in World
     { id: 'openmausbot', label: 'OpenMausBot',  icon: 'users',   full: ['/mausbot/'] },

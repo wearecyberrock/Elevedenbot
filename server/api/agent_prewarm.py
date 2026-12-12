@@ -2,7 +2,7 @@
 
 Keeps VPS deployments unaffected (systemd sockets handle activation when no desktop
 auto-spawn is needed), while ensuring on Desktop / source-folder runs that
-OpenCode, OpenMausBot, T3 Code, Open Design, and Hermes WebUI are already warm
+OpenMausBot, Open Design, and Hermes WebUI are already warm
 and listening out of the box when Assimilis World opens.
 """
 from __future__ import annotations
@@ -43,20 +43,10 @@ def prewarm_all_agents() -> dict[str, str]:
     """Warm every built bundled agent server concurrently and return status summary."""
     results: dict[str, str] = {}
 
-    def _warm_opencode() -> tuple[str, str]:
-        from api import opencode_proxy
-        ok = opencode_proxy.ensure_local_server()
-        return "opencode", ("ready" if ok else "unavailable")
-
     def _warm_openmausbot() -> tuple[str, str]:
         from api import openmausbot_proxy
         ok, reason = openmausbot_proxy.ensure_local_server()
         return "openmausbot", ("ready" if ok else reason)
-
-    def _warm_t3code() -> tuple[str, str]:
-        from api import t3code_proxy
-        ok, reason = t3code_proxy.ensure_local_server()
-        return "t3code", ("ready" if ok else reason)
 
     def _warm_opendesign() -> tuple[str, str]:
         from api import opendesign_proxy
@@ -69,9 +59,7 @@ def prewarm_all_agents() -> dict[str, str]:
         return "hermes-ui", ("ready" if ok else reason)
 
     tasks = (
-        ("opencode", _warm_opencode),
         ("openmausbot", _warm_openmausbot),
-        ("t3code", _warm_t3code),
         ("opendesign", _warm_opendesign),
         ("hermes-ui", _warm_hermes_ui),
     )
@@ -122,10 +110,8 @@ def start_prewarm_thread() -> bool:
 def stop_all_spawned() -> None:
     """Stop any auto-spawned bundled agent child processes cleanly on server shutdown."""
     for mod_name, fn_name in (
-        ("api.opencode_proxy", "_cleanup_local_proc"),
         ("api.openmausbot_proxy", "_cleanup_proc"),
         ("api.opendesign_proxy", "_stop_spawned"),
-        ("api.t3code_proxy", "_stop_spawned"),
         ("api.hermes_webui_proxy", "_cleanup_proc"),
     ):
         try:

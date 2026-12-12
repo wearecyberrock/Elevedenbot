@@ -143,7 +143,7 @@ def submit(path: str, body) -> dict:
 
 
 def submit_assimilis(body) -> dict:
-    """Run any non-Higgsfield model (Text, Code, Audio, Embedding, OpenCode, or Open Generative AI)
+    """Run any non-Higgsfield model (Text, Code, Audio, Embedding, or Open Generative AI)
     picked inside Open Higgsfield's real GUI through Assimilis."""
     from api import assimilis_provider, world_studio
 
@@ -174,7 +174,7 @@ def submit_assimilis(body) -> dict:
         return {"request_id": rid, "status": "queued", "status_url": f"/requests/{rid}/status",
                 "cancel_url": f"/requests/{rid}/cancel"}
 
-    # Text / Code / Audio / Embedding / OpenCode model -> answer in text via Assimilis.
+    # Text / Code / Audio / Embedding model -> answer in text via Assimilis.
     rid = "req-" + uuid.uuid4().hex[:16]
     entry = {"jobs": [], "kind": "text", "at": time.time(), "state": "in_progress", "model": model_id,
              "text": "", "error": ""}

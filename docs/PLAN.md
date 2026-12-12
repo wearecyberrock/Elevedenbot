@@ -455,16 +455,30 @@ The first is Agentsar's client-delivery workspace (intake, SRS, proposal, build,
 - [ ] The Library: a screen listing packs, their records (clients) and settings, with install and update.
 - [ ] More packs, and packs from the Agentsar store (signed, with the same `pack.json`).
 
+## V3 refine (owner's order, 2026-12-12)
+
+V4 was a regression; V3 (this repo) is refined instead. Remove what the ICM paper calls useless (redundant
+orchestration layers, duplicate code), keep every small free tool (UWI Academic, Cap, OpenWhispr, Agent Reach,
+VoiceStudio, Hermes UI/TUI) and Bot Kit.
+
+- [x] Remove OpenCode and T3 Code. One `coder` agent runs the coding CLI already on the machine (Claude Code, Codex,
+      else the Antigravity CLI); `opencode` / `t3code` stay as aliases so saved work still runs. `deploy.sh` disables
+      the old `assimilis-code` / `assimilis-t3code` units on the next deploy.
+- [ ] Remove Open Design the same way.
+- [ ] ICM improvements from the paper in `icm_workbench.py`.
+- [ ] Code cleanup: dead code and duplicate orchestration.
+- [ ] Set up on the owner's Windows desktop.
+
 ## Later (one at a time, each polished first)
 Carmic as optional/agent-driven studio, UWI Academic, Agent Reach. (Quantgent, Vigil AI SOC, and Chappa moved out as separate external products in the Assimilis ecosystem, connectible via External Object / MCP / API, 2026-11-26 / 2026-11-29.)
 
 ## Waiting on Shakir
-- **Real T3 Code on the VPS (your Claude and ChatGPT plans):** as root on the VPS, run each of these once:
+- **Coding CLIs for the Coder on the VPS (your Claude and ChatGPT plans):** as root on the VPS, run each of these once:
   - `npm i -g @anthropic-ai/claude-code @openai/codex`
   - `claude` (sign in with your Claude account)
   - `codex login` (sign in with ChatGPT)
 
-  Until then, T3 Code answers "Claude Code is not installed" instead of pretending.
+  Until then, the Coder answers "no coding CLI could run here" instead of pretending.
 - **Deploy 2026-11-26 audit fixes on the VPS:** Run `bash /opt/assimilis/deploy/vps/deploy.sh` as root on the VPS (which pulls `main`, syncs the updated `assimilis-code.service` `WorkingDirectory=/opt/assimilis`, and restarts `assimilis-webui.service` & `assimilis-code.service`), and remove or replace the invalid `ANTHROPIC_API_KEY` in `/root/.hermes/.env` if Anthropic models are desired (auto-routing now fails over cleanly to Google Antigravity OAuth either way).
 - Model keys / Antigravity sign-in on the desktop (first run of the desktop app).
 - GitHub Actions billing (Settings > Billing & plans), so the Windows and Mac installers can build.

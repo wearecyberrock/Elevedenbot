@@ -47,9 +47,6 @@ PREBUILT_OUTPUT_PATHS: tuple[str, ...] = (
     "hermes-agent/hermes_cli/web_dist",
     "components/opendesign/apps/daemon/dist",
     "components/opendesign/apps/web/out",
-    "components/t3code/apps/server/dist",
-    "components/t3code/apps/web/dist",
-    "components/opencode/bin",
 )
 
 # Runtime-required node_modules for unbundled Node daemons (opendesign)
@@ -80,11 +77,6 @@ PORTABLE_SKIP_DIR_PREFIXES: tuple[str, ...] = (
     "components/botkit/node_modules",
     "components/openmausbot/node_modules",
     "components/openmausbot/.vite",
-    "components/opencode/node_modules",
-    "components/opencode/packages/opencode/node_modules",
-    "components/t3code/node_modules",
-    "components/t3code/apps/web/node_modules",
-    "components/t3code/apps/server/node_modules",
     "hermes-agent/node_modules",
     "hermes-agent/web/node_modules",
     "hermes-agent/apps/shared/node_modules",
@@ -140,23 +132,23 @@ EXPORT_README = """ASSIMILIS 3 — ZERO-REBUILD PORTABLE PACKAGE
 ===========================================
 
 This package includes the full editable Assimilis source folder PLUS all
-prebuilt bundled agents (Bot Kit, OpenMausBot, Hermes WebUI, Open Design,
-T3 Code, OpenCode) and `.assimilis-prebuilt-manifest.json`.
+prebuilt bundled agents (Bot Kit, OpenMausBot, Hermes WebUI, Open Design)
+and `.assimilis-prebuilt-manifest.json`.
 
 QUICK START ON A NEW WINDOWS PC
 -------------------------------
 1. Extract this folder anywhere (e.g., C:\\Users\\<you>\\Desktop\\Assimilis).
 2. Double-click `Assimilis App.vbs` (or run `start.bat` / `start.ps1`).
    - First launch sets up the local Python `.venv` and `./data/` folder only.
-   - All 6 bundled agents are ALREADY prebuilt and verified by
+   - All bundled agents are ALREADY prebuilt and verified by
      `.assimilis-prebuilt-manifest.json` — ZERO agent rebuilding required.
 3. Open Settings -> Providers to sign in to Google (Antigravity), Codex, or
    enter your API keys (saved locally in `./data/`, never in the export).
 
 MAC / LINUX
 -----------
-Run `./start.sh`. Platform-agnostic web/Node bundles are reused immediately;
-only OS-native binaries (like `opencode`) auto-fetch for your OS.
+Run `./start.sh`. The web/Node bundles are platform-agnostic and are reused
+immediately.
 
 TIP: PREBUILT PACK FOR FRESH GIT CLONES
 ---------------------------------------

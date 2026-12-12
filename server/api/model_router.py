@@ -11,7 +11,7 @@ This file is the one place that decides. A caller that says "auto" (or "auto:<ta
 
 Who asks it: GET/POST /api/models/routing and POST /api/models/route (the World's pickers and the routing panel),
 /api/chat/start, and api.assimilis_provider (/api/world/models/complete and /api/public/assimilis/v1, which is what
-OpenCode, Open Higgsfield, Open Design and the other agents call).
+Open Higgsfield, Open Design and the other agents call).
 
 The owner's choices are kept in <STATE_DIR>/model-routing.json (mode 0600), so they survive a restart. Pairing a
 steady tool-calling model with a local worker (plan section 4, item 4) is two choices here: "general" is the model
@@ -266,10 +266,7 @@ def _via(entry: dict) -> str | None:
     runs = entry.get("runs") or {}
     t = entry.get("type")
     if t in ("text", "code"):
-        if runs.get("hermes"):
-            return "chat"
-        oc = str(runs.get("opencode") or "")
-        return "complete" if oc and not oc.startswith("assimilis") else None
+        return "chat" if runs.get("hermes") else None
     if t in ("image", "video"):
         return "complete" if runs.get("studio") else None
     if t == "audio":

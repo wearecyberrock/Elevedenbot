@@ -144,19 +144,12 @@ def build_desktop_env(repo_root: Path, base_env: dict[str, str] | None = None, *
     })
 
     # Wire built in-repo agents automatically when present
-    exe = "opencode.exe" if os.name == "nt" else "opencode"
-    oc_bin = repo_root / "components" / "opencode" / "bin" / exe
-    if oc_bin.is_file():
-        env.setdefault("ASSIMILIS_CODE_BIN", str(oc_bin))
     omb_dir = repo_root / "components" / "openmausbot"
     if (omb_dir / "dist-server" / "index.js").is_file():
         env.setdefault("ASSIMILIS_MAUSBOT_DIR", str(omb_dir))
     od_dir = repo_root / "components" / "opendesign"
     if (od_dir / "apps" / "daemon" / "dist" / "cli.js").is_file():
         env.setdefault("ASSIMILIS_OPENDESIGN_HOME", str(od_dir))
-    t3_entry = repo_root / "components" / "t3code" / "apps" / "server" / "dist" / "bin.mjs"
-    if t3_entry.is_file():
-        env.setdefault("ASSIMILIS_T3CODE_ENTRY", str(t3_entry))
     return env
 
 

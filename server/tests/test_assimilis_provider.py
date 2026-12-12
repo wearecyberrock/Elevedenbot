@@ -3,10 +3,8 @@
 Covers:
 1. Assimilis loopback OpenAI-compatible provider (/api/public/assimilis/v1/models & /chat/completions,
    both JSON and SSE streaming, Bearer key auth, subscription models like Antigravity & Codex,
-   studio image/video models, OpenCode-only models, gateway probe).
-2. OpenCode custom provider sync (grouped by type: assimilis-text, assimilis-code, assimilis-image, etc.,
-   runtime opencode.json mode 0600, subscription model mapping, no feedback loop in model_catalog).
-3. Open Higgsfield platform backend (GET /models shared catalog, POST /assimilis/run text answers)
+   studio image/video models, gateway probe); an old "opencode:" model id runs in Hermes.
+2. Open Higgsfield platform backend (GET /models shared catalog, POST /assimilis/run text answers)
    + world_studio text runs + install-time patch-shared-models.py on a scratch copy of components/open-higgsfield.
 """
 from __future__ import annotations
@@ -23,7 +21,6 @@ import pytest
 
 from api import assimilis_provider as ap
 from api import model_catalog as mc
-from api import opencode_proxy as oc
 from api import world_studio as ws
 from api.open_higgsfield import platform as ohf_platform
 
@@ -60,9 +57,6 @@ def patched_catalog(monkeypatch, tmp_path):
         {"provider": "anthropic", "providerLabel": "Anthropic", "model": "claude-opus-4-6",
          "label": "Claude Opus 4.6", "hermes": "@anthropic:claude-opus-4-6"},
     ], {"antigravity", "openai-codex", "anthropic"}))
-    monkeypatch.setattr(mc, "_opencode_models", lambda: [
-        {"oc": "opencode", "ocLabel": "OpenCode Zen", "model": "big-pickle", "label": "Big Pickle", "hint": None},
-    ])
     monkeypatch.setattr(mc, "_studio_models", lambda: (
         [{"id": "soul-2", "label": "Soul 2", "type": "image", "here": True}],
         [{"id": "ogai:kling-3", "label": "Kling 3", "type": "video", "provider": "Kling"}],
@@ -91,13 +85,13 @@ def test_provider_key_created_0600_and_enforced(patched_catalog, tmp_path):
     assert "@openai-codex:gpt-5.3-codex" in ids
     assert "higgsfield:soul-2" in ids
     assert "ogai:kling-3" in ids
-    assert "opencode:opencode/big-pickle" in ids
+    assert not any(i.startswith("opencode:") for i in ids)     # OpenCode was removed (owner, 2026-12-12)
 
 
 def test_provider_completions_json_and_sse_and_routing(patched_catalog, monkeypatch):
     seen = {}
 
-    def fake_hermes(model_ref, messages, system_prompt=""):
+    def fake_hermes(model_ref, messages, system_prompt="", **_kw):
         seen["hermes"] = (model_ref, messages)
         return {"text": f"Hello from {model_ref}", "model": model_ref, "via": "hermes"}
 
@@ -105,16 +99,11 @@ def test_provider_completions_json_and_sse_and_routing(patched_catalog, monkeypa
         seen["studio"] = (studio_model, media_type, prompt)
         return {"text": f"![{prompt}](/media/out.png)", "model": studio_model, "media_url": "/media/out.png", "media_kind": media_type}
 
-    def fake_oc(oc_ref, prompt, system_prompt=""):
-        seen["opencode"] = (oc_ref, prompt)
-        return {"text": f"OpenCode answer for {oc_ref}", "model": oc_ref}
-
     monkeypatch.setattr(ap, "_run_hermes_inprocess", fake_hermes)
     monkeypatch.setattr(ap, "_run_studio", fake_studio)
-    monkeypatch.setattr(ap, "_run_opencode", fake_oc)
 
     k = ap.key()
-    # 1. Subscription model via typed OpenCode prefix (stream=false JSON)
+    # 1. Subscription model via a typed provider prefix (stream=false JSON)
     h1 = _FakeHandler(headers={"Authorization": f"Bearer {k}"})
     ap.handle_http("POST", "/chat/completions", h1, {
         "model": "assimilis-code/@openai-codex:gpt-5.3-codex",
@@ -138,7 +127,7 @@ def test_provider_completions_json_and_sse_and_routing(patched_catalog, monkeypa
     assert "Hello from @antigravity:claude-sonnet-4-6" in sse
     assert "data: [DONE]" in sse
 
-    # 3. Studio image model called from a chat / OpenCode client
+    # 3. Studio image model called from a chat client
     h3 = _FakeHandler(headers={"Authorization": f"Bearer {k}"})
     ap.handle_http("POST", "/chat/completions", h3, {
         "model": "assimilis-image/higgsfield:soul-2",
@@ -148,13 +137,13 @@ def test_provider_completions_json_and_sse_and_routing(patched_catalog, monkeypa
     assert "/media/out.png" in json.loads(h3.wfile.getvalue())["choices"][0]["message"]["content"]
     assert seen["studio"] == ("soul-2", "image", "neon skyline")
 
-    # 4. OpenCode-only model called from another agent
-    res4 = ap.complete_text("opencode:opencode/big-pickle", [{"role": "user", "content": "test"}])
-    assert res4["text"] == "OpenCode answer for opencode/big-pickle"
-    assert seen["opencode"] == ("opencode/big-pickle", "test")
+    # 4. A saved model id from the removed OpenCode agent still runs, in Hermes
+    res4 = ap.complete_text("opencode:anthropic/claude-opus-4-6", [{"role": "user", "content": "test"}])
+    assert res4["text"] == "Hello from @anthropic:claude-opus-4-6"
+    assert seen["hermes"][0] == "@anthropic:claude-opus-4-6"
 
     # 5. Inline <think> blocks / reasoning stream as OpenAI reasoning_content SSE chunks
-    monkeypatch.setattr(ap, "_run_hermes_inprocess", lambda m, msgs, system_prompt="": {
+    monkeypatch.setattr(ap, "_run_hermes_inprocess", lambda m, msgs, system_prompt="", **_kw: {
         "text": "The answer is 391.",
         "reasoning": "17 * 20 = 340, 17 * 3 = 51, 340 + 51 = 391.",
         "model": m,
@@ -170,56 +159,6 @@ def test_provider_completions_json_and_sse_and_routing(patched_catalog, monkeypa
     sse5 = h5.wfile.getvalue().decode("utf-8")
     assert '"reasoning_content": "17 * 20 = 340' in sse5
     assert '"content": "The answer is 391."' in sse5
-
-
-def test_opencode_assimilis_providers_grouped_by_type_with_subscriptions(patched_catalog, monkeypatch, tmp_path):
-    cfg_path = tmp_path / "opencode.json"
-    monkeypatch.setenv("ASSIMILIS_CODE_RUNTIME_CONFIG", str(cfg_path))
-    calls = []
-
-    def fake_internal(method, path, body=None):
-        calls.append((method, path, body))
-        return 200, {"ok": True}
-
-    monkeypatch.setattr(oc, "_internal_call", fake_internal)
-    info = oc.sync_assimilis_provider()
-
-    assert "assimilis-text" in info["providers"]
-    assert "assimilis-code" in info["providers"]
-    assert "assimilis-image" in info["providers"]
-    assert "assimilis-video" in info["providers"]
-    assert info["live_patched"] is True
-    assert cfg_path.is_file()
-    assert stat.S_IMODE(cfg_path.stat().st_mode) == 0o600
-
-    doc = json.loads(cfg_path.read_text(encoding="utf-8"))
-    assert doc["permission"]["bash"] == "ask"
-    assert doc["provider"]["assimilis-text"]["npm"] == "@ai-sdk/openai-compatible"
-    assert doc["provider"]["assimilis-text"]["name"] == "Assimilis · Text"
-    assert "@antigravity:claude-sonnet-4-6" in doc["provider"]["assimilis-text"]["models"]
-    assert "@openai-codex:gpt-5.3-codex" in doc["provider"]["assimilis-code"]["models"]
-    assert "higgsfield:soul-2" in doc["provider"]["assimilis-image"]["models"]
-    assert any(m == "PATCH" and p == "/config" for m, p, _ in calls)
-    assert any(m == "PUT" and p == "/auth/assimilis-code" for m, p, _ in calls)
-
-
-def test_model_catalog_ignores_echoed_assimilis_providers_from_opencode(monkeypatch):
-    monkeypatch.setattr(oc, "call", lambda m, p, b=None, q=None: (200, {
-        "providers": [
-            {"id": "assimilis-text", "name": "Assimilis · Text", "models": {"@antigravity:x": {"id": "@antigravity:x", "name": "X"}}},
-            {"id": "deepseek", "name": "DeepSeek", "models": {"deepseek-coder": {"id": "deepseek-coder", "name": "DeepSeek Coder"}}},
-        ]
-    }))
-    rows = mc._opencode_models()
-    assert [r["oc"] for r in rows] == ["deepseek"]
-
-
-def test_opencode_assimilis_model_handles_subscription_default(monkeypatch):
-    from api import config as cfg_api
-    monkeypatch.setattr(cfg_api, "get_effective_default_model", lambda: "@openai-codex:gpt-5.3-codex")
-    monkeypatch.setattr(cfg_api, "resolve_model_provider", lambda m: ("gpt-5.3-codex", "openai-codex", ""))
-    res = oc.assimilis_model()
-    assert res["opencode"] == "assimilis-code/@openai-codex:gpt-5.3-codex"
 
 
 def test_higgsfield_platform_models_and_text_answer(patched_catalog, monkeypatch, tmp_path):

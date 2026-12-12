@@ -8,7 +8,7 @@ Single source of truth for:
 4 Pillars (owner-defined 2026-11-26):
   1. agent    — Real autonomous Agents & multi-agent workspaces (ONLY these 8 are delegatable)
                   • personal: OpenMausBot, Bot Kit, Companion (Roamies)
-                  • coding:   Hermes, OpenCode, T3 Code, Bot HQ
+                  • coding:   Hermes, Coder (Claude Code / Codex / Antigravity CLI), Bot HQ
                   • design:   Open Design
   2. tool     — Tool Objects used by humans AND agents (NOT agents):
                 Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
@@ -156,40 +156,22 @@ AGENTS: list[dict[str, Any]] = [
         "aliases": ["engine", "assimilis", "core", "main"],
     },
     {
-        "id": "opencode",
-        "label": "OpenCode",
-        "icon": "opencode",
+        "id": "coder",
+        "label": "Coder",
+        "icon": "code",
         "accent": "#38bdf8",
         "kind": "agent",
         "category": "coding",
         "category_label": "Coding",
-        "info": "Full coding, debugging & refactoring agent with diffs and approvals",
-        "url": "../opencode/",
+        "info": "Coding in the job folder with Claude Code, Codex or the Antigravity CLI (whichever runs here)",
         "engine": True,
-        "app_id": "opencode",
+        "app_id": "coder",
         "multi_agent": False,
         "tool": False,
         "delegatable": True,
         "preferred_model_types": ["code", "text"],
-        "aliases": ["open-code", "code", "coding", "assimilis-code", "coder"],
-    },
-    {
-        "id": "t3code",
-        "label": "T3 Code",
-        "icon": "t3code",
-        "accent": "#22d3ee",
-        "kind": "agent",
-        "category": "coding",
-        "category_label": "Coding",
-        "info": "Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)",
-        "url": "../t3code/",
-        "engine": True,
-        "app_id": "t3code",
-        "multi_agent": True,
-        "tool": False,
-        "delegatable": True,
-        "preferred_model_types": ["code", "text"],
-        "aliases": ["t3", "t3-code", "t3code-gui", "codex-ui", "claude-code-ui"],
+        # opencode / t3code: the retired coding apps (owner decision 2026-12-12); their names now reach this route.
+        "aliases": ["code", "coding", "assimilis-code", "opencode", "open-code", "t3code", "t3", "t3-code"],
     },
     {
         "id": "bothq",
@@ -503,16 +485,6 @@ def list_registry(*, include_live: bool = True) -> dict[str, Any]:
         try:
             from api import openmausbot_proxy
             live_map["openmausbot"] = bool(openmausbot_proxy.status().get("available"))
-        except Exception:
-            pass
-        try:
-            from api import opencode_proxy
-            live_map["opencode"] = bool(opencode_proxy._tcp_listening(opencode_proxy.HOST, opencode_proxy.PORT, timeout=0.15))
-        except Exception:
-            pass
-        try:
-            from api import t3code_proxy
-            live_map["t3code"] = bool(t3code_proxy._tcp_listening(t3code_proxy.HOST, t3code_proxy.PORT, timeout=0.15))
         except Exception:
             pass
         try:

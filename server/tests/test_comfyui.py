@@ -775,7 +775,6 @@ def test_the_studio_check_op_and_what_it_says_when_none_is_set(studio, box, monk
 def test_the_shared_model_list_has_them_and_says_when_the_box_is_down(box, comfy, monkeypatch):
     from api import assimilis_provider, model_catalog
     monkeypatch.setattr(model_catalog, "_assimilis_models", lambda: ([], set()))
-    monkeypatch.setattr(model_catalog, "_opencode_models", lambda: [])
     cat = model_catalog.build()
     assert cat["sources"]["comfyui"] == {"ok": True, "count": 9}
     row = next(m for m in cat["models"] if m["key"] == "comfyui:wan-2.1-t2v")

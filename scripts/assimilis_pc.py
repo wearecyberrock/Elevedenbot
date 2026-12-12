@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Assimilis Native PC & Real-Browser Controller (zero external deps, Chrome/Edge CDP + Win32).
 
-Gives every Assimilis agent (Antigravity `agy`, Hermes, Codex, Claude Code, OpenCode,
+Gives every Assimilis agent (Antigravity `agy`, Hermes, Codex, Claude Code,
 OpenMausBot, Companion) instant, fast control over:
   1. Real installed Chrome/Edge browser via CDP (VISIBLE foreground desktop window by default,
      or --headless), persisting across commands on a dedicated profile + debug port (default 9229).

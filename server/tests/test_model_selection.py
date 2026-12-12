@@ -125,7 +125,6 @@ class TestUnifiedModelCatalog:
         from api import model_catalog
 
         # Prevent slow external/local probes (opencode CLI, studio, speech) during unit test.
-        monkeypatch.setattr(model_catalog, "_opencode_models", lambda: [])
         monkeypatch.setattr(model_catalog, "_openmausbot_models", lambda: [])
         monkeypatch.setattr(model_catalog, "_studio_models", lambda: ([], []))
         monkeypatch.setattr(model_catalog, "_speech_models", lambda: [])
@@ -157,7 +156,6 @@ class TestUnifiedModelCatalog:
         from api import model_catalog
 
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-fake-key-1234567890")
-        monkeypatch.setattr(model_catalog, "_opencode_models", lambda: [])
         monkeypatch.setattr(model_catalog, "_openmausbot_models", lambda: [])
         monkeypatch.setattr(model_catalog, "_studio_models", lambda: ([], []))
         monkeypatch.setattr(model_catalog, "_speech_models", lambda: [])
@@ -250,7 +248,6 @@ class TestMcpModelTools:
         import mcp_server
         from api import agent_models, config, model_catalog
 
-        monkeypatch.setattr(model_catalog, "_opencode_models", lambda: [])
         monkeypatch.setattr(model_catalog, "_openmausbot_models", lambda: [])
         monkeypatch.setattr(model_catalog, "_studio_models", lambda: ([], []))
         monkeypatch.setattr(model_catalog, "_speech_models", lambda: [])

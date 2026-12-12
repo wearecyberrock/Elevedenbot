@@ -98,7 +98,6 @@ def find_bin(names: list[str]) -> str:
     is_win = os.name == "nt"
     suffixes = (".exe", ".cmd", ".bat", "") if is_win else ("",)
     extra_dirs: list[Path] = [
-        repo_root / "components" / "opencode" / "bin",
         repo_root / ".tools" / "antigravity",
         home / ".local" / "bin",
         Path("/usr/local/bin"),
@@ -188,10 +187,6 @@ def status() -> list[dict[str, Any]]:
     """
     found = detect()
     out = [{"id": "hermes", "label": "Hermes", "state": "ready", "accent": "#a855f7", "note": "The engine every agent runs through"}]
-    oc_name = "opencode.exe" if os.name == "nt" else "opencode"
-    oc = find_bin(["opencode"]) or str(Path(__file__).resolve().parents[2] / "components" / "opencode" / "bin" / oc_name)
-    out.append({"id": "opencode", "label": "OpenCode", "state": "ready" if Path(oc).is_file() else "missing", "accent": "#38bdf8",
-                "note": "Bundled coding agent"})
     for a in ENGINE_AGENTS:
         st = found.get(a["id"]) or {}
         state = "ready" if st.get("ready") else "sign-in" if st.get("installed") else "missing"

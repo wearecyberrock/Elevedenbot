@@ -76,17 +76,7 @@ if command -v node >/dev/null 2>&1 && [ -f "$REPO/components/openmausbot/build.s
     echo "note: OpenMausBot not built"
   fi
 fi
-# Assimilis V3 Slice 3: OpenCode, Open Design & T3 Code built from pinned components/ submodules.
-if [ "${ASSIMILIS_SKIP_OPENCODE:-}" != "1" ] && command -v bun >/dev/null 2>&1 && [ -f "$REPO/components/opencode/package.json" ]; then
-  if bash "$REPO/deploy/vps/build-opencode.sh"; then
-    mkdir -p "$OUT/components/opencode/bin"
-    cp -a "$REPO/components/opencode/bin/." "$OUT/components/opencode/bin/"
-    [ -f "$REPO/components/opencode/LICENSE" ] && cp "$REPO/components/opencode/LICENSE" "$OUT/components/opencode/LICENSE"
-    echo "opencode ok"
-  else
-    echo "note: OpenCode not built"
-  fi
-fi
+# Assimilis V3 Slice 3: Open Design built from its pinned components/ folder (OpenCode and T3 Code removed 2026-12-12).
 if [ "${ASSIMILIS_SKIP_OPENDESIGN:-}" != "1" ] && command -v node >/dev/null 2>&1 && [ -f "$REPO/components/opendesign/package.json" ]; then
   if bash "$REPO/deploy/vps/build-opendesign.sh"; then
     mkdir -p "$OUT/components/opendesign/apps/daemon"
@@ -99,19 +89,6 @@ if [ "${ASSIMILIS_SKIP_OPENDESIGN:-}" != "1" ] && command -v node >/dev/null 2>&
     echo "opendesign ok"
   else
     echo "note: Open Design not built"
-  fi
-fi
-if [ "${ASSIMILIS_SKIP_T3CODE:-}" != "1" ] && command -v node >/dev/null 2>&1 && [ -f "$REPO/components/t3code/package.json" ]; then
-  if bash "$REPO/deploy/vps/build-t3code.sh"; then
-    mkdir -p "$OUT/components/t3code/apps/server"
-    copy_tree "$REPO/components/t3code/apps/server/dist" "$OUT/components/t3code/apps/server/dist"
-    [ -d "$REPO/components/t3code/apps/web/dist" ] && copy_tree "$REPO/components/t3code/apps/web/dist" "$OUT/components/t3code/apps/web/dist"
-    for f in LICENSE NOTICE package.json; do
-      [ -f "$REPO/components/t3code/$f" ] && cp "$REPO/components/t3code/$f" "$OUT/components/t3code/$f"
-    done
-    echo "t3code ok"
-  else
-    echo "note: T3 Code not built"
   fi
 fi
 # Folders V1 had and V2 may not (runtime/ is gone in V2): copied when they exist, plus V4 unified bin/ CLI & TUI launchers.

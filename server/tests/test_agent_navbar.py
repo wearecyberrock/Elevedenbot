@@ -1,6 +1,6 @@
 """DAOP2 step 1 (owner, 2026-11-20): the agent navbar.
 
-The home page is a thin shell with one bar of tabs (Assimilis, Canvas, Bot HQ, OpenCode, Open Design, Higgsfield and
+The home page is a thin shell with one bar of tabs (Assimilis, Canvas, Bot HQ, Coder, Open Design, Higgsfield and
 the business apps). Each tab is its own page in its own frame, loaded on first open and kept alive. Agents the World
 draws itself open as a "solo" World: their own instance on their own canvas, never the main one.
 The browser check is tests/browser_agent_navbar_e2e.mjs.
@@ -24,7 +24,7 @@ def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
     ids = re.findall(r"\{ id: '([a-z0-9]+)',", SHELL_JS)
     # Assimilis V2: clean agent & flagship bar (dead V1 enterprise SaaS tabs removed; Quantgent is separate/external).
     assert ids == [
-        "assimilis", "canvas", "memory", "bothq", "opencode", "t3code",
+        "assimilis", "canvas", "memory", "bothq", "coder",
         "opendesign", "higgsfield", "openmausbot", "botkit", "hermesui",
         "carmic",
     ]
@@ -34,15 +34,14 @@ def test_the_bar_has_the_agreed_tabs_in_order_and_hermes_is_not_one():
 
 
 def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request():
-    for tab, first in (("opencode", "[OPENCODE_FULL]"), ("t3code", "['/t3code/']"),
-                       ("opendesign", "['/design/']"), ("higgsfield", "['/higgsfield']"),
+    for tab, first in (("opendesign", "['/design/']"), ("higgsfield", "['/higgsfield']"),
                        ("openmausbot", "['/mausbot/']"), ("botkit", "['/botkit']"),
                        ("hermesui", "['/hermes-ui/']"),
                        ("bothq", "[ROOT + 'bothq']")):
         assert re.search(r"\{ id: '%s',.*full: %s" % (tab, re.escape(first)), SHELL_JS), tab
     # Every built-in version a tab offers is a solo World the World can actually draw (SOLO_SPECS).
     built_in = re.findall(r"\{ id: '[a-z0-9-]+',.*builtIn: '([a-z0-9-]+)'", SHELL_JS)
-    assert "opencode" in built_in
+    assert re.search(r"\{ id: 'coder',.*solo: 'coder' \}", SHELL_JS)              # the coding agent is a solo World
     for app in built_in:
         assert re.search(r"^    '?%s'?:\s+\{ (app|plugin|type): '" % re.escape(app), JS, re.M), app
     assert not re.search(r"\{ id: 'higgsfield',.*builtIn:", SHELL_JS)              # Open Higgsfield is external
@@ -52,33 +51,14 @@ def test_every_tab_opens_the_full_app_and_the_built_in_version_only_on_request()
     assert re.search(r"\{ id: 'assimilis',.*solo: 'core' \}", SHELL_JS)          # the Core is Assimilis's full app
 
 
-def test_the_shell_may_frame_the_real_apps_and_nothing_wider():
-    from api import routes
-    assert routes.REAL_APP_PORTS == {"opencode": 8443}
-    assert 'return "https://" + host + ":" + str(REAL_APP_PORTS[app]) + "/"' in ROUTES
-    assert "origins = [u.rstrip(\"/\") for u in apps.values() if u]" in ROUTES and "handler._csp_extra_frame_src_preset = origins" in ROUTES
-    helpers = (REPO / "api" / "helpers.py").read_text(encoding="utf-8")
-    assert "if isinstance(origin, str) and _valid_csp_extra_frame_source(origin):" in helpers
-    conf = (REPO / "deployment" / "assimilis-code" / "nginx-opencode-8443.conf").read_text(encoding="utf-8")
-    assert "proxy_hide_header X-Frame-Options;" in conf
-    assert "add_header Content-Security-Policy \"frame-ancestors 'self' https://elevedenbot.tech\" always;" in conf
-
-
-def test_opencode_full_url_is_this_host_on_8443_and_validated(monkeypatch):
-    from api import routes
-
-    class H:
-        def __init__(self, host):
-            self.headers = {"Host": host}
-    monkeypatch.delenv("ASSIMILIS_OPENCODE_FULL_URL", raising=False)
-    assert routes._opencode_full_url(H("elevedenbot.tech")) == "https://elevedenbot.tech:8443/"
-    assert routes._opencode_full_url(H("elevedenbot.tech:443")) == "https://elevedenbot.tech:8443/"
-    assert routes._opencode_full_url(H("127.0.0.1:8790")) == ""                 # nothing there on a local install
-    assert routes._opencode_full_url(H("evil.com/x?y")) == ""                   # a forged Host never shapes the URL
-    monkeypatch.setenv("ASSIMILIS_OPENCODE_FULL_URL", "https://code.example.org")
-    assert routes._opencode_full_url(H("elevedenbot.tech")) == "https://code.example.org"
-    monkeypatch.setenv("ASSIMILIS_OPENCODE_FULL_URL", "javascript:alert(1)")
-    assert routes._opencode_full_url(H("elevedenbot.tech")) == ""
+def test_no_separately_installed_app_is_framed_and_the_world_is_reachable():
+    # OpenCode, the last app the shell framed from its own port, was removed (owner decision 2026-12-12): the
+    # endpoint stays so an older shell still loads, and it names no app.
+    assert 'if parsed.path == "/api/world/real-apps":' in ROUTES
+    assert "REAL_APP_PORTS" not in ROUTES and "8443" not in SHELL_JS
+    assert "needs.delete(id);" in SHELL_JS
+    # The desktop app calls window.AssimilisWorld on the page it opens (the home page, the bar): the Canvas tab's World.
+    assert "Object.defineProperty(window, 'AssimilisWorld', {" in SHELL_JS and "if (!panes.has('canvas')) load(byId.canvas);" in SHELL_JS
 
 
 def test_tabs_load_once_and_stay_alive():
@@ -157,19 +137,6 @@ def test_each_real_apps_nginx_site_is_gated_and_frameable_only_by_the_main_site(
     assert not (REPO / "deployment" / "assimilis-business-suite" / "docker-compose.yml").exists()   # no Docker
 
 
-def test_real_apps_status_comes_from_the_server(monkeypatch):
-    from api import routes
-
-    class H:
-        headers = {"Host": "elevedenbot.tech"}
-    monkeypatch.setattr(routes, "_real_app_up", lambda app: app == "opencode")
-    monkeypatch.setattr(routes, "_share_keys_with_opencode_soon", lambda: None)
-    st = routes._real_apps_status(H())
-    assert st["opencode"] == {"url": "https://elevedenbot.tech:8443/", "up": True}
-    assert "superset" not in st and "chatwoot" not in st and "frappe" not in st
-    assert 'if parsed.path == "/api/world/real-apps":' in ROUTES
-
-
 def test_expand_means_expand_and_the_bar_becomes_a_drop_down_menu():
     # Owner, 2026-11-21: "expand mean expand"; "the navbar should be a dropdown menu. It's not smart to have the
     # navbar, or the navbar and a toolbar, stacked." The choice is a pin on the drop-down.
@@ -191,19 +158,3 @@ def test_expand_means_expand_and_the_bar_becomes_a_drop_down_menu():
     assert "setDrop(on && readPin());" in SHELL_JS                       # pinned: the menu opens by itself on expand
     assert "if (d && d.assimilisShell === 'expand') {" in SHELL_JS
 
-
-def test_opencode_is_given_assimilis_keys_while_it_runs(monkeypatch):
-    # Every agent sees every model, in OpenCode's own picker too (owner, 2026-11-21).
-    from api import routes, opencode_proxy
-    calls = []
-    monkeypatch.setattr(opencode_proxy, "share_keys", lambda: calls.append(1) or (200, {}))
-    monkeypatch.setattr(routes, "_real_app_up", lambda app: app == "opencode")
-    routes._OC_KEYS_SHARED_AT[0] = 0.0
-
-    class H:
-        headers = {"Host": "elevedenbot.tech"}
-    routes._real_apps_status(H())
-    routes._real_apps_status(H())                     # within 10 minutes: not again
-    import time
-    time.sleep(0.2)
-    assert calls == [1]

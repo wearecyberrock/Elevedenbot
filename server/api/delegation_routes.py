@@ -48,7 +48,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "profile_routes": {
         "coder": {
             "label": "Coder",
-            "agent": "opencode",
+            "agent": "coder",
             "model_route": "balanced",
             "instructions": "Write minimal, clean, verified code inside the active workbench or isolated git worktree. Always run syntax/test checks before reporting done.",
         },

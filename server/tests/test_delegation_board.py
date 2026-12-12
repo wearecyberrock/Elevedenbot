@@ -52,8 +52,8 @@ def test_cards_for_one_agent_only_name_agents_that_can_work_here(hub, monkeypatc
     monkeypatch.setattr(cli_engines, "detect", lambda force=False: {})
     res, code = board.add("Refactor it", agent="codex")
     assert code == 400 and "codex" in res["error"]
-    res, code = board.add("Refactor it", agent="OpenCode")
-    assert code == 200 and hub[-1]["agents"] == ["opencode"]
+    res, code = board.add("Refactor it", agent="OpenCode")        # a retired agent's name lands on the coding route
+    assert code == 200 and hub[-1]["agents"] == ["coder"]
 
 
 def test_the_owner_moves_and_deletes_cards_and_a_restart_requeues_lost_runs(hub, monkeypatch):

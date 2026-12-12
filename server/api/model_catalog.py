@@ -4,7 +4,6 @@
 
 The catalogue merges the models of every agent Assimilis has:
   * Assimilis (the Hermes engine): every provider it has set up (/api/models).
-  * OpenCode: the providers connected in OpenCode (its /config/providers), when OpenCode runs on this server.
   * Open Higgsfield and Open Generative AI: the image and video models of the studio.
   * ComfyUI on the owner's GPU box, when COMFYUI_BASE_URL is set: its workflows (Flux, Wan, LTX-Video), run locally.
   * This server's speech engine, as an audio model: the owner's local engine (ASSIMILIS_LOCAL_TTS_URL: Chatterbox,
@@ -12,11 +11,9 @@ The catalogue merges the models of every agent Assimilis has:
 Each model says its type (text, code, image, video, audio, embedding), which agents made it available, and how each
 kind of agent runs it ("runs"):
   hermes:   the id /api/chat/start and /api/session/new take ("@provider:model"): AI Brains, chats, Bot HQ bots, the Core
-  opencode: OpenCode's "provider/model": the OpenCode object
   studio:   the studio's id (an Open Higgsfield id, "ogai:<id>" or "comfyui:<id>"): the Higgsfield studio
   speech:   the speech engine's id ("speech:local" or "speech:edge"): Assimilis runs it for any agent
-A text model of OpenCode runs in Assimilis when Assimilis has that provider; an Assimilis model runs in OpenCode once
-the key is shared with it (server to server, /api/opencode/share-keys). No key ever reaches the browser.
+No key ever reaches the browser.
 
 GET /api/models/all -> {types, models: [...], sources: {name: {ok, count, error?}}}
 """
@@ -59,19 +56,6 @@ def kind_of(model_id: str, label: str = "", hint: str | None = None) -> str:
     return "text"
 
 
-def _hermes_to_opencode_provider(pid: str) -> str:
-    from api.opencode_proxy import ASSIMILIS_TO_OPENCODE
-    return ASSIMILIS_TO_OPENCODE.get(str(pid or "").lower(), "")
-
-
-def _opencode_to_hermes_provider(oc_id: str) -> str:
-    from api.opencode_proxy import ASSIMILIS_TO_OPENCODE
-    for pid, oc in ASSIMILIS_TO_OPENCODE.items():
-        if oc == oc_id:
-            return pid
-    return ""
-
-
 def _canonical_provider_id(raw: str, label: str = "") -> str:
     """Normalize heterogeneous agent/provider names into canonical Assimilis provider_ids."""
     s = str(raw or "").strip().lower()
@@ -108,7 +92,7 @@ def _canonical_provider_id(raw: str, label: str = "") -> str:
 
 
 def _canonical_model_slug(provider_id: str, model_id: str) -> str:
-    """Canonical dedup key for a model under a provider (prevents Assimilis/OpenCode/OpenMausBot duplicates)."""
+    """Canonical dedup key for a model under a provider (prevents Assimilis/OpenMausBot duplicates)."""
     mid = str(model_id or "").strip().lower()
     if mid.startswith("@") and ":" in mid:
         mid = mid.split(":", 1)[1]
@@ -137,26 +121,6 @@ def _assimilis_models() -> tuple[list[dict], set[str]]:
             out.append({"provider": pid, "providerLabel": str(g.get("provider") or pid), "model": bare,
                         "label": str(m.get("label") or bare), "hermes": mid})
     return out, providers
-
-
-def _opencode_models() -> list[dict]:
-    from api import opencode_proxy
-    status, data = opencode_proxy.call("GET", "/config/providers", None, None)
-    if status >= 300 or not isinstance(data, dict):
-        raise RuntimeError("OpenCode is not running on this server" if status == 503 else f"OpenCode answered {status}")
-    out = []
-    for p in data.get("providers") or []:
-        oc_id = str(p.get("id") or "")
-        # Never echo back Assimilis's own custom provider blocks synced into OpenCode.
-        if oc_id == "assimilis" or oc_id.startswith("assimilis-"):
-            continue
-        for key, m in (p.get("models") or {}).items():
-            mid = str((m or {}).get("id") or key)
-            mods = ((m or {}).get("modalities") or {}).get("output") or []
-            hint = "image" if "image" in mods else ("audio" if "audio" in mods else None)
-            out.append({"oc": oc_id, "ocLabel": str(p.get("name") or oc_id), "model": mid,
-                        "label": str((m or {}).get("name") or mid), "hint": hint})
-    return out
 
 
 def _openmausbot_models() -> list[dict]:
@@ -214,9 +178,7 @@ def build() -> dict:
                     have["sources"].append(s)
             for k, v in entry["runs"].items():
                 # Prefer direct native routes over Assimilis bridge routes when both exist.
-                if k == "opencode" and str(have["runs"].get(k) or "").startswith("assimilis-"):
-                    have["runs"][k] = v
-                elif k == "openmausbot" and str(have["runs"].get(k) or "").startswith("openai-compat-assimilis/"):
+                if k == "openmausbot" and str(have["runs"].get(k) or "").startswith("openai-compat-assimilis/"):
                     have["runs"][k] = v
                 else:
                     have["runs"].setdefault(k, v)
@@ -245,15 +207,6 @@ def build() -> dict:
             }
             if t in ("text", "code"):
                 runs["hermes"] = hermes_id
-                oc = _hermes_to_opencode_provider(pid_l)
-                if oc:
-                    runs["opencode"] = f"{oc}/{r['model']}"
-                else:
-                    # Subscription/OAuth/ACP models (Antigravity, Codex, Copilot, Nous, local) run in OpenCode
-                    # through Assimilis's OpenAI-compatible provider.
-                    runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
-            elif t != "embedding":
-                runs["opencode"] = f"assimilis-{t}/{assimilis_id}"
             src_tags = ["Assimilis", "Antigravity"] if pid_l == "antigravity" else ["Assimilis"]
             is_local = pid_l in _LOCAL_LLM_PROVIDERS or pid_l.startswith("custom:local")
             entry = {
@@ -273,30 +226,6 @@ def build() -> dict:
         sources["assimilis"] = {"ok": False, "count": 0, "error": type(e).__name__}
 
     try:
-        rows = _opencode_models()
-        for r in rows:
-            t = kind_of(r["model"], r["label"], r["hint"])
-            pid = _opencode_to_hermes_provider(r["oc"]) or _canonical_provider_id(r["oc"], r["ocLabel"])
-            oc_ref = f"{r['oc']}/{r['model']}"
-            assim_ref = f"opencode:{oc_ref}"
-            runs = {
-                "opencode": oc_ref,
-                "assimilis": assim_ref,
-                "openmausbot": f"openai-compat-assimilis/{assim_ref}",
-            }
-            if t in ("text", "code") and pid and pid in hermes_providers:
-                runs["hermes"] = f"@{pid}:{r['model']}"
-                runs["assimilis"] = f"@{pid}:{r['model']}"
-                runs["openmausbot"] = f"openai-compat-assimilis/@{pid}:{r['model']}"
-            add(("llm", pid or ("oc:" + r["oc"]), _canonical_model_slug(pid, r["model"])),
-                {"key": f"opencode:{r['oc']}:{r['model']}", "label": r["label"], "type": t,
-                 "provider": r["ocLabel"], "provider_id": pid or ("oc:" + r["oc"]),
-                 "sources": ["OpenCode"], "runs": runs})
-        sources["opencode"] = {"ok": True, "count": len(rows)}
-    except Exception as e:
-        sources["opencode"] = {"ok": False, "count": 0, "error": str(e)[:200]}
-
-    try:
         rows = _openmausbot_models()
         for r in rows:
             t = kind_of(r["model"], r["label"])
@@ -312,7 +241,6 @@ def build() -> dict:
             runs = {
                 "openmausbot": omb_ref,
                 "assimilis": assim_ref,
-                "opencode": f"assimilis-{t}/{assim_ref}",
             }
             if t in ("text", "code") and canon_pid and canon_pid in hermes_providers:
                 bare_m = _canonical_model_slug(canon_pid, r["model"]) if canon_pid != "openrouter" else r["model"]
@@ -338,7 +266,6 @@ def build() -> dict:
                                       "provider": "Open Higgsfield", "provider_id": "higgsfield",
                                       "sources": ["Higgsfield"],
                                       "runs": {"studio": m["id"], "assimilis": aid,
-                                               "opencode": f"assimilis-{m['type']}/{aid}",
                                                "openmausbot": f"openai-compat-assimilis/{aid}"}, "here": m["here"]})
         for m in ogai:
             aid = m["id"]
@@ -348,7 +275,6 @@ def build() -> dict:
                                       "provider_id": "ogai",
                                       "sources": ["Open Generative AI"],
                                       "runs": {"studio": m["id"], "assimilis": aid,
-                                               "opencode": f"assimilis-{m['type']}/{aid}",
                                                "openmausbot": f"openai-compat-assimilis/{aid}"},
                                       "here": muapi_ready})
         sources["higgsfield"] = {"ok": True, "count": len(ohf)}
@@ -365,7 +291,6 @@ def build() -> dict:
                 add(("studio", m["type"], m["id"]), {"key": m["id"], "label": m["label"], "type": m["type"],
                                           "provider": "ComfyUI", "provider_id": "comfyui", "sources": ["ComfyUI"],
                                           "runs": {"studio": m["id"], "assimilis": m["id"],
-                                                   "opencode": f"assimilis-{m['type']}/{m['id']}",
                                                    "openmausbot": f"openai-compat-assimilis/{m['id']}"},
                                           "here": up["ok"], "local": True, "needs_image": m["needs_image"]})
             sources["comfyui"] = {"ok": up["ok"], "count": len(rows), **({} if up["ok"] else {"error": up["why"][:200]})}
@@ -379,7 +304,6 @@ def build() -> dict:
                                       "provider_id": "speech",
                                       "sources": [m["source"]],
                                       "runs": {"speech": m["id"], "assimilis": m["id"],
-                                               "opencode": f"assimilis-audio/{m['id']}",
                                                "openmausbot": f"openai-compat-assimilis/{m['id']}"},
                                       "here": True, **({"local": True} if m["local"] else {})})
         if rows:

@@ -10,9 +10,9 @@ Agent        Runtime
 -----------  -----------------------------------------------------------------------------------------------
 hermes       a real Hermes agent (AIAgent) with its tools, skills, memory provider and MCP servers, as an
              unattended session (anything that needs approval is refused, never left waiting)
-opencode     an OpenCode session on the local OpenCode server (api/opencode_proxy.py)
-t3code       the coding CLIs T3 Code drives, headless: Claude Code (``claude -p``, the owner's Claude plan) or
-             Codex (``codex exec``, the owner's ChatGPT plan). When one hits its usage limit the other is tried.
+coder        the coding CLIs, headless: Claude Code (``claude -p``, the owner's Claude plan) or Codex
+             (``codex exec``, the owner's ChatGPT plan), then the Antigravity CLI. When one hits its usage limit
+             the next is tried. The retired ids ``opencode`` and ``t3code`` run here too.
 opendesign   an Open Design run on its daemon (POST /api/projects, POST /api/runs, GET /api/runs/:id)
 bothq        a Bot HQ team: one real Hermes agent per role, working in parallel on a shared board, then the Lead
              (also a real Hermes agent) reads the board and writes the answer
@@ -69,8 +69,8 @@ def hub_preamble(run_id: str, agent_id: str, depth: int = 0) -> str:
         return ""
     return (
         f"[Assimilis hub] You are '{agent_id}' working on Assimilis run {run_id} (handoff depth {depth}).\n"
-        "Other Assimilis agents are available: hermes (engine, tools, memory), opencode (coding), t3code (Claude Code /"
-        " Codex), opendesign (design), bothq (a team), botkit (email, Slack, remote Mac), openmausbot (personal bots,"
+        "Other Assimilis agents are available: hermes (engine, tools, memory), coder (coding: Claude Code / Codex /"
+        " Antigravity CLI), opendesign (design), bothq (a team), botkit (email, Slack, remote Mac), openmausbot (personal bots,"
         " research), companion (paired PC).\n"
         "If part of this job is better done by another agent, hand it over with the Assimilis hub tool"
         f" (delegate / hand_off) and pass parent_run=\"{run_id}\". Post findings other agents need with post_note on"
@@ -269,7 +269,7 @@ def run_hermes_agent(task: str, *, system_prompt: str = "", model: str = "", ses
     return {"text": text, "via": "hermes-agent", "model": want or main_model, "session_id": sid}
 
 
-# ── T3 Code: Claude Code / Codex headless ────────────────────────────────────────────────────────────────────
+# ── Coding CLIs: Claude Code / Codex headless ────────────────────────────────────────────────────────────────────
 
 def _cli(name: str) -> str:
     env = os.environ.get(f"ASSIMILIS_{name.upper()}_BIN", "").strip()
@@ -282,9 +282,7 @@ def _cli(name: str) -> str:
     is_win = os.name == "nt"
     suffixes = (".exe", ".cmd", ".bat", "") if is_win else ("",)
     extra_dirs: list[Path] = []
-    if name == "opencode":
-        extra_dirs.append(repo_root / "components" / "opencode" / "bin")
-    elif name == "agy":
+    if name == "agy":
         extra_dirs.append(repo_root / ".tools" / "antigravity")
         localapp = os.environ.get("LOCALAPPDATA", "")
         if localapp:
@@ -349,7 +347,7 @@ def _run_cli(cmd: list[str], *, cwd: str, env: dict, timeout: int) -> tuple[int,
 
 
 def run_claude_code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop,
-                    hub_agent: str = "t3code") -> dict:
+                    hub_agent: str = "claude") -> dict:
     """Claude Code, headless (``claude -p``), signed in with the owner's own Claude plan. Edits stay in workdir."""
     exe = _cli("claude")
     if not exe:
@@ -418,7 +416,7 @@ def local_model(model: str) -> tuple[str, str]:
     return ((m.group(1).lower().replace("lm-studio", "lmstudio"), m.group(2)) if m else ("", ""))
 
 
-def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop, hub_agent: str = "t3code") -> dict:
+def run_codex(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop, hub_agent: str = "codex") -> dict:
     """Codex, headless (``codex exec``), signed in with the owner's ChatGPT plan, or on a local model (Ollama / LM
     Studio, Codex's --oss mode, no plan needed). Writes stay in workdir."""
     exe = _cli("codex")
@@ -616,59 +614,9 @@ def run_antigravity(task: str, *, workdir: str, model: str = "", note: Note = _n
     return {"text": text, "via": "antigravity", "model": target}
 
 
-def _opencode_cli_model(model: str) -> str:
-    """Map an Assimilis model ref to an OpenCode CLI `-m` model ID matching runtime opencode.json."""
-    m = re.sub(r"^@([a-z0-9._-]+)#[^:]+:", r"@\1:", str(model or "").strip(), flags=re.IGNORECASE)
-    if m.startswith(("assimilis-text/", "assimilis-code/", "assimilis/")):
-        return m
-    try:
-        from api import opencode_proxy
-        ref = opencode_proxy.core_model_ref(model="" if m in ("auto", "default") else m).get("opencode")
-        if ref:
-            return re.sub(r"/@([a-z0-9._-]+)#[^:]+:", r"/@\1:", str(ref), flags=re.IGNORECASE)
-    except Exception:
-        pass
-    if not m or m in ("auto", "default"):
-        return "assimilis-text/@antigravity:gemini-4-neon-medium"
-    if m.startswith("@"):
-        return f"assimilis-text/{m}"
-    return f"assimilis-text/@antigravity:{m}"
-
-
-def _run_opencode_cli(task: str, *, model: str = "", workdir: str = "", note: Note = _noop) -> dict:
-    """Execute a real headless OpenCode CLI turn (`opencode run --auto`)."""
-    exe = _cli("opencode")
-    if not exe:
-        raise AgentUnavailable("opencode", "OpenCode binary is not installed", "run deploy/vps/build-opencode.sh")
-    oc_model = _opencode_cli_model(model)
-    repo_root = Path(__file__).resolve().parents[2]
-    cfg_path = repo_root / "server" / "deployment" / "assimilis-code" / "opencode.json"
-    try:
-        from api import opencode_proxy
-        opencode_proxy.write_runtime_opencode_config()
-        rt_cfg = opencode_proxy._runtime_config_path()
-        if rt_cfg and Path(rt_cfg).is_file():
-            cfg_path = Path(rt_cfg)
-    except Exception:
-        pass
-    env = os.environ.copy()
-    if cfg_path.is_file():
-        env["OPENCODE_CONFIG"] = str(cfg_path)
-    if Path("/var/lib/assimilis-code").is_dir():
-        env.setdefault("OPENCODE_CONFIG_DIR", "/var/lib/assimilis-code")
-    cmd = [exe, "run", "--auto", "-m", oc_model, task]
-    note(f"OpenCode CLI running with {oc_model}…")
-    code, out, err = _run_cli(cmd, cwd=workdir or str(repo_root), env=env, timeout=min(CLI_TIMEOUT_S, 120))
-    # Strip OpenCode CLI banner lines like "> build · ..."
-    lines = [ln for ln in (out or "").splitlines() if not ln.strip().startswith("> ") and ln.strip()]
-    clean_text = "\n".join(lines).strip()
-    if code != 0 and not clean_text:
-        raise RuntimeError(f"OpenCode CLI failed (exit {code}): {(err or out)[-300:]}")
-    return {"text": clean_text or (out or "").strip()[-4000:], "via": "opencode-cli", "model": oc_model}
-
-
-def run_t3code(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
-    """T3 Code's unified coding-agent control plane: tries Claude Code, Codex, OpenCode CLI, and Antigravity CLI."""
+def run_coding_cli(task: str, *, run_id: str, workdir: str, model: str = "", note: Note = _noop) -> dict:
+    """A coding job on the first coding CLI that runs here: Claude Code or Codex (picked model's family first),
+    then the Antigravity CLI. Raises AgentUnavailable when none can run."""
     pick = (model or "").lower()
     if local_model(model)[0]:  # a local model (Ollama / LM Studio): Codex runs it, no plan or key needed
         return run_codex(task, run_id=run_id, workdir=workdir, model=model, note=note)
@@ -682,20 +630,7 @@ def run_t3code(task: str, *, run_id: str, workdir: str, model: str = "", note: N
             return run_codex(task, run_id=run_id, workdir=workdir, model=sub_model if order[0] == "codex" else "", note=note)
         except (AgentUnavailable, RuntimeError) as exc:
             reasons.append(str(exc)[:140])
-            note(f"T3 Code {engine} unavailable ({str(exc)[:80]}); trying next coding engine…")
-
-    # T3 Code drives OpenCode CLI as its third coding engine (multi-CLI control plane)
-    try:
-        oc_res = _run_opencode_cli(
-            f"[T3 Code Control Plane — OpenCode-CLI Engine]\n{task}",
-            model=model,
-            workdir=workdir,
-            note=note,
-        )
-        oc_res["via"] = "t3code:opencode-cli"
-        return oc_res
-    except Exception as exc:
-        reasons.append(f"opencode-cli: {str(exc)[:140]}")
+            note(f"Coding CLI {engine} unavailable ({str(exc)[:80]}); trying next coding engine…")
 
     # Final live coding CLI engine: Antigravity CLI (`agy`)
     try:
@@ -703,14 +638,14 @@ def run_t3code(task: str, *, run_id: str, workdir: str, model: str = "", note: N
         res = assimilis_provider._run_antigravity_inprocess(
             model if str(model).startswith("@antigravity") else "@antigravity:gemini-4-hydrogen-low",
             [{"role": "user", "content": task}],
-            system_prompt="You are T3 Code (Unified Coding-Agent Control Plane across Claude-Code, Codex, and OpenCode-CLI).",
+            system_prompt="You are the Assimilis coding agent: make the change in the job folder and verify it.",
         )
         if res.get("text"):
-            return {"text": str(res["text"]), "via": "t3code:antigravity-cli", "model": str(res.get("model") or model)}
+            return {"text": str(res["text"]), "via": "coding:antigravity-cli", "model": str(res.get("model") or model)}
     except Exception as exc:
         reasons.append(f"antigravity-cli: {str(exc)[:140]}")
 
-    raise AgentUnavailable("t3code", "no T3 Code coding engine could run: " + "; ".join(reasons))
+    raise AgentUnavailable("coder", "no coding CLI could run here: " + "; ".join(reasons))
 
 
 # ── Open Design: a run on its daemon ─────────────────────────────────────────────────────────────────────────
@@ -862,64 +797,6 @@ def run_bothq(task: str, *, run_id: str, roles: list[str] | None, model: str = "
 
 # ── the rest: real servers, no role-play fallback ────────────────────────────────────────────────────────────
 
-def run_opencode(task: str, *, model: str = "", title: str = "", workdir: str = "", note: Note = _noop) -> dict:
-    """An OpenCode session in the job's folder, as the unattended 'assimilis-hub' agent (never stops on 'ask').
-
-    The turn is started with prompt_async and followed until OpenCode is idle again, so a long job is not cut off
-    by an HTTP timeout.
-    """
-    from api import opencode_proxy
-    ref = (opencode_proxy.core_model_ref(model=model) if model else opencode_proxy.core_model_ref()).get("opencode")
-    try:  # make sure OpenCode's settings carry the hub agent and the hub MCP server
-        opencode_proxy.write_runtime_opencode_config()
-    except Exception as exc:
-        logger.debug("opencode config refresh: %s", exc)
-    query = {"directory": workdir} if workdir else None
-    st, sess = opencode_proxy.call("POST", "/session", {"title": f"Assimilis: {title or task}"[:60]}, query=query)
-    if st >= 300 or not isinstance(sess, dict) or not sess.get("id"):
-        # Newer OpenCode serves SPA on /session and exposes headless execution via `opencode run --auto`
-        return _run_opencode_cli(task, model=model, workdir=workdir, note=note)
-    sid = str(sess["id"])
-    note(f"OpenCode session {sid[:10]} is working in {workdir or 'its workspace'}…")
-    body: dict[str, Any] = {"parts": [{"type": "text", "text": task}], "agent": opencode_proxy.HUB_AGENT}
-    if ref and "/" in ref:
-        pid, mid = ref.split("/", 1)
-        body["model"] = {"providerID": pid, "modelID": mid}
-    st2, res = opencode_proxy.call("POST", f"/session/{sid}/prompt_async", body, query=query)
-    if st2 >= 300:
-        raise RuntimeError(f"OpenCode could not start the turn (HTTP {st2}): {str(res)[:200]}")
-    deadline = time.monotonic() + CLI_TIMEOUT_S
-    busy_seen, idle_streak = False, 0
-    while time.monotonic() < deadline:
-        time.sleep(2)
-        st3, status = opencode_proxy.call("GET", "/session/status", query=query)
-        state = ""
-        if st3 < 300 and isinstance(status, dict):
-            entry = status.get(sid)
-            state = str((entry or {}).get("type") or "") if isinstance(entry, dict) else ""
-        if state in ("busy", "retry"):
-            busy_seen, idle_streak = True, 0
-            continue
-        idle_streak += 1
-        if busy_seen or idle_streak >= 3:  # finished (or finished before we first looked)
-            break
-    else:
-        opencode_proxy.call("POST", f"/session/{sid}/abort", {}, query=query)
-        raise RuntimeError(f"OpenCode did not finish in {CLI_TIMEOUT_S // 60} minutes (session {sid}, stopped)")
-    st4, msgs = opencode_proxy.call("GET", f"/session/{sid}/message", query=query)
-    text = ""
-    if st4 < 300 and isinstance(msgs, list):
-        for m in reversed(msgs):
-            if isinstance(m, dict) and (m.get("info") or {}).get("role") == "assistant":
-                err = (m.get("info") or {}).get("error")
-                parts = [p.get("text", "") for p in (m.get("parts") or []) if isinstance(p, dict) and p.get("type") == "text"]
-                text = "\n".join(t for t in parts if t).strip()
-                if not text and err:
-                    raise RuntimeError(f"OpenCode error: {str(err)[:300]}")
-                break
-    return {"text": text or "OpenCode finished the turn.", "via": "opencode", "session_id": sid, "model": ref or model}
-
-
 def run_openmausbot(task: str, *, model: str = "", bot_name: str = "", note: Note = _noop) -> dict:
     from api import openmausbot_proxy
     status = openmausbot_proxy.status()
@@ -1005,6 +882,10 @@ def run_companion(task: str, *, model: str = "", run_id: str = "", note: Note = 
 
 # ── dispatch ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+# "coder" is the coding route; "opencode" and "t3code" are the retired coding agents' ids, kept so saved boards,
+# delegations and canvas objects that name them still run (owner decision 2026-12-12: both apps removed).
+CODING_AGENTS = ("coder", "t3code", "opencode")
+
 HERMES_SYSTEM = ("You are Hermes, the Assimilis engine: you plan, use your tools, skills and memory, and hand work to"
                  " other Assimilis agents when they are better suited. Deliver a clear, verified result.")
 
@@ -1066,10 +947,8 @@ def _dispatch(agent_id: str, task: str, prompt: str, *, model: str, run_id: str,
         return run_codex(prompt, run_id=run_id, workdir=workdir, model=cli_model(model, "codex"), note=note, hub_agent="codex")
     if agent_id == "antigravity":
         return run_antigravity(prompt, workdir=workdir, model=model, note=note)
-    if agent_id == "t3code":
-        return run_t3code(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
-    if agent_id == "opencode":
-        return run_opencode(prompt, model=model, title=task[:50], workdir=workdir, note=note)
+    if agent_id in CODING_AGENTS:
+        return run_coding_cli(prompt, run_id=run_id, workdir=workdir, model=model, note=note)
     if agent_id == "opendesign":
         return run_opendesign(prompt, run_id=run_id, note=note)
     if agent_id == "bothq":

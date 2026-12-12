@@ -8,7 +8,7 @@ and provides bidirectional model sharing + task delegation:
 1. **Assimilis & Antigravity -> OpenMausBot:**
    * Registers an ``openai-compat`` provider instance (``openai-compat-assimilis``) pointing at
      ``http://127.0.0.1:<PORT>/api/public/assimilis/v1`` with Assimilis's server-local Bearer token,
-     so every Assimilis model (Hermes providers, Antigravity OAuth, OpenCode, Higgsfield, Speech)
+     so every Assimilis model (Hermes providers, Antigravity OAuth, Higgsfield, Speech)
      shows up natively inside OpenMausBot's model picker.
    * Shares Assimilis's configured direct API keys (OpenAI, OpenRouter, Anthropic, Groq, DeepSeek,
      Mistral, xAI) into OpenMausBot's ``config.json`` (mode 0600; keys never reach the browser).
@@ -18,7 +18,7 @@ and provides bidirectional model sharing + task delegation:
    * ``list_models()`` reads OpenMausBot's live ``/api/instances`` (skipping Assimilis's own echoed
      ``openai-compat-assimilis`` instance to avoid loops) so ``api/model_catalog.py`` exposes
      OpenMausBot's engines (Claude CLI, Codex, ChatGPT plan, Cursor, Copilot, Antigravity ACP,
-     Ollama/LM Studio, custom endpoints, etc.) to Assimilis chat, OpenCode, Bot HQ, Bot Kit & Core.
+     Ollama/LM Studio, custom endpoints, etc.) to Assimilis chat, Bot HQ, Bot Kit & Core.
    * ``run_model_prompt()`` executes a prompt on any OpenMausBot engine/model via a dedicated
      reusable bridge bot inside OpenMausBot, so any Assimilis agent can run OpenMausBot models!
 
@@ -430,7 +430,7 @@ def _parse_model_selection(model: str, provider: str = "") -> tuple[str, str]:
     if prov == "openmausbot" and "/" in raw:
         inst, mid = raw.split("/", 1)
         return inst.strip() or ASSIMILIS_INSTANCE_ID, mid.strip() or "auto"
-    # Route Assimilis, Antigravity, OpenCode, Higgsfield & Speech models through Assimilis's provider instance.
+    # Route Assimilis, Antigravity, Higgsfield & Speech models through Assimilis's provider instance.
     return ASSIMILIS_INSTANCE_ID, raw
 
 
@@ -489,7 +489,7 @@ def _find_or_register_assimilis_instance() -> tuple[str, dict[str, dict]]:
 
 
 def sync_assimilis_models(default_model: str = "", provider: str = "") -> dict[str, Any]:
-    """Sync Assimilis's unified provider (Hermes + Antigravity + OpenCode + Studio) & keys into OpenMausBot."""
+    """Sync Assimilis's unified provider (Hermes + Antigravity + Studio) & keys into OpenMausBot."""
     inst_id, omb_model = _parse_model_selection(default_model, provider)
     live_synced = False
     assimilis_live_id = ""

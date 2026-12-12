@@ -1105,7 +1105,7 @@
       if (d && d.ok) $("mcGitStatusBox").textContent = d.diff || "(No unstaged diff)";
     });
     $("mcGitWorktreeBtn").addEventListener("click", async () => {
-      const agent = STATE.inspectAgent || "opencode";
+      const agent = STATE.inspectAgent || "coder";
       const d = await runGit({ op: "worktree_add", agent, branch_slug: "task-" + Math.random().toString(36).slice(2, 6) });
       if (d && d.ok) { toast(`Created isolated worktree: ${d.branch}`); renderWorkbenchSelectorAndFiles(); }
     });

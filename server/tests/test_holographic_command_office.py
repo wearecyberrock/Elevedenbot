@@ -99,14 +99,14 @@ class TestHolographicCommandOffice(unittest.TestCase):
             "reason": "Unit test kill switch",
             "manager": "hermes",
             "cancelled_runs": [{"id": "run_1", "prompt": "Deploy build"}],
-            "active_steps": [{"agent": "opencode", "status": "working", "task": "Run tests"}],
+            "active_steps": [{"agent": "coder", "status": "working", "task": "Run tests"}],
         })
         self.assertTrue(dump["ok"])
         self.assertEqual(dump["path"], "EMERGENCY_DUMP.md")
         self.assertTrue((self.vault_dir / "EMERGENCY_DUMP.md").is_file())
         body = (self.vault_dir / "EMERGENCY_DUMP.md").read_text(encoding="utf-8")
         self.assertIn("Unit test kill switch", body)
-        self.assertIn("opencode", body)
+        self.assertIn("coder", body)
 
     def test_mcp_exposes_direct_obsidian_vault_tools(self):
         names = {t["name"] for t in assimilis_hub_mcp.TOOLS}
@@ -134,7 +134,7 @@ class TestHolographicCommandOffice(unittest.TestCase):
             ev_res, code = agent_delegation.record_external_event({
                 "run_id": "co_run_1",
                 "step_id": "co_step_1",
-                "agent": "opencode",
+                "agent": "coder",
                 "manager": "hermes",
                 "task": "Refactor memory URI router",
                 "status": "working",
@@ -143,15 +143,15 @@ class TestHolographicCommandOffice(unittest.TestCase):
             self.assertEqual(code, 200)
 
             # 2. Memory access pulse
-            agent_delegation.emit_memory_access(tier="local", op="read", agent="opencode", target="system/Core.md")
+            agent_delegation.emit_memory_access(tier="local", op="read", agent="coder", target="system/Core.md")
 
             # 3. Direct Peer-to-Peer Handoff
             ho_res, ho_code = agent_delegation.peer_handoff(
-                "opencode", "opendesign", "Polish holographic floor CSS", dispatch=False
+                "coder", "opendesign", "Polish holographic floor CSS", dispatch=False
             )
             self.assertEqual(ho_code, 200)
             self.assertTrue(ho_res["ok"])
-            self.assertEqual(ho_res["handoff"]["from_agent"], "opencode")
+            self.assertEqual(ho_res["handoff"]["from_agent"], "coder")
             self.assertEqual(ho_res["handoff"]["to_agent"], "opendesign")
 
             # 4. HITL Approval Airlock request -> list -> approve
@@ -159,7 +159,7 @@ class TestHolographicCommandOffice(unittest.TestCase):
                 "op": "request",
                 "run_id": "co_run_1",
                 "step_id": "co_step_1",
-                "agent": "opencode",
+                "agent": "coder",
                 "action": "git push origin main --force",
                 "risk": "critical",
             })
@@ -177,7 +177,7 @@ class TestHolographicCommandOffice(unittest.TestCase):
             self.assertEqual(air_app["item"]["status"], "approved")
 
             # 6. Context Compaction -> saves into Obsidian Vault
-            comp_res, comp_code = agent_delegation.compact_agent_context("opencode", run_id="co_run_1")
+            comp_res, comp_code = agent_delegation.compact_agent_context("coder", run_id="co_run_1")
             self.assertEqual(comp_code, 200)
             self.assertTrue(comp_res["ok"])
             self.assertTrue((self.vault_dir / comp_res["path"]).is_file())
@@ -397,14 +397,14 @@ class TestHolographicCommandOffice(unittest.TestCase):
         # BUG-012: peer_handoff & handle_airlock honor Emergency Kill Switch & non-pending rejection
         req, code = agent_delegation.handle_airlock({
             "op": "request",
-            "agent": "opencode",
+            "agent": "coder",
             "action": "rm -rf /tmp/demo",
         })
         self.assertEqual(code, 200)
         aid = req["item"]["id"]
 
         agent_delegation.emergency_stop("Lockdown for BUG-012")
-        ho_res, ho_code = agent_delegation.peer_handoff("opencode", "opendesign", "blocked task", dispatch=True)
+        ho_res, ho_code = agent_delegation.peer_handoff("coder", "opendesign", "blocked task", dispatch=True)
         self.assertEqual(ho_code, 423)
         self.assertFalse(ho_res["ok"])
         self.assertFalse(ho_res["dispatched"])

@@ -13,7 +13,7 @@ SERVER_DIR = Path(__file__).resolve().parents[1]
 if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
-from api import agent_delegation, agent_registry, agent_runtimes, assimilis_provider, opencode_proxy, world_studio  # noqa: E402
+from api import agent_delegation, agent_registry, agent_runtimes, assimilis_provider, world_studio  # noqa: E402
 
 
 def _drain_events(sub_q: queue.Queue) -> list[dict]:
@@ -30,9 +30,9 @@ def test_every_agent_has_icon_and_accent_for_delegation_roster(monkeypatch):
     from api import cli_engines
     monkeypatch.setattr(cli_engines, "detect", lambda force=False: {})   # no coding CLIs on this machine
     reg = agent_registry.list_registry(include_live=False)
-    assert reg["total"] == 8
+    assert reg["total"] == 7
     agent_ids = {a["id"] for a in reg["agents"]}
-    assert agent_ids == {"hermes", "opencode", "t3code", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
+    assert agent_ids == {"hermes", "coder", "bothq", "openmausbot", "botkit", "opendesign", "companion"}
     for non_agent in ("chappa", "chappa-v2", "wahgwan", "carmic", "higgsfield", "hes", "uwi", "hermes-ui", "agent-reach", "holo-studio", "holo-output"):
         assert non_agent not in agent_ids
     for a in reg["agents"]:
@@ -86,11 +86,11 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
             return {
                 "model": "@antigravity:gemini-4-argon-high",
                 "text": (
-                    '{"thought":"This needs UI direction from Open Design and React code from OpenCode.",'
-                    '"plan_summary":"Open Design + OpenCode in parallel",'
+                    '{"thought":"This needs UI direction from Open Design and React code from the Coder.",'
+                    '"plan_summary":"Open Design + Coder in parallel",'
                     '"subtasks":['
                     '{"agent":"opendesign","task":"Design the telemetry card UI","reason":"Visual & token system"},'
-                    '{"agent":"opencode","task":"Build the React TelemetryCard component","reason":"Frontend code"}]}'
+                    '{"agent":"coder","task":"Build the React TelemetryCard component","reason":"Frontend code"}]}'
                 ),
             }
         if "Open Design" in system_prompt:
@@ -102,7 +102,7 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
                     "RESULT:\n# TelemetryCard Brief\n- Clean typography and status badges."
                 ),
             }
-        if "OpenCode" in system_prompt:
+        if "Coder" in system_prompt:
             return {
                 "model": "@antigravity:claude-opus-5-5-high",
                 "text": (
@@ -114,14 +114,14 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
         return {
             "model": "@antigravity:gemini-4-argon-high",
             "text": (
-                "SUMMARY: Open Design drafted the UI brief and OpenCode implemented TelemetryCard.tsx.\n"
+                "SUMMARY: Open Design drafted the UI brief and the Coder implemented TelemetryCard.tsx.\n"
                 "RESULT:\nCombined design brief and React implementation are ready."
             ),
         }
 
     def fake_runtime(agent, task, **kw):
         # each specialist runs its REAL runtime (api/agent_runtimes.py); here a stand-in answers per agent
-        persona = {"opendesign": "You are Open Design", "opencode": "You are OpenCode"}[agent]
+        persona = {"opendesign": "You are Open Design", "coder": "You are the Coder"}[agent]
         return dict(fake_complete("m", [], system_prompt=persona), via=agent)
 
     sub = agent_delegation.subscribe()
@@ -144,7 +144,7 @@ def test_orchestrate_run_streams_manager_plan_agent_thoughts_and_summaries(tmp_p
         assert run["status"] == "done"
         assert len(run["steps"]) == 2
         agents_used = {s["agent"] for s in run["steps"]}
-        assert agents_used == {"opendesign", "opencode"}
+        assert agents_used == {"opendesign", "coder"}
 
         for st in run["steps"]:
             assert st["status"] == "done"
@@ -185,10 +185,10 @@ def test_single_delegate_and_external_chat_events_stream_into_live_state(tmp_pat
         assert res["agent"] == "opendesign"
         assert Path(res["brief_path"]).is_file()
 
-        # External chat bridge (e.g., Canvas AI -> OpenCode direct session)
+        # External chat bridge (e.g., Canvas AI -> the Coder)
         ext1, st1 = agent_delegation.record_external_event({
             "run_id": "ext_test_1",
-            "agent": "opencode",
+            "agent": "coder",
             "manager": "hermes",
             "task": "Fix navbar CSS alignment",
             "status": "thinking",
@@ -198,7 +198,7 @@ def test_single_delegate_and_external_chat_events_stream_into_live_state(tmp_pat
         assert st1 == 200
         ext2, st2 = agent_delegation.record_external_event({
             "run_id": "ext_test_1",
-            "agent": "opencode",
+            "agent": "coder",
             "status": "done",
             "summary": "Aligned navbar icons cleanly",
             "output": "Updated flex gap in assimilis-shell.css",

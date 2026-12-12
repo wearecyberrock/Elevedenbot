@@ -377,7 +377,7 @@ def test_core_has_highest_automation_ability_across_forms():
       { action: 'create_cron', name: 'Digest', schedule: 'daily 09:00', prompt: 'Summarize metrics' },
       { action: 'create_promise', text: 'Follow up with enterprise lead' },
       { action: 'device_control', to: 'desktop-1', kind: 'ask', task: 'Open sales dashboard' },
-      { action: 'open_app', app: 'opencode', fullscreen: false }
+      { action: 'open_app', app: 'opencode', fullscreen: false }   // the retired agent's name opens the Coder
     ]
   }, coreCaller);
   const coreRunAll = AW.applyCanvasMutation({ action: 'run_all_automations' }, coreCaller);
@@ -406,7 +406,7 @@ def test_core_has_highest_automation_ability_across_forms():
     coreBatch,
     coreRunAll,
     noteEdited: (noteObj.books && noteObj.books[0] && noteObj.books[0].sections && noteObj.books[0].sections[0] && noteObj.books[0].sections[0].pages && noteObj.books[0].sections[0].pages[0]) ? noteObj.books[0].sections[0].pages[0].content : '',
-    hasOpenCode: AW.getState().objects.some(o => o.type === 'app' && o.appId === 'opencode'),
+    hasCoder: AW.getState().objects.some(o => o.type === 'app' && o.appId === 'coder'),
     hasNightlyAuto: AW.getState().objects.some(o => o.type === 'automation' && o.title === 'Nightly Check'),
     calledCronCreate: urls.some(u => u.endsWith('/api/crons/create')),
     calledPromisesAdd: urls.some(u => u.endsWith('/api/world/promises')),
@@ -427,7 +427,7 @@ def test_core_has_highest_automation_ability_across_forms():
     assert out["coreBatch"].startswith("Executed batch (6 steps):")
     assert "Triggered " in out["coreRunAll"]
     assert "Automated by Core batch" in out["noteEdited"]
-    assert out["hasOpenCode"] is True
+    assert out["hasCoder"] is True
     assert out["hasNightlyAuto"] is True
     assert out["calledCronCreate"] is True
     assert out["calledPromisesAdd"] is True

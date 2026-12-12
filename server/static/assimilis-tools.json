@@ -1,10 +1,22 @@
 {
   "source": "/opt/assimilis/server/api/agent_registry.py",
   "categories": [
-    { "id": "agent", "label": "Agent Objects" },
-    { "id": "tool", "label": "Tool Objects" },
-    { "id": "system", "label": "System Objects" },
-    { "id": "external", "label": "External Objects" }
+    {
+      "id": "agent",
+      "label": "Agent Objects"
+    },
+    {
+      "id": "tool",
+      "label": "Tool Objects"
+    },
+    {
+      "id": "system",
+      "label": "System Objects"
+    },
+    {
+      "id": "external",
+      "label": "External Objects"
+    }
   ],
   "tools": [
     {
@@ -30,26 +42,15 @@
       "url": "/botkit"
     },
     {
-      "id": "opencode",
-      "name": "OpenCode",
+      "id": "coder",
+      "name": "Coder",
       "category": "agent",
       "subcategory": "coding",
-      "icon": "OC",
-      "desc": "Full OpenCode coding agent workspace · sessions, diffs, terminal & unified Assimilis/Antigravity models",
+      "icon": "CD",
+      "desc": "Coding in a job folder with Claude Code, Codex or the Antigravity CLI",
       "status": "live",
-      "label": "agent · on demand",
-      "url": "/opencode/"
-    },
-    {
-      "id": "t3code",
-      "name": "T3 Code",
-      "category": "agent",
-      "subcategory": "coding",
-      "icon": "T3",
-      "desc": "Unified coding-agent control plane · Claude Code, Codex, OpenCode & Cursor from desktop or phone",
-      "status": "live",
-      "label": "agent · on demand",
-      "url": "/t3code/"
+      "label": "agent · coding CLIs",
+      "url": "/world?solo=coder"
     },
     {
       "id": "bothq",

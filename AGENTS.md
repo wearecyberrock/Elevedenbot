@@ -1,6 +1,6 @@
 # Assimilis V2: rules for every AI working here
 
-Claude, Antigravity, OpenCode and any other agent: read this first. It replaces every rule from Assimilis V1.
+Claude, Antigravity, Codex and any other agent: read this first. It replaces every rule from Assimilis V1.
 
 ## NOTICE TO EVERY AGENT (2026-11-23): V1 IS RETIRED
 
@@ -41,9 +41,13 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
    `docs/SOURCES.md` lists what is taken from V1 and from where. Add to that list when you copy something.
 4. **Minimum change to what we import.** Roamies (`wearecyberrock/clean-r-2`) and `jarvis_ai` come in whole;
    only names, icons and colours change to Assimilis. Keep their structure so upstream fixes can be pulled.
-5. **Agents keep their full ability.** Every agent (Hermes, OpenCode, Open Design, T3 Code, OpenMausBot, Bot HQ,
-   Bot Kit, Companion/Roamies) comes in with its full source code in this repo, its own login removed (the Assimilis
+5. **Agents keep their full ability.** Every agent (Hermes, Open Design, OpenMausBot, Bot HQ, Bot Kit,
+   Companion/Roamies) comes in with its full source code in this repo, its own login removed (the Assimilis
    login covers it), and runs locally on both Desktop and VPS without requiring separate manual installs.
+   **OpenCode and T3 Code were removed (owner decision 2026-12-12).** Coding work goes to the `coder` agent, which
+   runs the coding CLI the owner already has (Claude Code, Codex, else the Antigravity CLI) in the job folder. The old
+   ids `opencode` and `t3code` stay as aliases of `coder` so saved boards, delegations and canvas objects still run. Do
+   not bring either app back.
 6. **Hermes is the engine.** Every agent, panel and canvas action goes through the Hermes engine (from V1), including
    the Antigravity model hookup. One model list, grouped by type, used by every model picker.
 7. **One memory.** Assimilis Memory (facts), the Obsidian vault, Graphify and Supermemory are one system. It lives in
@@ -63,8 +67,8 @@ use a shared folder (e.g. Google Drive). Do not build sync between them.
     * **Delegation, Kanban, Model/Profile Routes, & Workbenches:** MUST live inside `/delegation` (`agent_registry.py`, `delegation_routes.py`, `delegation_board.py`, `icm_workbench.py`).
     * **External Apps / Studios:** MUST connect via MCP, Plugins, or External Objects (`world_external.py`), never copied into core.
 13. **Zero-rebuild device export (owner order 2026-12-11).**
-    Exporting or moving Assimilis to another device MUST NOT require rebuilding the bundled agents from scratch (`botkit`, `openmausbot`, `hermes-web`, `opendesign`, `t3code`, `opencode`).
-    * Built outputs stay out of git commits (GitHub 100 MB file limit + OS-specific binaries like `opencode.exe`), **but** any export/installer/transfer flow MUST carry or auto-fetch prebuilt agent bundles (portable export archive with prebuilt outputs + build-stamp manifest, and/or GitHub Release `assimilis-prebuilt-<os>-<arch>.zip` auto-extracted before falling back to local compilation).
+    Exporting or moving Assimilis to another device MUST NOT require rebuilding the bundled agents from scratch (`botkit`, `openmausbot`, `hermes-web`, `opendesign`).
+    * Built outputs stay out of git commits (GitHub 100 MB file limit + OS-specific binaries), **but** any export/installer/transfer flow MUST carry or auto-fetch prebuilt agent bundles (portable export archive with prebuilt outputs + build-stamp manifest, and/or GitHub Release `assimilis-prebuilt-<os>-<arch>.zip` auto-extracted before falling back to local compilation).
     * `scripts/build_components.py` must trust valid prebuilt outputs / manifest stamps across file copies and ZIP extractions rather than forcing unnecessary rebuilds when timestamps shift.
 
 ## The look

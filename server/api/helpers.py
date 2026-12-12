@@ -382,7 +382,7 @@ def _security_headers(handler):
     """Add security headers to every response."""
     extra_connect_src = _csp_extra_connect_src()
     extra_frame_src = _csp_extra_frame_src()
-    # The agent navbar and the World frame the real apps on other ports of this host (OpenCode, ERPNext + HRMS,
+    # The agent navbar and the World frame the real apps on other ports of this host (ERPNext + HRMS,
     # Chatwoot, Superset). Only those pages widen their own frame-src, by validated origins; consumed like the img preset.
     preset_frame_src = getattr(handler, "_csp_extra_frame_src_preset", None)
     if preset_frame_src is not None:

@@ -1,6 +1,6 @@
 """Assimilis 3 — Hot-Load Addons, Custom Canvas Objects & 3D Holograms Engine.
 
-Allows the owner or ANY Assimilis agent (Hermes, Antigravity, Codex, OpenCode, etc.) to drop
+Allows the owner or ANY Assimilis agent (Hermes, Antigravity, Codex, Claude Code, etc.) to drop
 new 3D holograms, custom canvas objects, or UI plugins into `data/addons/<id>/` (or built-in
 `server/addons/<id>/`) and have them hot-load immediately in the Desktop App with zero rebuilds.
 

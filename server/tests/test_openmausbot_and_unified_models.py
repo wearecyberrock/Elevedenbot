@@ -41,8 +41,8 @@ def test_agent_registry_separates_all_agents_by_type():
     assert by_id["openmausbot"]["multi_agent"] is True
     assert by_id["companion"]["category"] == "personal"
     assert by_id["botkit"]["category"] == "personal"
-    assert by_id["opencode"]["category"] == "coding"
-    assert by_id["t3code"]["category"] == "coding"
+    assert by_id["coder"]["category"] == "coding"
+    assert "opencode" not in by_id and "t3code" not in by_id
     assert by_id["bothq"]["category"] == "coding"
     assert by_id["bothq"]["multi_agent"] is True
     assert by_id["opendesign"]["category"] == "design"
@@ -64,7 +64,8 @@ def test_agent_registry_separates_all_agents_by_type():
     assert agent_registry.resolve_agent_id("mausbot") == "openmausbot"
     assert agent_registry.resolve_agent_id("Open Design") == "opendesign"
     assert agent_registry.resolve_agent_id("all-agents-in-one") == "bothq"
-    assert agent_registry.resolve_agent_id("coding") == "opencode"
+    assert agent_registry.resolve_agent_id("coding") == "coder"
+    assert agent_registry.resolve_agent_id("opencode") == agent_registry.resolve_agent_id("t3code") == "coder"   # saved names
     assert agent_registry.resolve_agent_id("chappa") is None
 
 
@@ -94,7 +95,7 @@ def test_openmausbot_html_rewrite_keeps_all_paths_under_mausbot_prefix():
     assert "csrf-xyz" in out
 
 
-def test_unified_model_catalog_merges_assimilis_antigravity_openmausbot_and_opencode():
+def test_unified_model_catalog_merges_assimilis_antigravity_and_openmausbot():
     fake_assimilis = (
         [
             {"provider": "antigravity", "providerLabel": "Google Antigravity (OAuth)", "model": "gemini-4-argon-high", "label": "Gemini 4 Argon (High)", "hermes": "@antigravity:gemini-4-argon-high"},
@@ -102,16 +103,12 @@ def test_unified_model_catalog_merges_assimilis_antigravity_openmausbot_and_open
         ],
         {"antigravity", "openai"},
     )
-    fake_opencode = [
-        {"oc": "deepseek", "ocLabel": "DeepSeek", "model": "deepseek-coder", "label": "DeepSeek Coder", "hint": "code"},
-    ]
     fake_omb = [
         {"instance": "claude", "driver": "claudeAgent", "providerLabel": "Claude (OpenMausBot)", "model": "claude-sonnet-4-6", "label": "Claude Sonnet 4.6"},
     ]
 
     with (
         mock.patch.object(model_catalog, "_assimilis_models", return_value=fake_assimilis),
-        mock.patch.object(model_catalog, "_opencode_models", return_value=fake_opencode),
         mock.patch.object(model_catalog, "_openmausbot_models", return_value=fake_omb),
         mock.patch.object(model_catalog, "_studio_models", return_value=([{"id": "flux-2", "label": "Flux 2", "type": "image", "here": True}], [])),
         mock.patch.object(model_catalog, "_speech_models", return_value=[]),
@@ -120,23 +117,22 @@ def test_unified_model_catalog_merges_assimilis_antigravity_openmausbot_and_open
         cat = model_catalog.build()
 
     assert cat["sources"]["assimilis"]["ok"] is True
-    assert cat["sources"]["opencode"]["ok"] is True
+    assert "opencode" not in cat["sources"]
     assert cat["sources"]["openmausbot"]["ok"] is True
 
     by_key = {m["key"]: m for m in cat["models"]}
-    # Antigravity is tagged and runnable from Hermes, OpenCode, AND OpenMausBot!
+    # Antigravity is tagged and runnable from Hermes AND OpenMausBot
     ag = by_key["assimilis:antigravity:gemini-4-argon-high"]
     assert "Antigravity" in ag["sources"]
     assert ag["runs"]["hermes"] == "@antigravity:gemini-4-argon-high"
-    assert ag["runs"]["opencode"] == "assimilis-text/@antigravity:gemini-4-argon-high"
     assert ag["runs"]["openmausbot"] == "openai-compat-assimilis/@antigravity:gemini-4-argon-high"
 
-    # OpenMausBot model is runnable from Assimilis, OpenCode, AND OpenMausBot!
+    # OpenMausBot model is runnable from Assimilis AND OpenMausBot
     omb_m = by_key["openmausbot:claude:claude-sonnet-4-6"]
     assert "OpenMausBot" in omb_m["sources"]
     assert omb_m["runs"]["openmausbot"] == "claude/claude-sonnet-4-6"
     assert omb_m["runs"]["assimilis"] == "openmausbot:claude/claude-sonnet-4-6"
-    assert omb_m["runs"]["opencode"] == "assimilis-text/openmausbot:claude/claude-sonnet-4-6"
+    assert "opencode" not in omb_m["runs"]
 
 
 def test_openmausbot_list_models_skips_echoed_assimilis_instance(monkeypatch):
@@ -195,7 +191,7 @@ def test_agent_delegation_auto_routing_and_execution(tmp_path, monkeypatch):
     monkeypatch.setenv("ASSIMILIS_WORLD_STATE", str(tmp_path / "state"))
     monkeypatch.setenv("ASSIMILIS_AGENT_MODELS_FILE", str(tmp_path / "agent_models.json"))
 
-    assert agent_delegation.choose_agent_for_task("Refactor the Python API and fix unit test bugs")[0] == "opencode"
+    assert agent_delegation.choose_agent_for_task("Refactor the Python API and fix unit test bugs")[0] == "coder"
     assert agent_delegation.choose_agent_for_task("Create a dark glass UI design brief and brand kit")[0] == "opendesign"
     assert agent_delegation.choose_agent_for_task("Generate an image brief for a holographic sports car")[0] == "opendesign"
     assert agent_delegation.choose_agent_for_task("Have a multi-agent team of specialists plan and review this")[0] == "bothq"

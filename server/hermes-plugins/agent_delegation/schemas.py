@@ -26,11 +26,11 @@ DELEGATE_TO_AGENT = {
         "Delegate a task to any real Assimilis autonomous agent — including multi-agent systems "
         "that manage their own teams of bots. Supported agent targets: "
         "'hermes' (core orchestrator), 'openmausbot' (personal & multi-bot workspace), "
-        "'opencode' (coding/debugging/refactoring), 't3code' (Claude Code/Codex/OpenCode/Cursor control plane), "
+        "'coder' (coding/debugging/refactoring with Claude Code, Codex or the Antigravity CLI), "
         "'bothq' (All Agents in One specialist squad), 'botkit' (Bot Mode, email drafts, remote Mac & Slack), "
         "'opendesign' (UI/brand/design briefs), 'companion' (Roamies desktop assistant), "
         "or 'auto' (let Assimilis pick the best agent). Each agent runs its REAL runtime (Hermes with tools, Claude "
-        "Code / Codex for t3code, OpenCode, Open Design, a Bot HQ team...). The run starts at once; you get its run id "
+        "Code / Codex for coder, Open Design, a Bot HQ team...). The run starts at once; you get its run id "
         "and, if it finishes in time, its result. Tools (Carmic, Higgsfield, Agent Reach) "
         "and Systems (Wha Gwan, Chappa, HES, Memory) are NOT agents — delegate to an agent to operate them."
     ),
@@ -40,7 +40,7 @@ DELEGATE_TO_AGENT = {
             "agent": {
                 "type": "string",
                 "description": (
-                    "Target agent id or 'auto' ('hermes', 'openmausbot', 'opencode', 't3code', "
+                    "Target agent id or 'auto' ('hermes', 'openmausbot', 'coder', "
                     "'bothq', 'botkit', 'opendesign', 'companion', or 'auto')."
                 ),
             },
@@ -59,7 +59,7 @@ DELEGATE_TO_AGENT = {
             },
             "model": {
                 "type": "string",
-                "description": "Optional model override from the unified catalog (including @antigravity:..., openmausbot:..., opencode:..., or 'auto').",
+                "description": "Optional model override from the unified catalog (including @antigravity:..., openmausbot:..., or 'auto').",
             },
             "context": {
                 "type": "string",

@@ -72,14 +72,6 @@ def test_mcp_servers_are_added_once_and_reach_every_agent(vault, tmp_path, monke
     servers = key_vault.mcp_servers()
     assert servers["notion"]["env"]["NOTION_TOKEN"] == "secret_notion_1234567890"   # vault references filled in
     assert key_vault.mcp_servers(resolved=False)["notion"]["env"]["NOTION_TOKEN"] == "${vault:NOTION_TOKEN}"
-    # OpenCode
-    from api import opencode_proxy
-    cfg = tmp_path / "opencode.json"
-    monkeypatch.setattr(opencode_proxy, "_runtime_config_path", lambda: cfg)
-    opencode_proxy.write_runtime_opencode_config(providers={})
-    mcp = json.loads(cfg.read_text())["mcp"]
-    assert mcp["notion"]["command"][:2] == ["npx", "-y"] and mcp["notion"]["environment"]["NOTION_TOKEN"].startswith("secret_")
-    assert mcp["docs"]["type"] == "remote" and "assimilis-hub" in mcp
     # OpenMausBot
     from api import openmausbot_proxy
     monkeypatch.setattr(openmausbot_proxy, "data_dir", lambda: tmp_path / "omb")

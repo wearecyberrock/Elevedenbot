@@ -67,14 +67,9 @@ _AGENT_SYSTEM_PROMPTS: dict[str, str] = {
         "covering visual direction, layout structure, typography & color tokens, component hierarchy, "
         "and creative briefs/prompts ready for Assimilis studios (Open Higgsfield, Carmic, Holo 3D)."
     ),
-    "opencode": (
-        "You are OpenCode (Assimilis Coding Agent). Provide concrete, production-ready code, diffs, "
-        "or debugging steps with exact file paths, edge cases, and verification commands."
-    ),
-    "t3code": (
-        "You are T3 Code (Assimilis Unified Coding-Agent Control Plane across Claude Code, Codex, "
-        "OpenCode, and Cursor). Break coding work into concrete diffs, branch/review plans, and "
-        "verification steps with exact file paths and commands."
+    "coder": (
+        "You are the Assimilis coding agent (Claude Code, Codex or the Antigravity CLI in the job folder). "
+        "Make the change, with exact file paths and edge cases, and verify it with the commands you ran."
     ),
     "bothq": (
         "You are Bot HQ (All Agents in One), coordinating a specialist squad (Lead, Coder, Researcher, "
@@ -328,7 +323,7 @@ def get_live_state(limit: int = 20) -> dict[str, Any]:
 
 
 def _engines() -> list[dict[str, Any]]:
-    """The engines bar: Hermes, OpenCode and the coding CLIs on this machine (api/cli_engines.py)."""
+    """The engines bar: Hermes and the coding CLIs on this machine (api/cli_engines.py)."""
     try:
         from api import cli_engines
         return cli_engines.status()
@@ -407,12 +402,10 @@ def choose_agent_for_task(task: str) -> tuple[str, str]:
             return aid, f"Asked for {label}, which is installed and signed in on this machine"
     if re.search(r"\b(open|go\s+to|navigate|browse|search|play|watch|click|type|screenshot)\b.*\b(youtube|browser|chrome|edge|website|url|https?://|google|desktop|notepad|app|file)\b", s) or re.search(r"\b(open\s+youtube|open\s+chrome|open\s+browser)\b", s):
         return "hermes", "Live browser/PC control routed directly to Hermes native Chrome/CDP controller"
-    if re.search(r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b", s):
-        return "t3code", "Multi-CLI coding session routed to T3 Code"
     if re.search(r"\b(ui|ux|design\s+system|wireframe|mockup|landing\s+page\s+design|brand\s+kit|figma|design\s+brief|redesign|image|video|comic|storyboard|hologram|3d\s+model)\b", s):
         return "opendesign", "Design & creative studio task routed to Open Design"
     if re.search(r"\b(code|debug|refactor|fix\s+bug|unit\s+test|pull\s+request|typescript|python|rust|sql|api\s+endpoint|build\s+error|repo)\b", s):
-        return "opencode", "Coding/engineering task routed to OpenCode"
+        return "coder", "Coding/engineering task routed to the coding CLIs"
     if re.search(r"\b(team\s+of\s+agents|multi[- ]?agent|swarm|squad|bot\s*hq|multiple\s+specialists|review\s+and\s+build)\b", s):
         return "bothq", "Multi-agent specialist task routed to Bot HQ"
     if re.search(r"\b(email\s+draft|draft\s+email|remote\s+mac|slack|texting[- ]?style|bot\s*kit)\b", s):
@@ -454,10 +447,8 @@ def _decompose_task_heuristically(prompt: str, manager_id: str) -> tuple[str, st
     domain_rules = [
         ("opendesign", r"\b(ui|ux|design|wireframe|mockup|layout|brand\s+kit|landing\s+page|typography|color\s+palette|image|video|comic|storyboard|hologram|3d\s+model)\b",
          f"Create the visual/UX design direction, tokens, or creative studio brief for: {prompt}", "Needs Open Design creative & UI direction"),
-        ("opencode", r"\b(code|implement|build\s+the|react|python|typescript|api|endpoint|refactor|debug|fix\s+bug|unit\s+test|script)\b",
-         f"Implement the engineering/code solution with exact files & tests for: {prompt}", "Needs OpenCode implementation"),
-        ("t3code", r"\b(t3\s*code|t3code|claude\s+code|codex|cursor\s+agent)\b",
-         f"Coordinate the multi-CLI coding workflow for: {prompt}", "Needs T3 Code coding control plane"),
+        ("coder", r"\b(code|implement|build\s+the|react|python|typescript|api|endpoint|refactor|debug|fix\s+bug|unit\s+test|script|claude\s+code|codex)\b",
+         f"Implement the engineering/code solution with exact files & tests for: {prompt}", "Needs a coding agent"),
         ("botkit", r"\b(email\s+draft|draft\s+email|slack\s+message|remote\s+mac|bot\s*kit)\b",
          f"Prepare the email/Slack/Bot Kit action for: {prompt}", "Needs Bot Kit workflow"),
         ("bothq", r"\b(squad|swarm|multi[- ]?agent\s+review|bot\s*hq)\b",
@@ -1084,11 +1075,11 @@ def orchestrate_run(
                     return mgr_id, f"{mgr_spec['label']} (Manager) taking over after {f_lbl} failed"
                 # 2. Otherwise pick the strongest healthy fallback specialist (Hermes first — full tools/Chrome/PC)
                 cat = str(failed_st.get("category") or "")
-                candidates = ["hermes", "t3code", "opencode", "companion", "bothq"]
+                candidates = ["hermes", "coder", "companion", "bothq"]
                 if cat == "coding":
-                    candidates = ["hermes", "opencode", "t3code", "bothq"]
+                    candidates = ["hermes", "coder", "bothq"]
                 elif cat == "design":
-                    candidates = ["hermes", "opendesign", "opencode"]
+                    candidates = ["hermes", "opendesign", "coder"]
                 for cand in candidates:
                     if cand not in tried and cand != f_aid and agent_registry.is_delegatable(cand):
                         c_lbl = agent_registry.AGENT_BY_ID[cand]["label"]
@@ -1507,7 +1498,7 @@ def _lineage(body: dict[str, Any], agent_id: str) -> dict[str, Any]:
 
 
 def record_external_event(body: dict[str, Any]) -> tuple[dict[str, Any], int]:
-    """Let any Assimilis chat (Canvas AI, OpenCode, Bot HQ, Hermes subagents) publish
+    """Let any Assimilis chat (Canvas AI, the coding CLIs, Bot HQ, Hermes subagents) publish
     live delegation status, thoughts, and summaries into the Delegation Object stream."""
     if not isinstance(body, dict):
         return {"ok": False, "error": "body must be a JSON object"}, 400
@@ -1677,7 +1668,6 @@ MULTI_BOT_ROLES: dict[str, list[str]] = {
     "bothq": ["Lead", "Coder", "Researcher", "Reviewer"],
     "openmausbot": ["Personal-Bot", "Research-Bot", "Routine-Bot"],
     "botkit": ["Bot-Mode", "Email-Drafts", "Remote-CUA"],
-    "t3code": ["Claude-Code", "Codex", "OpenCode-CLI"],
 }
 
 

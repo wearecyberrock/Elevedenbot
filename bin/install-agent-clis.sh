@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Assimilis Agent CLI Bootstrapper (Desktop & VPS)
-# Checks and optionally downloads/installs Claude Code, OpenAI Codex CLI,
-# OpenCode, and Antigravity CLI so fresh installs always work out of the box.
+# Checks and optionally downloads/installs Claude Code, OpenAI Codex CLI
+# and Antigravity CLI so fresh installs always work out of the box.
 #
 # Usage:
 #   ./bin/install-agent-clis.sh --check
 #   ./bin/install-agent-clis.sh --all
-#   ./bin/install-agent-clis.sh --install claude,codex,opencode,antigravity,obsidian,obsidian-mcp
+#   ./bin/install-agent-clis.sh --install claude,codex,antigravity,obsidian,obsidian-mcp
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-export PATH="$REPO_ROOT/components/opencode/bin:$REPO_ROOT/hermes-agent/.hermes/bin:$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"
+export PATH="$REPO_ROOT/hermes-agent/.hermes/bin:$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"
 
 MODE="check"
 TARGETS=""
@@ -19,10 +19,10 @@ TARGETS=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --check) MODE="check"; shift ;;
-    --all) MODE="install"; TARGETS="claude,codex,opencode,antigravity,obsidian-mcp"; shift ;;
+    --all) MODE="install"; TARGETS="claude,codex,antigravity,obsidian-mcp"; shift ;;
     --install) MODE="install"; TARGETS="${2:-}"; shift 2 ;;
     -h|--help)
-      echo "Usage: $0 [--check | --all | --install claude,codex,opencode,antigravity,obsidian,obsidian-mcp]"
+      echo "Usage: $0 [--check | --all | --install claude,codex,antigravity,obsidian,obsidian-mcp]"
       exit 0
       ;;
     *) echo "Unknown arg: $1" >&2; exit 1 ;;
@@ -70,14 +70,6 @@ install_one() {
         echo "[error] npm is required to install @openai/codex. Install Node.js first." >&2
         return 1
       fi
-      ;;
-    opencode)
-      if command -v opencode >/dev/null 2>&1; then
-        echo "[skip] OpenCode already available: $(command -v opencode)"
-        return 0
-      fi
-      echo "[install] Installing OpenCode..."
-      curl -fsSL https://opencode.ai/install | bash || npm install -g opencode-ai
       ;;
     antigravity)
       if command -v agy >/dev/null 2>&1; then
@@ -151,7 +143,6 @@ if [[ "$MODE" == "check" ]]; then
   check_one claude claude "Claude Code" "npm install -g @anthropic-ai/claude-code" || MISSING=$((MISSING+1))
   check_one codex codex "OpenAI Codex CLI" "npm install -g @openai/codex" || MISSING=$((MISSING+1))
   check_one antigravity agy "Antigravity CLI" "https://antigravity.google (agy)" || MISSING=$((MISSING+1))
-  check_one opencode opencode "OpenCode" "bundled in components/opencode/bin/opencode" || MISSING=$((MISSING+1))
   check_one hermes hermes "Hermes Agent" "bash bin/install-cli.sh" || MISSING=$((MISSING+1))
   if [[ -f "$HOME/.assimilis/mcp_config.json" ]] && grep -q "assimilis-obsidian-vault" "$HOME/.assimilis/mcp_config.json" 2>/dev/null; then
     printf "  [OK]      %-18s %s\n" "Obsidian Vault MCP" "$REPO_ROOT/server/mcp/assimilis_hub_mcp.py"

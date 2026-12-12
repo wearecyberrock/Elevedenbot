@@ -2,7 +2,7 @@
  *
  *   1. Agent Objects    (Agents ring)   — Real autonomous agents ONLY:
  *        • Personal: OpenMausBot, Bot Kit, Companion
- *        • Coding:   Hermes, OpenCode, T3 Code, Bot HQ
+ *        • Coding:   Hermes, Coder, Bot HQ
  *        • Design:   Open Design
  *   2. Tool Objects     (Tools ring)    — Studios & utilities humans + agents use:
  *        Carmic, Open Higgsfield, VoiceStudio, OpenWhispr, Cap, Agent Reach, Holo Studio, Holo Output
@@ -39,9 +39,7 @@
     // Coding & Engine
     { id: 'hermes', label: 'Hermes', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
       info: 'The core engine: orchestrates agents, tools, skills, memory & Antigravity', url: '../sessions', engine: true, preferredType: 'text' },
-    { id: 'opencode', label: 'OpenCode', info: 'Coding agent', url: '../opencode/', engine: true, kind: 'agent', category: 'coding', delegatable: true, preferredType: 'code' },
-    { id: 't3code', label: 'T3 Code', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
-      info: 'Unified coding-agent control plane (Claude Code, Codex, OpenCode, Cursor)', url: '../t3code/', engine: true, preferredType: 'code' },
+    { id: 'coder', label: 'Coder', info: 'Coding with Claude Code, Codex or the Antigravity CLI', url: '', engine: true, kind: 'agent', category: 'coding', delegatable: true, preferredType: 'code' },
     { id: 'bothq', label: 'Bot HQ', kind: 'agent', category: 'coding', multiAgent: true, delegatable: true,
       info: 'All Agents in One: specialist squad (Lead, Coder, Researcher, Reviewer)', url: '../bothq', engine: true, preferredType: 'code' },
     // Design
@@ -523,7 +521,7 @@
       </div>
       <div class="cmd-menu-sec">Shared Model · <b>${esc(modelLabel(a.id))}</b></div>
       <div class="cmd-type-tabs" role="tablist" aria-label="Model types"></div>
-      <input type="search" class="cmd-menu-search" placeholder="Search Assimilis, Antigravity, OpenMausBot, OpenCode…" aria-label="Search models">
+      <input type="search" class="cmd-menu-search" placeholder="Search Assimilis, Antigravity, OpenMausBot…" aria-label="Search models">
       <div class="cmd-menu-models" role="listbox" aria-label="Models"><div class="cmd-menu-note">Loading unified model catalog…</div></div>`;
     place(menuEl, x, y);
     menuEl.querySelector('[data-act="open"]').onclick = () => { closeMenu(); openCatalogObject(a); };

@@ -73,7 +73,7 @@ def test_bot_hq_vendor_bundle_exports_phrases_time_colors_and_computer():
 
 def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     assert "'all-agents-in-one': { name: 'All Agents in One · assimilated'" in JS
-    assert "const AGENT_APP_ORDER = ['all-agents-in-one', 'opencode', 'opendesign'];" in JS
+    assert "const AGENT_APP_ORDER = ['openmausbot', 'botkit', 'all-agents-in-one', 'coder', 'opendesign'];" in JS
     assert "if (obj.appId === 'all-agents-in-one') return buildAllAgentsHtml(obj);" in JS
     assert "if (obj.appId === 'all-agents-in-one') { aaioRender(obj); return; }" in JS
     # Exact Bot HQ CSS lives in vendor/all-agents-in-one/bothq.css & bothq-scoped.css, not hand-rolled in assimilis-notes.css
@@ -110,14 +110,13 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     const modelButtonHtml = (key) => '<button class="aw-model-btn" id="mp-' + key + '"></button>';
     const APP_SPECS = {{
       'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team room (Bot HQ, MIT)' }},
-      opencode: {{ name: 'OpenCode · assimilated', tagline: 'Coding agent (OpenCode, MIT)' }},
+      coder: {{ name: 'Coder', tagline: 'Coding agent (Claude Code, Codex or the Antigravity CLI)' }},
       opendesign: {{ name: 'Open Design · assimilated', tagline: 'Design workspace (Open Design, Apache-2.0)' }}
     }};
     const STATE_WORDS = {{ active: 'Working now', ok: 'Running', idle: 'Idle' }};
-    const ocRuntime = new Map([['oc1', {{ busy: false, messages: [{{ info: {{ role: 'assistant' }}, parts: [{{ type: 'text', text: 'Fixed auth race condition' }}, {{ type: 'patch', files: ['src/auth.js'] }}] }}] }}]]);
     const state = {{ objects: [{{ id: 'ai-1', type: 'ai', title: 'Security Reviewer', rolePrompt: 'Audit OWASP risks', sessionId: 's-sec' }}], wires: [] }};
     const getUpstreamObjects = (id) => id === 't1' ? [{{ id: 'n1', title: 'Spec Note', type: 'note' }}] : [];
-    const getDownstreamObjects = (id) => id === 't1' ? [{{ id: 'oc1', title: 'OpenCode', type: 'app', appId: 'opencode' }}] : [];
+    const getDownstreamObjects = (id) => id === 't1' ? [{{ id: 'oc1', title: 'Coder', type: 'app', appId: 'coder' }}] : [];
     {section}
     {app_report}
     const obj = {{ id: 't1', type: 'app', appId: 'all-agents-in-one', title: 'All Agents in One · assimilated' }};
@@ -152,7 +151,7 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     const htmlTasksView = buildAllAgentsHtml(obj);
     const syncedCount = aaioSyncCanvasAgents(obj, true);
     const reportTeam = appReport(obj);
-    const reportCode = appReport({{ id: 'oc1', type: 'app', appId: 'opencode', ocSession: 's1' }});
+    const reportCode = appReport({{ id: 'oc1', type: 'app', appId: 'coder', lastOutput: 'Fixed auth race condition in src/auth.js' }});
     const reportDesign = appReport({{ id: 'od1', type: 'app', appId: 'opendesign', designBrief: 'Dark fintech dashboard' }});
     console.log(JSON.stringify({{
       html, htmlWithBot, htmlWithVoice, htmlWithViewer, htmlWithCreateModal, htmlWithBotSettings, htmlTasksView,
@@ -179,7 +178,7 @@ def test_all_agents_in_one_object_is_registered_and_renders_bot_hq_3pane_gui():
     assert "▶ Wired (1)" in out["html"]
     assert "→ 1 wired" in out["html"]
     assert "Use an LRU cache with 5m TTL and unit tests." in out["html"]
-    assert "aaioSendToOpenCode" in out["html"]
+    assert "aaioSendToCoder" in out["html"]
     assert 'class="vcall is-listening"' in out["htmlWithVoice"] and "Audit the caching layer" in out["htmlWithVoice"]
     assert 'class="viewer"' in out["htmlWithViewer"] and "Hand back" in out["htmlWithViewer"]
     assert 'class="modal-root"' in out["htmlWithCreateModal"]
@@ -222,15 +221,15 @@ def test_wire_topology_inference_and_delegation_prefer_wired_agents():
     wire_fn = _extract("wireDelegationIfNeeded")
     out = _node(f"""
     const APP_SPECS = {{
-      opencode: {{ name: 'OpenCode · assimilated', tagline: 'Coding agent' }},
+      coder: {{ name: 'Coder', tagline: 'Coding agent' }},
       'all-agents-in-one': {{ name: 'All Agents in One · assimilated', tagline: 'Multi-agent team' }},
       opendesign: {{ name: 'Open Design · assimilated', tagline: 'Design workspace' }}
     }};
     const state = {{
       objects: [
         {{ id: 'ai1', type: 'ai', title: 'Main Brain' }},
-        {{ id: 'oc_free', type: 'app', appId: 'opencode', title: 'Other OpenCode' }},
-        {{ id: 'oc_wired', type: 'app', appId: 'opencode', title: 'Wired OpenCode' }},
+        {{ id: 'oc_free', type: 'app', appId: 'coder', title: 'Other Coder' }},
+        {{ id: 'oc_wired', type: 'app', appId: 'coder', title: 'Wired Coder' }},
         {{ id: 'team1', type: 'app', appId: 'all-agents-in-one', title: 'All Agents in One' }},
         {{ id: 'n1', type: 'note', title: 'Requirements' }}
       ],
@@ -253,7 +252,7 @@ def test_wire_topology_inference_and_delegation_prefer_wired_agents():
     {wire_fn}
     const ai = getObject('ai1');
     const summary = describeCanvasTopology(ai);
-    const pickedCode = resolveDelegationTarget('opencode', null, ai);
+    const pickedCode = resolveDelegationTarget('opencode', null, ai);   // a retired agent's name finds the Coder
     const pickedTeam = resolveDelegationTarget('all-agents-in-one', null, ai);
     const pickedDesign = resolveDelegationTarget('opendesign', null, ai);
     wireDelegationIfNeeded(ai, pickedTeam, {{ wire: true }});
@@ -267,12 +266,12 @@ def test_wire_topology_inference_and_delegation_prefer_wired_agents():
       connected
     }}));
     """)
-    assert out["pickedCode"] == "oc_wired"      # prefers the wired OpenCode over an unwired one
+    assert out["pickedCode"] == "oc_wired"      # prefers the wired Coder over an unwired one
     assert out["pickedTeam"] == "team1"         # reuses existing All Agents in One
     assert out["pickedDesign"] == "spawn_opendesign"  # auto-spawns missing Open Design
     assert out["connected"] == [["ai1", "team1", True]]  # auto-wired team1, did not duplicate oc_wired wire
-    assert "Wired OpenCode" in out["summary"]
-    assert "app:opencode" in out["summary"]
+    assert "Wired Coder" in out["summary"]
+    assert "app:coder" in out["summary"]
     assert "app:all-agents-in-one" in out["summary"]
     assert "wired downstream" in out["summary"]
 

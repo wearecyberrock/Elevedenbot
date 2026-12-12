@@ -52,21 +52,21 @@ hermes_tui() {
 botkit_real() { [ ! -f deploy/vps/build-botkit.sh ] || timeout 1200 bash deploy/vps/build-botkit.sh || log "note: Bot Kit real GUI was not built (run deploy/vps/build-botkit.sh)"; }
 hermes_web() { [ ! -f deploy/vps/build-hermes-web.sh ] || timeout 1200 bash deploy/vps/build-hermes-web.sh || log "note: Hermes WebUI was not built (run deploy/vps/build-hermes-web.sh)"; }
 openmausbot() { [ ! -f deploy/vps/build-openmausbot.sh ] || timeout 1200 bash deploy/vps/build-openmausbot.sh || log "note: OpenMausBot was not built (run deploy/vps/build-openmausbot.sh)"; }
-opencode_build() { [ ! -f deploy/vps/build-opencode.sh ] || timeout 1200 bash deploy/vps/build-opencode.sh || log "note: OpenCode was not built (run deploy/vps/build-opencode.sh)"; }
 opendesign_build() { [ ! -f deploy/vps/build-opendesign.sh ] || timeout 1200 bash deploy/vps/build-opendesign.sh || log "note: Open Design was not built (run deploy/vps/build-opendesign.sh)"; }
-t3code_build() { [ ! -f deploy/vps/build-t3code.sh ] || timeout 1200 bash deploy/vps/build-t3code.sh || log "note: T3 Code was not built (run deploy/vps/build-t3code.sh)"; }
+# OpenCode and T3 Code were removed (owner, 2026-12-12): stop their old units if an earlier deploy installed them.
+retire_removed_agents() {
+  local unit
+  for unit in assimilis-code.socket assimilis-code.service assimilis-code-proxy.service \
+              assimilis-t3code.socket assimilis-t3code.service assimilis-t3code-proxy.service; do
+    [ -f "/etc/systemd/system/$unit" ] && systemctl disable --now "$unit" >/dev/null 2>&1 || true
+  done
+}
 sync_agent_units() {
   local changed=0
   for spec in \
-    "assimilis-code:assimilis-code.service" \
-    "assimilis-code:assimilis-code.socket" \
-    "assimilis-code:assimilis-code-proxy.service" \
     "assimilis-opendesign:assimilis-opendesign.service" \
     "assimilis-opendesign:assimilis-opendesign.socket" \
-    "assimilis-opendesign:assimilis-opendesign-proxy.service" \
-    "assimilis-t3code:assimilis-t3code.service" \
-    "assimilis-t3code:assimilis-t3code.socket" \
-    "assimilis-t3code:assimilis-t3code-proxy.service"; do
+    "assimilis-opendesign:assimilis-opendesign-proxy.service"; do
     local dir="${spec%%:*}" unit="${spec#*:}"
     if [ -f "/etc/systemd/system/$unit" ] && [ -f "$LIVE/server/deployment/$dir/$unit" ]; then
       install -m 0644 "$LIVE/server/deployment/$dir/$unit" "/etc/systemd/system/$unit"
@@ -75,11 +75,11 @@ sync_agent_units() {
   done
   if [ "$changed" = 1 ]; then
     systemctl daemon-reload
-    systemctl try-restart assimilis-code.service assimilis-opendesign.service assimilis-t3code.service || true
+    systemctl try-restart assimilis-opendesign.service || true
   fi
 }
 cli_check() { [ ! -x bin/install-agent-clis.sh ] || bash bin/install-agent-clis.sh --check || true; }
-go() { git checkout -q --detach "$1" && git switch -q -C deploy && { cli_install || true; } && { sync_plugins || true; } && { sync_agent_units || true; } && { hermes_tui || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opencode_build || true; } && { opendesign_build || true; } && { t3code_build || true; } && { cli_check || true; } && systemctl restart assimilis-accounts assimilis-webui; }
+go() { git checkout -q --detach "$1" && git switch -q -C deploy && { cli_install || true; } && { sync_plugins || true; } && { retire_removed_agents || true; } && { sync_agent_units || true; } && { hermes_tui || true; } && { botkit_real || true; } && { hermes_web || true; } && { openmausbot || true; } && { opendesign_build || true; } && { cli_check || true; } && systemctl restart assimilis-accounts assimilis-webui; }
 if go "$next" && healthy; then log "deployed $next; healthy"; exit 0; fi
 log "unhealthy: rolling code back to $prev (data not restored; backup $backup)"
 go "$prev" && healthy && die "rolled back to $prev; healthy again"

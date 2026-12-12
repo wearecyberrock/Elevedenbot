@@ -61,7 +61,7 @@ args = ["--mcp"]
 * **The Core & Canvas (`/world`)**: Your agents, memory files, skills, and Delegation Hub / Command Office in one zoomable holographic workspace (Violet, Cyan, Amber, and flat Graphite themes).
 * **Unified Model Selection**: One grouped catalog (`GET /api/models/all`) across text, code, image, video, audio, and embedding providers — instant atomic persistence to `config.yaml` and per-agent `agent_models.json` without restarts.
 * **Memory**: Assimilis Memory, Obsidian vault, Graphify, and Supermemory inside `./data/`.
-* **Agents**: Hermes, OpenCode, T3 Code, Open Design, OpenMausBot, Bot HQ, Bot Kit, Companion (Roamies), HES, and Wha Gwan.
+* **Agents**: Hermes, Coder (runs Claude Code, Codex or the Antigravity CLI), Open Design, OpenMausBot, Bot HQ, Bot Kit, Companion (Roamies), HES, and Wha Gwan.
 
 ## VPS Deployment
 

@@ -8,7 +8,7 @@ and EdubaWare-style shared AI folders into a first-class, vendor-neutral Assimil
 - Run the bundled `icm-architect` scripts (`index.py`, `links.py`, `quotes.py`, `viz.py`) directly
   from the API/UI for walk-tests, link validation, quote auditing, and stage graphs.
 - Deterministically inject `AGENTS.md` + `CONTEXT.md` + `OPINION.md` into EVERY Assimilis agent
-  (Hermes, Antigravity, Codex, Claude Code, OpenCode, OpenMausBot, Bot HQ, Open Design, Bot Kit).
+  (Hermes, Antigravity, Codex, Claude Code, OpenMausBot, Bot HQ, Open Design, Bot Kit).
 - Full Git CLI repo controls (`status`, `branches`, `diff`, isolated per-agent `worktree`, `commit`, `push`).
 - Shareable workbench links (Shared Workbench vs Per-User Clone, read/write, expiry) + 1-click Profile Backup (.zip).
 """
@@ -328,7 +328,7 @@ def _write_icm_scaffold(root: Path, name: str, form: str, description: str, opin
             f"## Operating Rules\n"
             f"1. **One stage, one job.** Do not skip ahead before the current stage check passes.\n"
             f"2. **Plain text is state.** Write artifacts into the active stage's `output/` folder and update `status.md`.\n"
-            f"3. **Walk test.** Any fresh agent (Hermes, Antigravity, Codex, Claude Code, OpenCode) must be able to pick up from disk alone.\n"
+            f"3. **Walk test.** Any fresh agent (Hermes, Antigravity, Codex, Claude Code) must be able to pick up from disk alone.\n"
         ),
         "CLAUDE.md": "Read `AGENTS.md` first — it is the single entry point for this ICM workspace.\n",
         "CONTEXT.md": (

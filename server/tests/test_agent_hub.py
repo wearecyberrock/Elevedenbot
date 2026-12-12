@@ -35,14 +35,14 @@ def test_a_run_uses_the_real_runtime_and_lands_on_the_board(hub_state):
 
     def fake_run(agent, task, **kw):
         seen.update(agent=agent, task=task, run_id=kw["run_id"], workdir=kw["workdir"])
-        return {"text": "Fixed the login bug in auth.py", "via": "opencode", "model": "m1"}
+        return {"text": "Fixed the login bug in auth.py", "via": "coder", "model": "m1"}
 
     with mock.patch.object(agent_runtimes, "run", side_effect=fake_run):
-        run = agent_hub.submit("opencode", "Fix the login bug", from_agent="owner")
+        run = agent_hub.submit("coder", "Fix the login bug", from_agent="owner")
         assert run["status"] == "queued" and run["depth"] == 0
         done = _wait_done(run["id"])
-    assert done["status"] == "done" and done["via"] == "opencode"
-    assert seen["agent"] == "opencode" and seen["run_id"] == run["id"]
+    assert done["status"] == "done" and done["via"] == "coder"
+    assert seen["agent"] == "coder" and seen["run_id"] == run["id"]
     assert Path(seen["workdir"]).is_dir()
     assert any("Fixed the login bug" in n["text"] for n in done["board"])
     # saved to disk, and visible live in the Delegation object
@@ -54,12 +54,12 @@ def test_a_run_uses_the_real_runtime_and_lands_on_the_board(hub_state):
 def test_agents_hand_work_to_each_other_inside_one_job_and_the_loop_guard_stops_ping_pong(hub_state):
     def fake_run(agent, task, *, run_id, **kw):
         if agent == "hermes":
-            child = agent_hub.submit("opencode", "write the code", parent=run_id, from_agent="hermes")
+            child = agent_hub.submit("coder", "write the code", parent=run_id, from_agent="hermes")
             agent_hub.get(child["id"], wait_seconds=10)
-            agent_hub.post_note(run_id, "hermes", "plan: opencode writes it")
-            return {"text": "Hermes: done with OpenCode's help", "via": "hermes-agent"}
-        if agent == "opencode":
-            return {"text": "OpenCode: code written", "via": "opencode"}
+            agent_hub.post_note(run_id, "hermes", "plan: coder writes it")
+            return {"text": "Hermes: done with Coder's help", "via": "hermes-agent"}
+        if agent == "coder":
+            return {"text": "Coder: code written", "via": "coder"}
         return {"text": agent, "via": agent}
 
     with mock.patch.object(agent_runtimes, "run", side_effect=fake_run):
@@ -69,24 +69,24 @@ def test_agents_hand_work_to_each_other_inside_one_job_and_the_loop_guard_stops_
         assert len(done["children"]) == 1
         child = agent_hub.get(done["children"][0])
         assert child["root"] == root["id"] and child["parent"] == root["id"] and child["depth"] == 1
-        assert child["chain"] == ["hermes", "opencode"] and child["from"] == "hermes"
+        assert child["chain"] == ["hermes", "coder"] and child["from"] == "hermes"
         texts = [n["text"] for n in done["board"]]
-        assert any("OpenCode: code written" in t for t in texts) and "plan: opencode writes it" in texts
+        assert any("Coder: code written" in t for t in texts) and "plan: coder writes it" in texts
 
     # loop guard: an agent may not be on one job more than MAX_SAME_AGENT times
     with mock.patch.object(agent_runtimes, "run", return_value={"text": "x"}):
         a = agent_hub.submit("hermes", "job", from_agent="owner")
-        b = agent_hub.submit("opencode", "part", parent=a["id"])
+        b = agent_hub.submit("coder", "part", parent=a["id"])
         c = agent_hub.submit("hermes", "part", parent=b["id"])
         with pytest.raises(agent_hub.HubError) as e:
-            agent_hub.submit("opencode", "part", parent=c["id"])
+            agent_hub.submit("coder", "part", parent=c["id"])
         assert e.value.status == 429 and "back and forth" in str(e.value)
 
 
 def test_depth_and_budget_limits(hub_state, monkeypatch):
     monkeypatch.setattr(agent_hub, "MAX_DEPTH", 2)
     monkeypatch.setattr(agent_hub, "MAX_RUNS_PER_ROOT", 4)
-    agents = ["hermes", "opencode", "t3code", "bothq", "botkit"]
+    agents = ["hermes", "coder", "openmausbot", "bothq", "botkit"]
     with mock.patch.object(agent_runtimes, "run", side_effect=lambda *a, **k: time.sleep(0.3) or {"text": "ok"}):
         r = agent_hub.submit("hermes", "job", from_agent="owner")
         r1 = agent_hub.submit(agents[1], "p", parent=r["id"])
@@ -104,14 +104,14 @@ def test_a_child_without_parent_run_still_joins_the_job_of_the_agent_that_sent_i
     gate = threading.Event()
 
     def fake_run(agent, task, **kw):
-        if agent == "opencode":
+        if agent == "coder":
             gate.wait(5)
         return {"text": agent}
 
     with mock.patch.object(agent_runtimes, "run", side_effect=fake_run):
-        job = agent_hub.submit("opencode", "big job", from_agent="owner")
+        job = agent_hub.submit("coder", "big job", from_agent="owner")
         time.sleep(0.2)
-        child = agent_hub.submit("hermes", "side task", from_agent="opencode")  # forgot parent_run
+        child = agent_hub.submit("hermes", "side task", from_agent="coder")  # forgot parent_run
         assert child["root"] == job["id"] and child["depth"] == 1
         gate.set()
         _wait_done(job["id"])
@@ -119,8 +119,8 @@ def test_a_child_without_parent_run_still_joins_the_job_of_the_agent_that_sent_i
 
 def test_unavailable_agents_say_why_and_runs_survive_a_restart(hub_state):
     with mock.patch.object(agent_runtimes, "run",
-                           side_effect=agent_runtimes.AgentUnavailable("t3code", "Claude Code is not installed", "install it")):
-        r = agent_hub.submit("t3code", "refactor", from_agent="owner")
+                           side_effect=agent_runtimes.AgentUnavailable("coder", "Claude Code is not installed", "install it")):
+        r = agent_hub.submit("coder", "refactor", from_agent="owner")
         done = _wait_done(r["id"])
     assert done["status"] == "unavailable" and "not installed" in done["error"] and done["need"] == "install it"
     # a run that was in flight when the server stopped comes back as interrupted, and can be retried
@@ -144,7 +144,7 @@ def test_the_hub_door_handles_ops_and_errors(hub_state):
     out, code = agent_hub.handle({"op": "get", "run_id": "nope"})
     assert code == 400
     out, code = agent_hub.handle({"op": "agents"})
-    assert code == 200 and {"hermes", "t3code", "opencode", "bothq"} <= {a["id"] for a in out["agents"]}
+    assert code == 200 and {"hermes", "coder", "bothq"} <= {a["id"] for a in out["agents"]}
 
 
 # ── runtimes ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -156,7 +156,7 @@ def _fake_cli(tmp_path, name, script):
     return str(p)
 
 
-def test_t3code_runs_claude_code_headless_with_the_hub_mcp_and_falls_back_to_codex_on_a_limit(tmp_path, monkeypatch):
+def test_coder_runs_claude_code_headless_with_the_hub_mcp_and_falls_back_to_codex_on_a_limit(tmp_path, monkeypatch):
     log = tmp_path / "argv.json"
     claude = _fake_cli(tmp_path, "claude", f"""
 import json, sys
@@ -166,7 +166,7 @@ assert 'assimilis-hub' in mcp['mcpServers'] and mcp['mcpServers']['assimilis-hub
 print(json.dumps({{"type": "result", "result": "Claude did it", "is_error": False}}))
 """)
     monkeypatch.setenv("ASSIMILIS_CLAUDE_BIN", claude)
-    res = agent_runtimes.run_t3code("do it", run_id="hub_0123456789ab", workdir=str(tmp_path))
+    res = agent_runtimes.run_coding_cli("do it", run_id="hub_0123456789ab", workdir=str(tmp_path))
     assert res == {"text": "Claude did it", "via": "claude-code", "model": "claude (your plan)"}
     argv = json.loads(log.read_text())
     assert argv[1:3] == ["-p", "do it"] and "acceptEdits" in argv
@@ -180,7 +180,7 @@ open(out, 'w').write('Codex did it')
     monkeypatch.setenv("ASSIMILIS_CLAUDE_BIN", limited)
     monkeypatch.setenv("ASSIMILIS_CODEX_BIN", codex)
     notes = []
-    res = agent_runtimes.run_t3code("do it", run_id="hub_0123456789ab", workdir=str(tmp_path), note=notes.append)
+    res = agent_runtimes.run_coding_cli("do it", run_id="hub_0123456789ab", workdir=str(tmp_path), note=notes.append)
     assert res["via"] == "codex" and res["text"] == "Codex did it"
     assert any("usage limit" in n for n in notes)
 
@@ -190,7 +190,7 @@ def test_no_role_play_when_an_agent_cannot_run(tmp_path, monkeypatch):
     monkeypatch.setenv("ASSIMILIS_CODEX_BIN", str(tmp_path / "missing"))
     monkeypatch.setattr(agent_runtimes.shutil, "which", lambda name: None if name in ("claude", "codex") else "/usr/bin/" + name)
     with pytest.raises(agent_runtimes.AgentUnavailable) as e:
-        agent_runtimes.run_t3code("x", run_id="", workdir=str(tmp_path))
+        agent_runtimes.run_coding_cli("x", run_id="", workdir=str(tmp_path))
     assert "Claude Code" in str(e.value) and "Codex" in str(e.value)
     with pytest.raises(agent_runtimes.AgentUnavailable):
         agent_runtimes.run("companion", "x", workdir=str(tmp_path))
@@ -348,59 +348,6 @@ def test_the_loopback_hub_door_needs_the_server_key_and_names_the_calling_agent(
     assert remote.status == 403
 
 
-def test_opencode_gets_the_hub_as_an_mcp_server(tmp_path, monkeypatch):
-    from api import opencode_proxy
-
-    cfg = tmp_path / "opencode.json"
-    monkeypatch.setattr(opencode_proxy, "_runtime_config_path", lambda: cfg)
-    opencode_proxy.write_runtime_opencode_config(providers={})
-    hub = json.loads(cfg.read_text())["mcp"]["assimilis-hub"]
-    assert hub["type"] == "local" and hub["enabled"] is True
-    assert hub["command"][1].endswith("server/mcp/assimilis_hub_mcp.py")
-    assert hub["environment"]["ASSIMILIS_HUB_AGENT"] == "opencode"
-    assert hub["environment"]["ASSIMILIS_HUB_URL"].endswith("/api/public/agents/hub")
-    assert oct(cfg.stat().st_mode & 0o777) == "0o600"  # it carries the server key
-
-
-def test_opencode_runs_unattended_in_the_job_folder_and_waits_for_the_whole_turn(tmp_path, monkeypatch):
-    from api import opencode_proxy
-
-    calls, statuses = [], [{"s1": {"type": "busy"}}, {"s1": {"type": "busy"}}, {}]
-    monkeypatch.setattr(opencode_proxy, "write_runtime_opencode_config", lambda *a, **k: "")
-    monkeypatch.setattr(opencode_proxy, "core_model_ref", lambda model="", provider="": {"opencode": "assimilis-hermes/glm-5"})
-    monkeypatch.setattr(agent_runtimes.time, "sleep", lambda s: None)
-
-    def fake_call(method, path, body=None, query=None):
-        calls.append((method, path, body, query))
-        if (method, path) == ("POST", "/session"):
-            return 200, {"id": "s1"}
-        if path.endswith("/prompt_async"):
-            return 204, None
-        if path == "/session/status":
-            return 200, statuses.pop(0) if statuses else {}
-        if path.endswith("/message"):
-            return 200, [{"info": {"role": "user"}, "parts": [{"type": "text", "text": "do it"}]},
-                         {"info": {"role": "assistant"}, "parts": [{"type": "text", "text": "Done: 3 files changed"}]}]
-        return 404, {}
-
-    monkeypatch.setattr(opencode_proxy, "call", fake_call)
-    res = agent_runtimes.run_opencode("do it", workdir=str(tmp_path))
-    assert res["text"] == "Done: 3 files changed" and res["session_id"] == "s1"
-    prompt = next(c for c in calls if c[1].endswith("/prompt_async"))
-    assert prompt[2]["agent"] == "assimilis-hub" and prompt[2]["model"] == {"providerID": "assimilis-hermes", "modelID": "glm-5"}
-    assert all(c[3] == {"directory": str(tmp_path)} for c in calls)
-    # the hub agent never stops on "ask"; the owner's own sessions still ask first
-    cfg = tmp_path / "opencode.json"
-    monkeypatch.undo()
-    monkeypatch.setattr(opencode_proxy, "_runtime_config_path", lambda: cfg)
-    opencode_proxy.write_runtime_opencode_config(providers={})
-    doc = json.loads(cfg.read_text())
-    assert doc["permission"]["edit"] == "ask" and doc["permission"]["bash"] == "ask"
-    hub_agent = doc["agent"]["assimilis-hub"]
-    assert hub_agent["permission"]["edit"] == "allow" and hub_agent["permission"]["bash"] == "allow"
-    assert hub_agent["permission"]["external_directory"] == "deny"
-
-
 def test_openmausbot_waits_for_the_new_reply_not_an_old_one_and_gets_the_hub(tmp_path, monkeypatch):
     from api import openmausbot_proxy
 
@@ -440,7 +387,7 @@ def test_openmausbot_waits_for_the_new_reply_not_an_old_one_and_gets_the_hub(tmp
     assert hub["env"]["ASSIMILIS_HUB_AGENT"] == "openmausbot"
 
 
-def test_t3code_runs_local_ollama_models_through_codex_local_mode(tmp_path, monkeypatch):
+def test_coder_runs_local_ollama_models_through_codex_local_mode(tmp_path, monkeypatch):
     log = tmp_path / "codex.json"
     codex = _fake_cli(tmp_path, "codex", f"""
 import json, os, sys
@@ -450,7 +397,7 @@ open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w').write('local an
     monkeypatch.setenv("ASSIMILIS_CODEX_BIN", codex)
     monkeypatch.setenv("ASSIMILIS_CLAUDE_BIN", str(tmp_path / "missing-claude"))
     monkeypatch.setattr(agent_runtimes, "_local_base_url", lambda p: "http://10.0.0.5:11434/v1")
-    res = agent_runtimes.run_t3code("fix it", run_id="hub_0123456789ab", workdir=str(tmp_path), model="@ollama:qwen2.5-coder:7b")
+    res = agent_runtimes.run_coding_cli("fix it", run_id="hub_0123456789ab", workdir=str(tmp_path), model="@ollama:qwen2.5-coder:7b")
     assert res["text"] == "local answer" and res["via"] == "codex" and res["local"] is True
     seen = json.loads(log.read_text())
     argv = seen["argv"]

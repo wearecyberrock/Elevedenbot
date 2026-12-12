@@ -104,8 +104,8 @@
       model: 'assimilis-hermes',
       voice: { voice: 'leo', speed: 1.0, language: 'en' },
       computer: { status: 'on', mode: 'agent-desk', vncUrl: '', width: 1280, height: 800 },
-      skills: ['coding', 'debugging', 'refactor', 'opencode-handoff'],
-      memories: ['Prefer clean, testable implementations ready for OpenCode execution'],
+      skills: ['coding', 'debugging', 'refactor'],
+      memories: ['Prefer clean, testable implementations ready for the Coder to carry out'],
       routines: [],
       enabled: true,
       instructions: 'Write clean, tested, production-ready code, architecture diffs, and shell verification steps.'
@@ -966,7 +966,7 @@
     render();
 
     try {
-      // "Auto" asks the server which model fits the goal; a studio or OpenCode model runs through Assimilis itself.
+      // "Auto" asks the server which model fits the goal; a studio model runs through Assimilis itself.
       const route = await routeModel(bot && bot.model, goalText || prompt);
       if (rt.runId !== runId) return '';
       if (route.routed) { stepRow.label = `${bot.name} (${bot.role || 'Specialist'}) · Auto: ${route.routed.taskLabel || route.routed.task} · ${route.routed.label}`; render(); }
@@ -1762,7 +1762,7 @@
       const apps = [
         { id: 'wahgwan', name: 'Wha Gwan · Assimilis Comms', desc: 'Bridge Swarm bots to WhatsApp, Email, and client threads', color: '#14C16F' },
         { id: 'orgo', name: 'Orgo Remote Computer VNC', desc: 'Live remote desktop driving inside ComputerViewer', color: '#13B7A2' },
-        { id: 'github', name: 'GitHub & OpenCode', desc: 'Delegate repository PRs, commits, and code diffs', color: '#1E86FC' },
+        { id: 'github', name: 'GitHub & Coder', desc: 'Delegate repository PRs, commits, and code diffs', color: '#1E86FC' },
         { id: 'telegram', name: 'Telegram Bot Bridge', desc: 'Talk to Manager from Telegram', color: '#2AABEE' }
       ];
       return `<div class="modal-root">

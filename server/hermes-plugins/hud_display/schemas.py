@@ -143,7 +143,7 @@ UI_CONTROL = {
                 "description": (
                     "Target part name, id, or query: e.g. 'sidebar', 'settings', 'chat', 'memory', 'vault', "
                     "'search', 'object-maker', 'run-history', 'models', 'appearance', 'ink', 'system', 'account', "
-                    "'companion', 'core', 'canvas', 'deck', 'room', 'opencode', 't3code', 'opendesign', 'openmausbot', "
+                    "'companion', 'core', 'canvas', 'deck', 'room', 'opendesign', 'openmausbot', "
                     "'botkit', 'bothq', 'wahgwan', 'hes', 'uwi', 'hermes-ui', 'sysmap', 'core-thread', 'core-card', "
                     "'reminders', 'read:load', 'holo', or any canvas object id/title"
                 ),

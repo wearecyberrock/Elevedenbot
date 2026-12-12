@@ -116,13 +116,7 @@ desktop/dist/
 /components/openmausbot/dist-server.new/
 /components/openmausbot/dist-server.old/
 /components/openmausbot/.vite/
-# V4 in-repo agents (OpenCode, Open Design, T3 Code): source is tracked, build outputs stay out of git.
-/components/opencode/node_modules/
-/components/opencode/**/node_modules/
-/components/opencode/bin/
-/components/opencode/**/dist/
-/components/opencode/**/.cache/
-/components/opencode/.turbo/
+# In-repo agents (Open Design): source is tracked, build outputs stay out of git.
 /components/opendesign/node_modules/
 /components/opendesign/**/node_modules/
 /components/opendesign/**/dist/
@@ -131,9 +125,3 @@ desktop/dist/
 /components/opendesign/.od/
 /components/opendesign/.turbo/
 /components/opendesign/.vite/
-/components/t3code/node_modules/
-/components/t3code/**/node_modules/
-/components/t3code/**/dist/
-/components/t3code/**/.cache/
-/components/t3code/.turbo/
-/components/t3code/.vite/

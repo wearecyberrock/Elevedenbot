@@ -1,7 +1,7 @@
 """Assimilis Agent CLI Detector & One-Click Installer (Desktop & VPS).
 
 Detects whether Claude Code (`claude`), OpenAI Codex CLI (`codex`), Antigravity CLI (`agy`),
-OpenCode (`opencode`), and Hermes (`hermes`) are installed on the current machine, suggests
+and Hermes (`hermes`) are installed on the current machine, suggests
 downloading any missing ones, and can install them on demand via whitelisted official commands.
 """
 from __future__ import annotations
@@ -28,7 +28,6 @@ _INSTALL_JOBS: dict[str, dict[str, Any]] = {}
 def _extra_bin_dirs() -> list[Path]:
     home = Path.home()
     dirs = [
-        _REPO_ROOT / "components" / "opencode" / "bin",
         _REPO_ROOT / ".tools" / "antigravity",
         _REPO_ROOT / ".venv" / ("Scripts" if os.name == "nt" else "bin"),
         Path(sys.executable).resolve().parent,
@@ -36,7 +35,6 @@ def _extra_bin_dirs() -> list[Path]:
         home / ".local" / "bin",
         home / ".npm-global" / "bin",
         home / ".bun" / "bin",
-        home / ".opencode" / "bin",
         home / ".antigravity" / "bin",
         home / ".claude" / "local",
         Path("/usr/local/bin"),
@@ -255,8 +253,6 @@ def _claude_cli_signed_in(home: Path) -> bool:
 def _cli_specs() -> list[dict[str, Any]]:
     home = Path.home()
     is_win = os.name == "nt"
-    oc_exe = "opencode.exe" if is_win else "opencode"
-    oc_bundled = (_REPO_ROOT / "components" / "opencode" / "bin" / oc_exe).is_file()
     mcp_script = _REPO_ROOT / "server" / "mcp" / "assimilis_hub_mcp.py"
     return [
         {
@@ -313,23 +309,6 @@ def _cli_specs() -> list[dict[str, Any]]:
                 or (home / ".gemini" / "google_accounts.json").is_file()
                 or _oauth_has("antigravity")
             ),
-        },
-        {
-            "id": "opencode",
-            "name": "OpenCode",
-            "subtitle": "Bundled in Assimilis repo (components/opencode)",
-            "bins": ["opencode"],
-            "bundled_in_repo": oc_bundled,
-            "can_auto_install": True,
-            "install_cmd": (
-                "python scripts/build_components.py --only opencode"
-                if is_win
-                else "curl -fsSL https://opencode.ai/install | bash"
-            ),
-            "alt_install_cmd": "npm install -g opencode-ai",
-            "download_url": "https://opencode.ai",
-            "login_cmd": "Connected automatically via Assimilis",
-            "auth_check": lambda: True,
         },
         {
             "id": "hermes",
@@ -421,7 +400,7 @@ def list_clis() -> dict[str, Any]:
             "binary": bin_path,
             "version": ver,
             "authenticated": authed,
-            "can_auto_install": bool(spec["can_auto_install"]) and (has_npm or spec["id"] in ("opencode", "claude", "obsidian", "obsidian-mcp")),
+            "can_auto_install": bool(spec["can_auto_install"]) and (has_npm or spec["id"] in ("claude", "obsidian", "obsidian-mcp")),
             "install_cmd": spec["install_cmd"],
             "alt_install_cmd": spec["alt_install_cmd"],
             "download_url": spec["download_url"],
@@ -466,18 +445,6 @@ def _install_command_for(cli_id: str) -> list[str] | None:
         if npm:
             return [npm, "install", "-g", "@openai/codex"]
         return None
-    if cli_id == "opencode":
-        if is_win:
-            builder = _REPO_ROOT / "scripts" / "build_components.py"
-            if builder.is_file():
-                return [sys.executable, str(builder), "--only", "opencode"]
-            if npm:
-                return [npm, "install", "-g", "opencode-ai"]
-            return None
-        script = _REPO_ROOT / "bin" / "install-agent-clis.sh"
-        if script.is_file():
-            return ["bash", str(script), "--install", "opencode"]
-        return ["bash", "-lc", "curl -fsSL https://opencode.ai/install | bash"]
     if cli_id == "antigravity":
         if is_win:
             return [
@@ -512,7 +479,7 @@ def install_cli(cli_id: str, *, async_run: bool = False) -> tuple[int, dict[str,
         return (200 if res.get("ok") else 500), {**res, "cli": cid, "clis": list_clis().get("clis")}
     if cid == "all_missing":
         status = list_clis()
-        targets = [m["id"] for m in status.get("missing") or [] if m["id"] in ("claude", "codex", "opencode", "antigravity", "obsidian-mcp")]
+        targets = [m["id"] for m in status.get("missing") or [] if m["id"] in ("claude", "codex", "antigravity", "obsidian-mcp")]
         if not targets:
             return 200, {"ok": True, "already_installed": True, "message": "All agent CLIs are already installed.", "status": status}
         results = []
@@ -521,8 +488,8 @@ def install_cli(cli_id: str, *, async_run: bool = False) -> tuple[int, dict[str,
             results.append(res)
         return 200, {"ok": all(r.get("ok") for r in results), "results": results, "status": list_clis()}
 
-    if cid not in ("claude", "codex", "opencode", "antigravity", "obsidian"):
-        return 400, {"ok": False, "error": f"Unknown CLI '{cid}'. Choose claude, codex, opencode, antigravity, obsidian, obsidian-mcp, or all_missing."}
+    if cid not in ("claude", "codex", "antigravity", "obsidian"):
+        return 400, {"ok": False, "error": f"Unknown CLI '{cid}'. Choose claude, codex, antigravity, obsidian, obsidian-mcp, or all_missing."}
 
     cmd = _install_command_for(cid)
     if not cmd:

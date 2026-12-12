@@ -168,15 +168,15 @@ class AgentModelsAndMessengerTests(unittest.TestCase):
             if agent == "hermes" and "Audit the completed multi-agent relay" in task:
                 return {"ok": True, "id": "del_audit", "text": "Manager Audit Report: ALL VERIFIED.", "via": "hermes"}, 200
             if agent == "hermes":
-                return {"ok": True, "id": "del_1", "text": "1 - Hermes (Manager) -> passing to OpenCode", "via": "hermes"}, 200
-            if agent == "opencode":
-                return {"ok": True, "id": "del_2", "text": "2 - OpenCode -> passing to Bot HQ", "via": "opencode"}, 200
+                return {"ok": True, "id": "del_1", "text": "1 - Hermes (Manager) -> passing to Coder", "via": "hermes"}, 200
+            if agent == "coder":
+                return {"ok": True, "id": "del_2", "text": "2 - Coder -> passing to Bot HQ", "via": "coder"}, 200
             if agent == "bothq":
                 return {"ok": True, "id": "del_3", "text": "3 - Lead\n3 - Coder\n3 - Researcher\n3 - Reviewer", "via": "bothq"}, 200
             return {"ok": False, "error": "offline"}, 502
 
         with mock.patch.object(agent_delegation, "delegate", side_effect=fake_delegate):
-            res, code = agent_delegation.relay_run(manager="hermes", agents=["opencode", "bothq"])
+            res, code = agent_delegation.relay_run(manager="hermes", agents=["coder", "bothq"])
         self.assertEqual(code, 200)
         self.assertTrue(res["all_passed"])
         self.assertEqual(res["passed_hops"], 3)

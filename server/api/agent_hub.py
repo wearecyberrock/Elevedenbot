@@ -1,6 +1,6 @@
 """The Assimilis agent hub: agents hand work to each other on their own (owner, 2026-11-29).
 
-Any agent (Hermes through its plugin, OpenCode / Claude Code / Codex through the assimilis-hub MCP server, the
+Any agent (Hermes through its plugin, Claude Code / Codex through the assimilis-hub MCP server, the
 Delegation object, the REST API) submits a run: "agent X, do this". The hub starts X's real runtime
 (api/agent_runtimes.py) in its own thread and answers at once with the run id; the caller checks back (or waits a
 bounded time). X can hand parts on the same way, so a job becomes a tree of runs under one root.

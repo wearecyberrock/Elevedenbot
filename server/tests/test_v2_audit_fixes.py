@@ -13,9 +13,6 @@ Covers:
 """
 from __future__ import annotations
 
-import base64
-import json
-import sqlite3
 from pathlib import Path
 
 
@@ -234,7 +231,7 @@ def test_assimilis_provider_remaps_legacy_broken_models_and_falls_back(monkeypat
     # 4. complete_text falls back from 401 Anthropic to working Antigravity
     calls = []
 
-    def fake_exec(target, messages, user_msg, sys_msg, system_prompt=""):
+    def fake_exec(target, messages, user_msg, sys_msg, system_prompt="", **_kw):
         calls.append(target["model"])
         if "anthropic" in target["model"]:
             raise ap.ProviderError(401, "invalid x-api-key", "authentication_error")
@@ -247,97 +244,6 @@ def test_assimilis_provider_remaps_legacy_broken_models_and_falls_back(monkeypat
     assert calls == ["@anthropic:claude-haiku-5-5", "@antigravity:gemini-3-flash"]
     assert ph.is_unhealthy("anthropic")
     ph.clear()
-
-
-# ---------------------------------------------------------------------------
-# 3. OpenCode workspace directory, sanitization & legacy session repair
-# ---------------------------------------------------------------------------
-
-def test_opencode_service_and_workspace_sanitization():
-    from api import opencode_proxy as ocp
-
-    unit = (SERVER_DIR / "deployment" / "assimilis-code" / "assimilis-code.service").read_text(encoding="utf-8")
-    assert "WorkingDirectory=/opt/assimilis" in unit
-    assert "StateDirectory=assimilis-code" in unit
-
-    deploy_sh = (REPO_ROOT / "deploy" / "vps" / "deploy.sh").read_text(encoding="utf-8")
-    assert "sync_opencode_unit" in deploy_sh
-
-    # Internal OpenCode state dirs are detected and replaced with repo workspace
-    assert ocp._is_internal_opencode_dir("/var/lib/assimilis-code/.local")
-    assert ocp._is_internal_opencode_dir("/var/lib/assimilis-code")
-    sanitized = ocp._sanitize_directory_value("/var/lib/assimilis-code/.local")
-    assert sanitized == ocp.default_workspace_dir()
-    assert not ocp._is_internal_opencode_dir(sanitized)
-
-    # Base64url stale path segment detection
-    bad_seg = base64.urlsafe_b64encode(b"/var/lib/assimilis-code/.local").decode().rstrip("=")
-    good_seg = base64.urlsafe_b64encode(b"/opt/assimilis").decode().rstrip("=")
-    assert ocp._decodes_to_internal_opencode_dir(bad_seg)
-    assert not ocp._decodes_to_internal_opencode_dir(good_seg)
-
-
-def test_opencode_legacy_model_and_session_repair(tmp_path, monkeypatch):
-    from api import opencode_proxy as ocp
-
-    # Avoid probing network-bound live model catalog during unit test
-    monkeypatch.setattr(ocp, "_safe_chat_fallback_pair", lambda prefer_antigravity=False: ("assimilis-text", "@antigravity:gemini-3-flash"))
-
-    # Outbound & inbound broken model sanitization
-    assert ocp.is_broken_chat_model("assimilis-embedding", "google/gemini-embedding-2")
-    assert ocp.is_broken_chat_model("assimilis-text", "@gemini:gemini-4-hydrogen")
-    assert not ocp.is_broken_chat_model("assimilis-text", "@antigravity:gemini-3-flash")
-
-    payload = {
-        "model": {"providerID": "assimilis-embedding", "modelID": "google/gemini-embedding-2"},
-        "parts": [{"type": "text", "text": "fix the css"}],
-    }
-    cleaned, changed = ocp._sanitize_outgoing_json("/session/abc/message", payload)
-    assert changed is True
-    assert cleaned["model"]["providerID"] != "assimilis-embedding"
-    assert "embedding" not in cleaned["model"]["modelID"]
-
-    # JSON + SQLite session repair in a temporary OpenCode home
-    storage = tmp_path / ".local" / "share" / "opencode" / "storage" / "session"
-    storage.mkdir(parents=True)
-    sess_file = storage / "s1.json"
-    sess_file.write_text(
-        json.dumps(
-            {
-                "id": "s1",
-                "directory": "/var/lib/assimilis-code/.local",
-                "model": {"providerID": "assimilis-embedding", "modelID": "google/gemini-embedding-2"},
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    db_path = tmp_path / ".local" / "share" / "opencode" / "opencode.db"
-    conn = sqlite3.connect(str(db_path))
-    conn.execute("CREATE TABLE session (id TEXT PRIMARY KEY, directory TEXT)")
-    conn.execute("INSERT INTO session VALUES ('s1', '/var/lib/assimilis-code/.local')")
-    conn.execute("CREATE TABLE message (id TEXT PRIMARY KEY, data TEXT)")
-    conn.execute(
-        "INSERT INTO message VALUES ('m1', ?)",
-        (json.dumps({"providerID": "assimilis-text", "modelID": "@gemini:gemini-4-hydrogen"}),),
-    )
-    conn.commit()
-    conn.close()
-
-    stats = ocp.repair_legacy_sessions(tmp_path)
-    assert stats["sessions_fixed"] >= 1
-    assert stats["db_rows_fixed"] >= 2
-
-    repaired_json = json.loads(sess_file.read_text(encoding="utf-8"))
-    assert repaired_json["directory"] == ocp.default_workspace_dir()
-    assert repaired_json["model"]["providerID"] != "assimilis-embedding"
-
-    conn = sqlite3.connect(str(db_path))
-    row_dir = conn.execute("SELECT directory FROM session WHERE id='s1'").fetchone()[0]
-    row_msg = json.loads(conn.execute("SELECT data FROM message WHERE id='m1'").fetchone()[0])
-    conn.close()
-    assert row_dir == ocp.default_workspace_dir()
-    assert "gemini-4-hydrogen" not in row_msg["modelID"]
 
 
 # ---------------------------------------------------------------------------

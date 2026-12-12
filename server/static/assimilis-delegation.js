@@ -24,8 +24,7 @@
     botkit:        '<rect x="4" y="8" width="16" height="12" rx="2.5"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><circle cx="9.5" cy="13.5" r="1" fill="currentColor"/><circle cx="14.5" cy="13.5" r="1" fill="currentColor"/><path d="M9.5 16.8h5"/>',
     hes:           '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 3.5v4.5M16 12h4.5M12 16v4.5"/>',
     hermes:        '<path d="M12 3l7 4v10l-7 4-7-4V7z"/><circle cx="12" cy="12" r="2.6"/><path d="M12 3v6.4M12 14.6V21M5 7l4.6 3.5M19 7l-4.6 3.5"/>',
-    opencode:      '<path d="M8.5 7.5L3.5 12l5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5.5l-3 13"/>',
-    t3code:        '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
+    coder:         '<path d="M8.5 7.5L3.5 12l5 4.5M15.5 7.5l5 4.5-5 4.5M13.5 5.5l-3 13"/>',
     bothq:         '<circle cx="12" cy="6" r="2.6"/><circle cx="6" cy="17" r="2.6"/><circle cx="18" cy="17" r="2.6"/><path d="M10.5 8.2L7.3 14.6M13.5 8.2l3.2 6.4M8.6 17h6.8"/>',
     'hermes-ui':   '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="11" cy="17" r="2" fill="currentColor"/>',
     opendesign:    '<path d="M12 19l7-7 2.5 2.5-7 7L10 22z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18"/><circle cx="11" cy="11" r="1.8"/>',
@@ -53,8 +52,7 @@
     { id: 'botkit',      label: 'Bot Kit',     icon: 'botkit', accent: '#fb923c', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: true, delegatable: true, url: '../botkit' },
     { id: 'companion',   label: 'Companion',   icon: 'companion', accent: '#f472b6', kind: 'agent', category: 'personal', category_label: 'Personal', multi_agent: false, delegatable: true, url: '' },
     { id: 'hermes',      label: 'Hermes',      icon: 'hermes', accent: '#a855f7', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../sessions' },
-    { id: 'opencode',    label: 'OpenCode',    icon: 'opencode', accent: '#38bdf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: true, url: '../opencode/' },
-    { id: 't3code',      label: 'T3 Code',     icon: 't3code', accent: '#22d3ee', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../t3code/' },
+    { id: 'coder',       label: 'Coder',       icon: 'coder', accent: '#38bdf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: false, delegatable: true, url: '' },
     { id: 'bothq',       label: 'Bot HQ',      icon: 'bothq', accent: '#818cf8', kind: 'agent', category: 'coding', category_label: 'Coding', multi_agent: true, delegatable: true, url: '../bothq' },
     { id: 'opendesign',  label: 'Open Design', icon: 'opendesign', accent: '#ec4899', kind: 'agent', category: 'design', category_label: 'Design', multi_agent: false, delegatable: true, url: '../design/' }
   ];
@@ -151,7 +149,7 @@
     manager: 'hermes',
     agents: FALLBACK_AGENTS.slice(),
     runs: [],          // newest first
-    engines: [],       // Hermes, OpenCode and the coding CLIs on this machine (api/cli_engines.py)
+    engines: [],       // Hermes and the coding CLIs on this machine (api/cli_engines.py)
     board: null,       // the Board: { columns: {todo, running, done, failed}, counts }
     routines: null,    // scheduled jobs from the Main Object's deck
     boardAt: 0,
@@ -1251,7 +1249,7 @@
     syncIndicators();
   }
 
-  // Bridge for any client-side chat (Canvas AI, OpenCode, Bot HQ, etc.) to emit live status/thoughts
+  // Bridge for any client-side chat (Canvas AI, the coding CLIs, Bot HQ, etc.) to emit live status/thoughts
   function reportEvent(payload) {
     return postJson('/api/agents/delegation/event', payload || {}).catch(() => null);
   }

@@ -10,8 +10,6 @@ Components built:
   - openmausbot: components/openmausbot -> dist/index.html + dist-server/index.js
   - hermes-web:  hermes-agent/web -> hermes-agent/hermes_cli/web_dist/index.html
   - opendesign:  components/opendesign -> apps/daemon/dist/cli.js
-  - t3code:      components/t3code -> apps/server/dist/bin.mjs
-  - opencode:    components/opencode -> bin/opencode[.exe] (bootstraps local bun if missing)
 """
 from __future__ import annotations
 
@@ -24,7 +22,6 @@ import platform
 import shutil
 import subprocess
 import sys
-import tarfile
 import time
 import urllib.error
 import urllib.request
@@ -38,7 +35,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = REPO_ROOT / ".tools"
 PREBUILT_MANIFEST_NAME = ".assimilis-prebuilt-manifest.json"
 DEFAULT_PREBUILT_REPO = "wearecyberrock/Elevedenbot"
-PLATFORM_AGNOSTIC_COMPONENTS = frozenset({"botkit", "openmausbot", "hermes-web", "t3code"})
+PLATFORM_AGNOSTIC_COMPONENTS = frozenset({"botkit", "openmausbot", "hermes-web"})
 
 SKIP_WALK_DIRS = frozenset({
     "node_modules",
@@ -62,8 +59,6 @@ COMPONENT_ORDER: tuple[str, ...] = (
     "openmausbot",
     "hermes-web",
     "opendesign",
-    "t3code",
-    "opencode",
 )
 
 
@@ -239,7 +234,6 @@ def _outputs_up_to_date(outputs: list[Path], sources: list[Path]) -> bool:
 
 
 def component_outputs(repo_root: Path, name: str) -> list[Path]:
-    exe = "opencode.exe" if _is_windows() else "opencode"
     mapping: dict[str, list[Path]] = {
         "botkit": [
             repo_root / "server" / "static" / "botkit-real" / "index.html",
@@ -254,12 +248,6 @@ def component_outputs(repo_root: Path, name: str) -> list[Path]:
         ],
         "opendesign": [
             repo_root / "components" / "opendesign" / "apps" / "daemon" / "dist" / "cli.js",
-        ],
-        "t3code": [
-            repo_root / "components" / "t3code" / "apps" / "server" / "dist" / "bin.mjs",
-        ],
-        "opencode": [
-            repo_root / "components" / "opencode" / "bin" / exe,
         ],
     }
     return mapping[name]
@@ -290,16 +278,6 @@ def component_sources(repo_root: Path, name: str) -> list[Path]:
             repo_root / "components" / "opendesign" / "apps" / "daemon" / "src",
             repo_root / "components" / "opendesign" / "apps" / "web" / "src",
             repo_root / "components" / "opendesign" / "package.json",
-        ],
-        "t3code": [
-            repo_root / "components" / "t3code" / "apps" / "server" / "src",
-            repo_root / "components" / "t3code" / "apps" / "web" / "src",
-            repo_root / "components" / "t3code" / "package.json",
-        ],
-        "opencode": [
-            repo_root / "components" / "opencode" / "packages" / "cli" / "src",
-            repo_root / "components" / "opencode" / "packages" / "core" / "src",
-            repo_root / "components" / "opencode" / "package.json",
         ],
     }
     return mapping[name]
@@ -580,110 +558,6 @@ def try_install_prebuilt_pack(
     return []
 
 
-def find_bun_bin(repo_root: Path = REPO_ROOT) -> str | None:
-    exe = "bun.exe" if _is_windows() else "bun"
-    local_candidates = [
-        repo_root / ".tools" / "bun" / exe,
-        repo_root / ".tools" / "bun-npm" / "node_modules" / ".bin" / ("bun.cmd" if _is_windows() else "bun"),
-        repo_root / ".venv" / "Scripts" / exe,
-        Path.home() / ".bun" / "bin" / exe,
-    ]
-    for cand in local_candidates:
-        if cand.is_file():
-            return str(cand)
-    return _find_cmd("bun")
-
-
-def _desired_bun_version(repo_root: Path) -> str:
-    pkg = repo_root / "components" / "opencode" / "package.json"
-    if pkg.is_file():
-        try:
-            data = json.loads(pkg.read_text(encoding="utf-8"))
-            pm = str(data.get("packageManager") or "")
-            if pm.startswith("bun@"):
-                return pm.split("@", 1)[1].strip()
-        except Exception:
-            pass
-    return "1.2.15"
-
-
-def ensure_bun(repo_root: Path = REPO_ROOT, log_fp: io.TextIOBase | None = None) -> str:
-    """Locate bun or bootstrap an official bun binary into gitignored .tools/bun/."""
-    existing = find_bun_bin(repo_root)
-    if existing:
-        return existing
-
-    bun_dir = repo_root / ".tools" / "bun"
-    bun_dir.mkdir(parents=True, exist_ok=True)
-    exe = "bun.exe" if _is_windows() else "bun"
-    target_bin = bun_dir / exe
-
-    sys_name = platform.system().lower()
-    machine = platform.machine().lower()
-    if sys_name == "windows":
-        arch = "aarch64" if machine in ("arm64", "aarch64") else "x64"
-        asset = f"bun-windows-{arch}.zip"
-    elif sys_name == "darwin":
-        arch = "aarch64" if machine in ("arm64", "aarch64") else "x64"
-        asset = f"bun-darwin-{arch}.zip"
-    else:
-        arch = "aarch64" if machine in ("arm64", "aarch64") else "x64"
-        asset = f"bun-linux-{arch}.zip"
-
-    desired = _desired_bun_version(repo_root)
-    urls = [
-        f"https://github.com/oven-sh/bun/releases/download/bun-v{desired}/{asset}",
-        f"https://github.com/oven-sh/bun/releases/latest/download/{asset}",
-    ]
-
-    last_err = ""
-    for url in urls:
-        try:
-            if log_fp:
-                log_fp.write(f"[bun] downloading {url}\n")
-                log_fp.flush()
-            req = urllib.request.Request(url, headers={"User-Agent": "Assimilis-Builder/1.0"})
-            with urllib.request.urlopen(req, timeout=120) as resp:
-                raw = resp.read()
-            with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-                member = next((m for m in zf.namelist() if m.endswith(f"/{exe}") or m == exe), None)
-                if not member:
-                    raise RuntimeError(f"Archive from {url} did not contain {exe}")
-                tmp_bin = target_bin.with_suffix(".tmp")
-                tmp_bin.write_bytes(zf.read(member))
-                if not _is_windows():
-                    os.chmod(tmp_bin, 0o755)
-                os.replace(tmp_bin, target_bin)
-            if log_fp:
-                log_fp.write(f"[bun] installed into {target_bin}\n")
-                log_fp.flush()
-            return str(target_bin)
-        except Exception as exc:
-            last_err = str(exc)
-            if log_fp:
-                log_fp.write(f"[bun] download failed from {url}: {exc}\n")
-                log_fp.flush()
-
-    # Fallback: npm install bun into .tools/bun-npm
-    npm = _find_cmd("npm")
-    if npm:
-        npm_dir = repo_root / ".tools" / "bun-npm"
-        npm_dir.mkdir(parents=True, exist_ok=True)
-        res = _run(
-            [npm, "install", "--no-audit", "--no-fund", "--prefix", str(npm_dir), "bun"],
-            cwd=npm_dir,
-            env=_base_node_env(),
-            log_fp=log_fp,
-            timeout=300,
-        )
-        if res.returncode == 0:
-            found = find_bun_bin(repo_root)
-            if found:
-                return found
-
-    raise RuntimeError(f"Could not bootstrap bun ({last_err})")
-
-
 def _build_botkit(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
     src = repo_root / "components" / "botkit"
     out = repo_root / "server" / "static" / "botkit-real"
@@ -908,247 +782,14 @@ def _build_opendesign(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
     _run([*pnpm, "--filter", "@open-design/web...", "build"], cwd=src, env=env, log_fp=log_fp)
 
 
-def _ensure_t3code_local_tarballs(src: Path, log_fp: io.TextIOBase | None, *, include_mobile: bool = False) -> None:
-    """Restore gitignored file:deps/*.tgz tarballs from upstream pingdotgg/t3code when missing."""
-    rel_dirs = ["apps/web"]
-    if include_mobile:
-        rel_dirs.append("apps/mobile")
-    for rel in rel_dirs:
-        pkg_path = src / rel / "package.json"
-        if not pkg_path.is_file():
-            continue
-        try:
-            pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
-        except Exception:
-            continue
-        for sec in ("dependencies", "devDependencies", "optionalDependencies"):
-            deps = pkg.get(sec)
-            if not isinstance(deps, dict):
-                continue
-            for val in deps.values():
-                if isinstance(val, str) and val.startswith("file:deps/") and val.endswith(".tgz"):
-                    rel_tgz = f"{rel}/{val[len('file:'):]}"
-                    dest = src / rel_tgz
-                    if dest.is_file():
-                        continue
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    url = f"https://raw.githubusercontent.com/pingdotgg/t3code/main/{rel_tgz}"
-                    if log_fp:
-                        log_fp.write(f"[t3code] fetching missing gitignored tarball {url}\n")
-                        log_fp.flush()
-                    req = urllib.request.Request(url, headers={"User-Agent": "Assimilis-Builder/1.0"})
-                    with urllib.request.urlopen(req, timeout=60) as resp:
-                        tmp = dest.with_suffix(".tgz.tmp")
-                        tmp.write_bytes(resp.read())
-                        os.replace(tmp, dest)
-
-
-def _build_t3code(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
-    src = repo_root / "components" / "t3code"
-    pkg_file = src / "package.json"
-    if not pkg_file.is_file():
-        raise RuntimeError(f"T3 Code source missing at {src}")
-    pnpm_ver = "12.14.0"
-    try:
-        pm = str(json.loads(pkg_file.read_text(encoding="utf-8")).get("packageManager") or "")
-        if pm.startswith("pnpm@"):
-            pnpm_ver = pm.split("@", 1)[1].strip()
-    except Exception:
-        pass
-    env = _base_node_env()
-    pnpm = _pnpm_cmd(pnpm_ver)
-
-    _ensure_t3code_local_tarballs(src, log_fp, include_mobile=False)
-
-    # Filter to web + server (skips apps/mobile and saves React Native / Expo disk space).
-    res = _run(
-        [*pnpm, "install", "--filter", "@t3tools/web...", "--filter", "t3...", "--frozen-lockfile", "--ignore-scripts", "--config.engine-strict=false"],
-        cwd=src,
-        env=env,
-        log_fp=log_fp,
-    )
-    if res.returncode != 0:
-        _ensure_t3code_local_tarballs(src, log_fp, include_mobile=True)
-        res = _run(
-            [*pnpm, "install", "--ignore-scripts", "--config.engine-strict=false"],
-            cwd=src,
-            env=env,
-            log_fp=log_fp,
-        )
-        if res.returncode != 0:
-            raise RuntimeError(f"T3 Code pnpm install failed (exit {res.returncode})")
-
-    _run([*pnpm, "--filter", "@t3tools/web...", "build"], cwd=src, env=env, log_fp=log_fp)
-
-    res = _run([*pnpm, "--filter", "t3...", "run", "build:bundle"], cwd=src, env=env, log_fp=log_fp)
-    if res.returncode != 0:
-        res = _run([*pnpm, "--filter", "t3...", "run", "build"], cwd=src, env=env, log_fp=log_fp)
-        if res.returncode != 0:
-            raise RuntimeError(f"T3 Code server build failed (exit {res.returncode})")
-
-
-def _desired_opencode_version(repo_root: Path) -> str:
-    pkg = repo_root / "components" / "opencode" / "package.json"
-    if pkg.is_file():
-        try:
-            ver = str(json.loads(pkg.read_text(encoding="utf-8")).get("version") or "").strip().lstrip("v")
-            if ver:
-                return ver
-        except Exception:
-            pass
-    return "2.3.0"
-
-
-def _prebuilt_opencode_urls(repo_root: Path) -> list[tuple[str, str]]:
-    """Return candidate official upstream opencode release asset URLs for this host."""
-    sys_name = platform.system().lower()
-    machine = platform.machine().lower()
-    arch = "arm64" if machine in ("arm64", "aarch64") else "x64"
-    if sys_name == "windows":
-        asset = f"opencode-windows-{arch}.zip"
-    elif sys_name == "darwin":
-        asset = f"opencode-darwin-{arch}.zip"
-    else:
-        asset = f"opencode-linux-{arch}.tar.gz"
-    ver = _desired_opencode_version(repo_root)
-    return [
-        (f"https://github.com/anomalyco/opencode/releases/download/v{ver}/{asset}", asset),
-        (f"https://github.com/anomalyco/opencode/releases/latest/download/{asset}", asset),
-    ]
-
-
-def _download_prebuilt_opencode(repo_root: Path, log_fp: io.TextIOBase | None = None) -> Path:
-    """Download the official prebuilt opencode binary into components/opencode/bin/."""
-    src = repo_root / "components" / "opencode"
-    exe = "opencode.exe" if _is_windows() else "opencode"
-    out_bin = src / "bin" / exe
-    out_bin.parent.mkdir(parents=True, exist_ok=True)
-
-    last_err = ""
-    for url, asset in _prebuilt_opencode_urls(repo_root):
-        try:
-            if log_fp:
-                log_fp.write(f"[opencode] fetching prebuilt binary {url}\n")
-                log_fp.flush()
-            req = urllib.request.Request(url, headers={"User-Agent": "Assimilis-Builder/1.0"})
-            with urllib.request.urlopen(req, timeout=180) as resp:
-                raw = resp.read()
-            tmp = out_bin.with_suffix(out_bin.suffix + ".tmp")
-            extracted = False
-            if asset.endswith(".zip"):
-                with zipfile.ZipFile(io.BytesIO(raw)) as zf:
-                    member = next(
-                        (m for m in zf.namelist() if m.endswith(f"/{exe}") or m == exe),
-                        None,
-                    )
-                    if not member:
-                        raise RuntimeError(f"{asset} did not contain {exe}")
-                    tmp.write_bytes(zf.read(member))
-                    extracted = True
-            else:
-                with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tf:
-                    member = next(
-                        (m for m in tf.getmembers() if m.isfile() and (m.name.endswith(f"/{exe}") or Path(m.name).name == exe)),
-                        None,
-                    )
-                    if not member:
-                        raise RuntimeError(f"{asset} did not contain {exe}")
-                    fp = tf.extractfile(member)
-                    if fp is None:
-                        raise RuntimeError(f"Could not read {member.name} from {asset}")
-                    with fp:
-                        tmp.write_bytes(fp.read())
-                    extracted = True
-            if not extracted:
-                raise RuntimeError(f"Failed extracting {exe} from {asset}")
-            if not _is_windows():
-                os.chmod(tmp, 0o755)
-            os.replace(tmp, out_bin)
-            if log_fp:
-                log_fp.write(f"[opencode] installed prebuilt binary to {out_bin}\n")
-                log_fp.flush()
-            return out_bin
-        except Exception as exc:
-            last_err = str(exc)
-            if log_fp:
-                log_fp.write(f"[opencode] prebuilt download failed from {url}: {exc}\n")
-                log_fp.flush()
-    raise RuntimeError(f"Prebuilt opencode download failed ({last_err})")
-
-
-def _build_opencode(repo_root: Path, log_fp: io.TextIOBase | None) -> None:
-    src = repo_root / "components" / "opencode"
-    if not (src / "package.json").is_file():
-        raise RuntimeError(f"OpenCode source missing at {src}")
-
-    from_source = os.environ.get("ASSIMILIS_BUILD_OPENCODE_FROM_SOURCE", "").strip().lower() in ("1", "true", "yes")
-    if not from_source:
-        try:
-            _download_prebuilt_opencode(repo_root, log_fp=log_fp)
-            return
-        except Exception as exc:
-            if log_fp:
-                log_fp.write(f"[opencode] prebuilt unavailable ({exc}); falling back to source build...\n")
-                log_fp.flush()
-
-    bun = ensure_bun(repo_root, log_fp=log_fp)
-    env = _base_node_env()
-    bun_dir = str(Path(bun).parent)
-    env["PATH"] = bun_dir + os.pathsep + env.get("PATH", "")
-    bun_cache = TOOLS_DIR / "bun-cache"
-    bun_cache.mkdir(parents=True, exist_ok=True)
-    env.setdefault("BUN_INSTALL_CACHE_DIR", str(bun_cache))
-
-    res = _run([bun, "install", "--frozen-lockfile"], cwd=src, env=env, log_fp=log_fp, timeout=1200)
-    if res.returncode != 0:
-        res = _run([bun, "install"], cwd=src, env=env, log_fp=log_fp, timeout=1200)
-        if res.returncode != 0:
-            raise RuntimeError(f"OpenCode bun install failed (exit {res.returncode})")
-
-    # --single builds only for the host OS/arch; --skip-install avoids pulling cross-OS musl/darwin packages.
-    res = _run(
-        [bun, "run", "--cwd", "packages/cli", "script/build.ts", "--single", "--skip-install"],
-        cwd=src,
-        env=env,
-        log_fp=log_fp,
-        timeout=1200,
-    )
-    if res.returncode != 0:
-        res = _run(
-            [bun, "run", "--cwd", "packages/cli", "script/build.ts", "--single", "--skip-install", "--skip-web-ui"],
-            cwd=src,
-            env=env,
-            log_fp=log_fp,
-            timeout=1200,
-        )
-        if res.returncode != 0:
-            raise RuntimeError(f"OpenCode bun build failed (exit {res.returncode})")
-
-    exe = "opencode.exe" if _is_windows() else "opencode"
-    dist_root = src / "packages" / "cli" / "dist"
-    built = next((p for p in dist_root.rglob(exe) if p.is_file()), None) if dist_root.is_dir() else None
-    if not built:
-        raise RuntimeError(f"OpenCode build finished without {exe} under {dist_root}")
-
-    out_bin = src / "bin" / exe
-    out_bin.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out_bin.with_suffix(out_bin.suffix + ".tmp")
-    shutil.copy2(built, tmp)
-    if not _is_windows():
-        os.chmod(tmp, 0o755)
-    os.replace(tmp, out_bin)
-
-
 def prune_disposable_caches(repo_root: Path = REPO_ROOT, log_fp: io.TextIOBase | None = None) -> list[str]:
     """Remove disposable build caches/modules that built static/binary targets no longer need at runtime.
 
-    Keeps node_modules for unbundled Node servers (openmausbot, opendesign, t3code).
+    Keeps node_modules for unbundled Node servers (openmausbot, opendesign).
     """
     removed: list[str] = []
     candidates: list[tuple[Path, str | None]] = [
-        (repo_root / "components" / "opencode" / "node_modules", "opencode"),
         (repo_root / "components" / "botkit" / "node_modules", "botkit"),
-        (repo_root / ".tools" / "bun-cache", "opencode"),
         (repo_root / ".tools" / "pnpm-home", None),
     ]
     for target, req_comp in candidates:
@@ -1172,8 +813,6 @@ _BUILDERS = {
     "openmausbot": _build_openmausbot,
     "hermes-web": _build_hermes_web,
     "opendesign": _build_opendesign,
-    "t3code": _build_t3code,
-    "opencode": _build_opencode,
 }
 
 
@@ -1279,8 +918,7 @@ def build_components(
                 continue
 
             free_gb = _free_disk_gb(repo_root)
-            from_source = os.environ.get("ASSIMILIS_BUILD_OPENCODE_FROM_SOURCE", "").strip().lower() in ("1", "true", "yes")
-            need_gb = 0.25 if (name == "opencode" and not from_source) else min_free_gb
+            need_gb = min_free_gb
             if free_gb >= 0 and free_gb < need_gb:
                 msg = f"skipped: low disk space ({free_gb:.2f} GB free < {need_gb:.1f} GB threshold)"
                 state["components"][name] = {"status": "failed", "message": msg, "updated_at": time.time()}
@@ -1363,14 +1001,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--status-json", action="store_true", help="Output component readiness as JSON")
     parser.add_argument("--min-free-gb", type=float, default=DEFAULT_MIN_FREE_GB, help="Skip builds if free disk drops below this GB")
     parser.add_argument("--prune-caches", action="store_true", help="Remove disposable build caches after checking/building")
-    parser.add_argument("--from-source", action="store_true", help="Compile opencode from source instead of fetching prebuilt binary")
     parser.add_argument("--stamp-manifest", action="store_true", help="Write .assimilis-prebuilt-manifest.json for all currently built components and exit")
     parser.add_argument("--no-prebuilt-download", action="store_true", help="Do not attempt to fetch prebuilt agent pack from GitHub Releases")
     parser.add_argument("--quiet", action="store_true", help="Suppress progress output")
     args = parser.parse_args(argv)
 
-    if args.from_source:
-        os.environ["ASSIMILIS_BUILD_OPENCODE_FROM_SOURCE"] = "1"
     if args.no_prebuilt_download:
         os.environ["ASSIMILIS_NO_PREBUILT_DOWNLOAD"] = "1"
     if args.stamp_manifest:
