@@ -155,6 +155,17 @@ def _git_bin() -> str:
     return shutil.which("git") or ("git.exe" if os.name == "nt" else "git")
 
 
+def _git_read(git: str | None = None) -> list[str]:
+    """Git argv prefix for read-only probes (status, diff) that never takes .git/index.lock.
+
+    Plain ``git status`` / ``git diff`` refresh the index and hold the lock while
+    they do; if the probe is killed at its timeout the 0-byte lock stays and the
+    owner's next ``git add``/``commit`` fails. ``--no-optional-locks`` covers
+    status; ``diff`` ignores it, so its auto-refresh is switched off too.
+    """
+    return [git or _git_bin(), "--no-optional-locks", "-c", "diff.autoRefreshIndex=false"]
+
+
 def _load_state() -> dict[str, Any]:
     with _LOCK:
         try:
@@ -248,7 +259,7 @@ def _inspect_workbench_meta(wb: dict[str, Any]) -> dict[str, Any]:
         rc, out, _ = _run_subprocess([_git_bin(), "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, timeout=5)
         if rc == 0:
             branch = out.strip()
-        rc2, out2, _ = _run_subprocess([_git_bin(), "status", "--porcelain"], cwd=root, timeout=5)
+        rc2, out2, _ = _run_subprocess([*_git_read(), "status", "--porcelain"], cwd=root, timeout=5)
         if rc2 == 0:
             dirty_count = len([ln for ln in out2.splitlines() if ln.strip()])
     return {
@@ -676,7 +687,7 @@ def git_action(wb_id: str, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
 
     if op == "status":
         _, branch, _ = _run_subprocess([git, "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, timeout=10)
-        _, status_out, _ = _run_subprocess([git, "status", "--short"], cwd=root, timeout=10)
+        _, status_out, _ = _run_subprocess([*_git_read(git), "status", "--short"], cwd=root, timeout=10)
         _, log_out, _ = _run_subprocess([git, "log", "-n", "8", "--oneline", "--decorate"], cwd=root, timeout=10)
         _, br_out, _ = _run_subprocess([git, "branch", "--format=%(refname:short)"], cwd=root, timeout=10)
         _, wt_out, _ = _run_subprocess([git, "worktree", "list", "--porcelain"], cwd=root, timeout=10)
@@ -693,7 +704,7 @@ def git_action(wb_id: str, body: dict[str, Any]) -> tuple[dict[str, Any], int]:
 
     if op == "diff":
         rel = str(body.get("path") or "").strip()
-        cmd = [git, "diff", "--stat"] if body.get("stat") else [git, "diff"]
+        cmd = [*_git_read(git), "diff", "--stat"] if body.get("stat") else [*_git_read(git), "diff"]
         if rel:
             cmd += ["--", rel]
         rc, out, err = _run_subprocess(cmd, cwd=root, timeout=20)

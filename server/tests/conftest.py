@@ -589,6 +589,58 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "requires_agent_modules: skip when hermes-agent Python modules are not importable")
     config.addinivalue_line("markers", "requires_fcntl: skip when fcntl-backed file-descriptor operations are unavailable")
     config.addinivalue_line("markers", "requires_fork: skip when the platform lacks multiprocessing fork support")
+    lock = _real_checkout_index_lock()
+    config._assimilis_index_lock_preexisting = bool(lock and lock.exists())
+
+
+# ── Stale .git/index.lock guard ──────────────────────────────────────────────
+# Test runs used to leave a 0-byte .git/index.lock in the real checkout (a
+# read-only git probe killed at its timeout mid index refresh; see
+# test_git_probes_no_index_lock.py), which broke the owner's next git commit.
+# If this run leaves one that was not there when it started, fail the run.
+
+def _real_checkout_index_lock():
+    dot_git = REPO_ROOT.parent / ".git"
+    try:
+        if dot_git.is_dir():
+            return dot_git / "index.lock"
+        if dot_git.is_file():
+            text = dot_git.read_text(encoding="utf-8", errors="replace").strip()
+            if text.startswith("gitdir:"):
+                git_dir = pathlib.Path(text[len("gitdir:"):].strip())
+                if not git_dir.is_absolute():
+                    git_dir = (dot_git.parent / git_dir).resolve()
+                return git_dir / "index.lock"
+    except OSError:
+        pass
+    return None
+
+
+def pytest_sessionfinish(session, exitstatus):
+    if getattr(session.config, "_assimilis_index_lock_preexisting", True):
+        return
+    lock = _real_checkout_index_lock()
+    if lock is None:
+        return
+    # A live git (an editor or the desktop app polling status) holds the lock
+    # for milliseconds; only a lock that outlives a short wait is stale.
+    deadline = time.monotonic() + 3.0
+    while lock.exists() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    if not lock.exists():
+        return
+    reporter = session.config.pluginmanager.get_plugin("terminalreporter")
+    msg = (
+        f"This test run left a stale {lock} in the real checkout. A git command "
+        "run against the repo was killed mid index refresh; make read-only probes "
+        "use --no-optional-locks -c diff.autoRefreshIndex=false, or run git in a "
+        "temp repo. Remove the lock only when no git process is running."
+    )
+    if reporter is not None:
+        reporter.write_line(msg, red=True, bold=True)
+    else:
+        print(msg, file=sys.stderr)
+    session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)

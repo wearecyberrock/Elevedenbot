@@ -264,6 +264,16 @@ def _wait_until_restart_safe(poll_seconds: float = 2.0, max_wait_seconds: float 
     return snapshot
 
 
+# Flags for read-only probes. ``--no-optional-locks`` stops ``status`` and
+# ``describe`` from refreshing the index, but ``git diff`` ignores it: when files
+# are stat-dirty (touched, or only line endings changed) its auto-refresh takes
+# .git/index.lock anyway. If that diff is killed (the 1s ``_dirty_suffix``
+# timeout, or a test tearing the server down), a 0-byte lock is left behind and
+# every later ``git add``/``commit`` fails. ``diff.autoRefreshIndex=false``
+# makes the diff read-only for real.
+_READONLY_GIT_FLAGS = ('--no-optional-locks', '-c', 'diff.autoRefreshIndex=false')
+
+
 def _run_git(args, cwd, timeout=10):
     """Run a git command and return (useful output, ok).
 
@@ -307,7 +317,11 @@ def _run_git(args, cwd, timeout=10):
                 credential_config=credential_config,
             )
             if is_network_command
-            else ([git_executable, '--no-optional-locks'] + args if is_readonly_command else [git_executable] + args)
+            else (
+                [git_executable, *_READONLY_GIT_FLAGS] + args
+                if is_readonly_command
+                else [git_executable] + args
+            )
         )
         r = subprocess.run(
             cmd_argv,
